@@ -1,4 +1,5 @@
 export * from './AndroidOptions';
+export * from './AudioCache';
 export * from './events';
 export * from './FeedbackOptions';
 export * from './MediaItem';

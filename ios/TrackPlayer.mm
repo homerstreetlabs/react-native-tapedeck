@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for react-native-audio-player: add AudioCache bridge methods.
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 
@@ -188,6 +189,48 @@ RCT_EXPORT_MODULE()
 
 - (NSArray<NSString *> *)supportedEvents {
   return [NativeTrackPlayerImpl supportedEvents];
+}
+
+/*****************************************
+ * Audio Cache (C1)
+ *****************************************/
+- (void)configureAudioCache:(NSDictionary *)config resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  if (config == nil || [(id)config isEqual:[NSNull null]]) {
+    [AudioCache.shared disable];
+    resolve(nil);
+    return;
+  }
+  NSNumber *maxBytes = config[@"maxBytes"];
+  NSNumber *maxItems = config[@"maxItems"];
+  NSString *directory = config[@"directory"];
+  [AudioCache.shared configureWithMaxBytes:maxBytes
+                                  maxItems:maxItems
+                                 directory:directory];
+  resolve(nil);
+}
+
+- (void)prefetch:(nonnull NSString *)url resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [AudioCache.shared prefetchWithUrl:url completion:^(NSError * _Nullable error) {
+    if (error) {
+      reject(@"prefetch_failed", error.localizedDescription, error);
+    } else {
+      resolve(nil);
+    }
+  }];
+}
+
+- (void)evictFromCache:(nonnull NSString *)url resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [AudioCache.shared evictWithUrl:url];
+  resolve(nil);
+}
+
+- (void)clearCache:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [AudioCache.shared clear];
+  resolve(nil);
+}
+
+- (void)getCacheStats:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  resolve([AudioCache.shared stats]);
 }
 
 /*****************************************

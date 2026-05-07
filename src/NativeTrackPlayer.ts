@@ -100,6 +100,17 @@ export interface Spec extends TurboModule {
   acquireWakeLock(): Promise<void>;
   abandonWakeLock(): Promise<void>;
   validateOnStartCommandIntent(): Promise<boolean>;
+
+  // audio cache
+  // Note: TurboModule cannot serialize JS functions across the bridge, so
+  // `cacheKeyTransform` from `AudioCacheConfig` is applied JS-side in
+  // `trackPlayer.ts` before any of these calls. Only the transformed
+  // (string) key is ever sent to native.
+  configureAudioCache(config: UnsafeObject | null): Promise<void>;
+  prefetch(url: string): Promise<void>;
+  evictFromCache(url: string): Promise<void>;
+  clearCache(): Promise<void>;
+  getCacheStats(): Promise<UnsafeObject>;
 }
 
 const module = TurboModuleRegistry.getEnforcing<Spec>('TrackPlayer');
