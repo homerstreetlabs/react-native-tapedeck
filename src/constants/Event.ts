@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for react-native-audio-player: add Cast events for feature C2
 export enum Event {
   PlayerError = 'player-error',
 
@@ -136,4 +137,25 @@ export enum Event {
    * typical controllers are media notification and Android Auto.
    **/
   AndroidConnectorDisconnected = 'android-controller-disconnected',
+  /**
+   * Fired when the {@link CastState} of the Cast subsystem changes — for
+   * example when a receiver becomes available, when a connection completes,
+   * or when the user disconnects.
+   *
+   * Payload: {@link CastStateChangedEvent}
+   */
+  CastStateChanged = 'cast-state-changed',
+  /**
+   * Fired after a successful connection to a Cast receiver.
+   *
+   * Payload: {@link CastDeviceConnectedEvent}
+   */
+  CastDeviceConnected = 'cast-device-connected',
+  /**
+   * Fired after disconnecting from a Cast receiver (user-initiated or
+   * network-loss).
+   *
+   * Payload: {@link CastDeviceDisconnectedEvent}
+   */
+  CastDeviceDisconnected = 'cast-device-disconnected',
 }
