@@ -1,3 +1,7 @@
+// Modified 2026-05-07 for react-native-audio-player: D1a — add no-op
+// stubs for setBrowseTree / clearBrowseTree / provideBrowseChildren so
+// the cross-platform TS API compiles on iOS. CarPlay (D2) will replace
+// these stubs with a real CarPlay scene-delegate implementation.
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 
@@ -201,6 +205,22 @@ RCT_EXPORT_MODULE()
 }
 - (void)acquireWakeLock:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
   resolve(nil);
+}
+
+/*****************************************
+ * Browse-tree stubs — wired up natively in D2 (CarPlay).
+ * D1a only ships the Android implementation; on iOS the resolver still lives
+ * in JS, but the native side does nothing until CarPlay scenes are added.
+ *****************************************/
+- (void)setBrowseTree:(nonnull NSString *)rootId resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  // no-op for D1a; D2 will route this into a CarPlay scene-delegate cache.
+  resolve(nil);
+}
+- (void)clearBrowseTree:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  resolve(nil);
+}
+- (void)provideBrowseChildren:(double)requestId children:(nonnull NSArray *)children {
+  // no-op until D2 (CarPlay) consumes this on iOS.
 }
 
 @end

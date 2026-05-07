@@ -1,3 +1,6 @@
+// Modified 2026-05-07 for react-native-audio-player: D1a — add browse-tree
+// TurboModule methods (setBrowseTree / clearBrowseTree /
+// provideBrowseChildren) for Android Auto / CarPlay.
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
 import { type UnsafeObject } from 'react-native/Libraries/Types/CodegenTypes';
 
@@ -100,6 +103,21 @@ export interface Spec extends TurboModule {
   acquireWakeLock(): Promise<void>;
   abandonWakeLock(): Promise<void>;
   validateOnStartCommandIntent(): Promise<boolean>;
+
+  // browse-tree (Android Auto in D1a, iOS CarPlay in D2)
+  //
+  // The resolver function lives in JS — it cannot be serialized across the
+  // bridge. So the IPC pattern is:
+  //   1. JS calls `setBrowseTree(rootId)` to register the root id with native.
+  //   2. When the dashboard expands a node, native fires the
+  //      `BrowseChildrenRequested` event with `{ parentId, requestId }`.
+  //   3. The wrapper in `trackPlayer.ts` invokes the resolver and replies
+  //      via `provideBrowseChildren(requestId, children)`.
+  //   4. Native correlates the reply and `result.sendResult(...)`s on the
+  //      MediaBrowserService callback.
+  setBrowseTree(rootId: string): Promise<void>;
+  clearBrowseTree(): Promise<void>;
+  provideBrowseChildren(requestId: number, children: UnsafeObject[]): void;
 }
 
 const module = TurboModuleRegistry.getEnforcing<Spec>('TrackPlayer');

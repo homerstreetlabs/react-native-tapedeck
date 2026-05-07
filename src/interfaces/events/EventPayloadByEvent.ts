@@ -4,6 +4,7 @@ import type {
   AudioCommonMetadataReceivedEvent,
   AudioMetadataReceivedEvent,
 } from './AudioMetadataReceivedEvent';
+import type { BrowseChildrenRequestedEvent } from './BrowseChildrenRequestedEvent';
 import type {
   AndroidControllerConnectedEvent,
   AndroidControllerDisconnectedEvent,
@@ -55,6 +56,7 @@ export type EventPayloadByEvent = {
   [Event.MetadataCommonReceived]: AudioCommonMetadataReceivedEvent;
   [Event.AndroidConnectorConnected]: AndroidControllerConnectedEvent;
   [Event.AndroidConnectorDisconnected]: AndroidControllerDisconnectedEvent;
+  [Event.BrowseChildrenRequested]: BrowseChildrenRequestedEvent;
 };
 
 type Simplify<T> = { [KeyType in keyof T]: T[KeyType] } & {};

@@ -1,3 +1,9 @@
+// Modified 2026-05-07 for react-native-audio-player: D1a — note that the
+// browse-tree TurboModule methods (`setBrowseTree` / `clearBrowseTree` /
+// `provideBrowseChildren`) ship as no-ops on iOS in this PR. The iOS
+// consumer is CarPlay (D2), which will reuse the same `BrowseNode` type
+// from `src/interfaces/Browse.ts` to populate `CPListItem`s and bind to
+// the existing `MPNowPlayingInfoCenter` integration.
 // TrackPlayer.swift
 import Foundation
 import MediaPlayer

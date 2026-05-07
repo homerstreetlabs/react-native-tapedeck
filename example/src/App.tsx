@@ -28,7 +28,11 @@ import {
   Spacer,
   TrackInfo,
 } from './components';
-import { QueueInitialTracksService, SetupService } from './services';
+import {
+  QueueInitialTracksService,
+  RegisterBrowseTreeDemo,
+  SetupService,
+} from './services';
 import { SponsorCard } from './components/SponsorCard';
 
 export default function App() {
@@ -161,6 +165,13 @@ function useSetupPlayer() {
       if (unmounted) return;
       if (queue.length <= 0) {
         await QueueInitialTracksService();
+      }
+      // D1a demo: register a browse tree so Android Auto / DHU can list
+      // the example categories. No-op on iOS/web until D2 (CarPlay) lands.
+      try {
+        await RegisterBrowseTreeDemo();
+      } catch {
+        // Don't break the example if the browse-tree demo fails to wire.
       }
     })();
     return () => {

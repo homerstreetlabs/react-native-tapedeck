@@ -1,3 +1,7 @@
+// Modified 2026-05-07 for react-native-audio-player: D1a — expose the
+// `MediaSessionCompat.Token` derived from the Media3 `MediaLibrarySession`
+// platform token so `RNAudioPlayerBrowserService` (Android Auto foundation)
+// can attach it via `setSessionToken`. Otherwise this file is unchanged.
 package com.doublesymmetry.trackplayer.service
 
 import android.annotation.SuppressLint
@@ -118,6 +122,21 @@ class MusicService : HeadlessJsMediaService() {
                 )
             )
             .build()
+        // D1a: expose the legacy MediaSessionCompat.Token so
+        // RNAudioPlayerBrowserService can call setSessionToken(...). The
+        // Media3 MediaLibrarySession exposes its platform token via
+        // getPlatformToken(); we wrap it for the legacy compat surface that
+        // MediaBrowserServiceCompat consumes.
+        try {
+            val platformToken = mediaSession.platformToken
+            compatSessionToken = android.support.v4.media.session.MediaSessionCompat.Token.fromToken(platformToken)
+            // Notify any already-running browser service so it can attach.
+            com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService.setRootId(
+                com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService.currentRootId
+            )
+        } catch (t: Throwable) {
+            Timber.w(t, "Failed to publish MediaSessionCompat.Token for Auto")
+        }
         super.onCreate()
     }
 
@@ -983,6 +1002,17 @@ class MusicService : HeadlessJsMediaService() {
     }
 
     companion object {
+        /**
+         * D1a: legacy MediaSessionCompat.Token derived from the Media3
+         * MediaLibrarySession's platform token, exposed for
+         * RNAudioPlayerBrowserService.setSessionToken(...). Null until the
+         * service has finished `onCreate`.
+         */
+        @Volatile
+        @JvmStatic
+        var compatSessionToken: android.support.v4.media.session.MediaSessionCompat.Token? = null
+            internal set
+
         const val EMPTY_NOTIFICATION_ID = 1
         const val STATE_KEY = "state"
         const val ERROR_KEY = "error"

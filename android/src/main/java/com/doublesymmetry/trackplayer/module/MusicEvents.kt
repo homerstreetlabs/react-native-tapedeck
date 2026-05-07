@@ -57,6 +57,10 @@ class MusicEvents(private val reactContext: ReactContext) : BroadcastReceiver() 
         const val CONNECTOR_CONNECTED = "android-controller-connected"
         const val CONNECTOR_DISCONNECTED = "android-controller-disconnected"
 
+        // Browse tree (Android Auto, D1a) — see
+        // `src/constants/Event.ts` and `src/interfaces/Browse.ts`.
+        const val BROWSE_CHILDREN_REQUESTED = "browse-children-requested"
+
         const val EVENT_INTENT = "com.doublesymmetry.trackplayer.event"
     }
 }

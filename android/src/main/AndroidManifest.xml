@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Modified 2026-05-07 for react-native-audio-player: D1a — add
+    RNAudioPlayerBrowserService and automotive_app_desc metadata for
+    Android Auto foundation. Host apps adding the library will inherit
+    these via manifest merging; see docs/integration/android-auto.md.
+-->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           package="com.doublesymmetry.trackplayer">
 
@@ -21,6 +27,31 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!--
+            D1a — Android Auto MediaBrowserServiceCompat. Discoverable by
+            Android Auto via the action filter below. The session token is
+            attached at runtime from MusicService's MediaSession. See
+            docs/integration/android-auto.md for host-app integration steps
+            (DHU testing, automotive_app_desc resource, certification).
+        -->
+        <service
+            android:name="com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
+        <!--
+            Declares this app as a media app for Android Auto. The host app
+            will normally also declare this, but we ship it from the library
+            so the example app and minimal integrations work out of the box.
+        -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
 
     </application>
 

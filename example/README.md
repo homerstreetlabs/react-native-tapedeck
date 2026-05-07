@@ -58,6 +58,24 @@ dependencies (see screenshots below).
 ![Xcode RNTP](https://rntp.dev/img/debugging/debug-ios-rntp.png)
 ![Xcode SwiftAudioEx](https://rntp.dev/img/debugging/debug-ios-swift-audio-ex.png)
 
+## Android Auto (D1a) demo
+
+The example registers a small two-level browse tree at startup via
+`TrackPlayer.setBrowseTree(...)` (see
+`example/src/services/BrowseTreeService.ts`). The tree is dormant until a
+MediaBrowser client connects.
+
+To exercise it, run the example app on a device or emulator and connect
+the **Android Auto Desktop Head Unit (DHU)**:
+<https://developer.android.com/training/cars/testing/dhu>. The example
+should appear in the Auto launcher; opening it lists "News" / "Music"
+categories and their (mock) playable items. Tapping a playable item
+fires the existing `RemotePlayId` event, which the host app would
+typically handle by loading the corresponding track.
+
+DHU is **not** required to run the example normally — `setBrowseTree` is
+a no-op on iOS/web and is dormant on Android until Auto connects.
+
 ## Android Native
 
 You can modify any android native code for RNTP by simply opening the example
