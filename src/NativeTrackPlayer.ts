@@ -96,6 +96,10 @@ export interface Spec extends TurboModule {
     PITCH_ALGORITHM_VOICE: number;
   };
 
+  // preload api
+  preloadNext(count: number): Promise<void>;
+  cancelPreload(): Promise<void>;
+
   // android methods
   acquireWakeLock(): Promise<void>;
   abandonWakeLock(): Promise<void>;

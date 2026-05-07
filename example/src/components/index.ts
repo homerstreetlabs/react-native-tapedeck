@@ -5,4 +5,5 @@ export * from './Progress';
 export * from './TrackInfo';
 export * from './OptionSheet';
 export * from './ActionSheet';
+export * from './PreloadDemo';
 export * from './Spacer';

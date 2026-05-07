@@ -24,6 +24,7 @@ import {
   OptionSheet,
   ActionSheet,
   PlayerControls,
+  PreloadDemo,
   Progress,
   Spacer,
   TrackInfo,
@@ -95,6 +96,8 @@ const Inner: React.FC = () => {
         <Progress live={track?.isLiveStream} />
         <Spacer />
         <PlayerControls />
+        <Spacer />
+        <PreloadDemo />
         <Spacer mode={'expand'} />
         <SponsorCard />
       </View>

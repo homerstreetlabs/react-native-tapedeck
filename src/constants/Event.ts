@@ -127,6 +127,22 @@ export enum Event {
    **/
   MetadataCommonReceived = 'metadata-common-received',
   /**
+   * Fired periodically while a preload requested via `preloadNext()` is in
+   * progress. Payload: `{ trackIndex, bytesLoaded, bytesTotal? }`.
+   * Debounced at the native layer to roughly 10Hz per track.
+   **/
+  PreloadProgress = 'preload-progress',
+  /**
+   * Fired when an individual track requested via `preloadNext()` has finished
+   * preloading. Payload: `{ trackIndex }`.
+   **/
+  PreloadCompleted = 'preload-completed',
+  /**
+   * Fired when an individual track requested via `preloadNext()` failed or
+   * was skipped. Payload: `{ trackIndex, reason, error? }`.
+   **/
+  PreloadFailed = 'preload-failed',
+  /**
    * Fired when an android connector connects to MusicService.
    * typical controllers are media notification and Android Auto.
    **/

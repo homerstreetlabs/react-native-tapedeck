@@ -198,4 +198,8 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   public async validateOnStartCommandIntent() {
     return true;
   }
+  // Web has no concept of native preloading — the underlying shaka-player
+  // already prefetches its current item. These are intentional no-ops.
+  public async preloadNext(_count: number) {}
+  public async cancelPreload() {}
 }

@@ -432,6 +432,40 @@ export async function retry() {
   return TrackPlayer.retry();
 }
 
+// MARK: - Preloading API
+
+/**
+ * Hint that the next `count` tracks in the queue should be prepared (network
+ * buffered, decoder warmed) before playback reaches them, so transitions are
+ * gapless and skip-forward is near-instant.
+ *
+ * - Defaults to preloading **1** upcoming track.
+ * - Idempotent: calling it again with a count whose tracks are already being
+ *   preloaded is a no-op for those tracks.
+ * - Emits {@link Event.PreloadProgress}, {@link Event.PreloadCompleted}, and
+ *   {@link Event.PreloadFailed} per affected track.
+ * - Respects the `cellularPreload` player option — see {@link PlayerOptions}.
+ *
+ * Preload is a *hint*, not a guarantee. Sources with rotating tokens or
+ * expired pre-signed URLs may successfully preload but fail at playback.
+ *
+ * @param count How many upcoming tracks (starting from the next one in queue)
+ * to preload. Defaults to `1`.
+ */
+export async function preloadNext(count: number = 1): Promise<void> {
+  // Clamp to non-negative integers; iOS/Android both no-op on 0.
+  const sanitized = Math.max(0, Math.floor(count));
+  return TrackPlayer.preloadNext(sanitized);
+}
+
+/**
+ * Cancel any in-progress preload work started by {@link preloadNext}.
+ * Already-buffered data is retained and remains available to the player.
+ */
+export async function cancelPreload(): Promise<void> {
+  return TrackPlayer.cancelPreload();
+}
+
 /**
  * acquires the wake lock of MusicService (android only.)
  */

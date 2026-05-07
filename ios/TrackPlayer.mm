@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for react-native-audio-player: bridge preloadNext / cancelPreload (B3).
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 
@@ -188,6 +189,17 @@ RCT_EXPORT_MODULE()
 
 - (NSArray<NSString *> *)supportedEvents {
   return [NativeTrackPlayerImpl supportedEvents];
+}
+
+/*****************************************
+ * Preloading API (B3)
+ *****************************************/
+- (void)preloadNext:(double)count resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer preloadNextWithCount:@(count) resolve:resolve reject:reject];
+}
+
+- (void)cancelPreload:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer cancelPreloadWithResolve:resolve reject:reject];
 }
 
 /*****************************************

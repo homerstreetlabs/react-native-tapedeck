@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for react-native-audio-player: bridge preloadNext / cancelPreload (B3).
 package com.doublesymmetry.trackplayer.module
 
 import com.facebook.react.bridge.ReactApplicationContext
@@ -559,6 +560,20 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     override fun validateOnStartCommandIntent(callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         callback.resolve(musicService.onStartCommandIntentValid)
+    }
+
+    // MARK: - Preloading API (B3)
+
+    override fun preloadNext(count: Double, callback: Promise) = launchInScope {
+        if (verifyServiceBoundOrReject(callback)) return@launchInScope
+        musicService.preloadNext(count.toInt())
+        callback.resolve(null)
+    }
+
+    override fun cancelPreload(callback: Promise) = launchInScope {
+        if (verifyServiceBoundOrReject(callback)) return@launchInScope
+        musicService.cancelPreload()
+        callback.resolve(null)
     }
 
     // Bridgeless interop layer tries to pass the `Job` from `scope.launch` to the JS side
