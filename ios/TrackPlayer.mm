@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for pod-track-player: bridge sleep timer methods (setSleepTimer, getSleepTimer).
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 
@@ -188,6 +189,17 @@ RCT_EXPORT_MODULE()
 
 - (NSArray<NSString *> *)supportedEvents {
   return [NativeTrackPlayerImpl supportedEvents];
+}
+
+/*****************************************
+ * Sleep Timer
+ *****************************************/
+- (void)setSleepTimer:(nullable NSDictionary *)mode resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer setSleepTimerWithMode:mode resolve:resolve reject:reject];
+}
+
+- (void)getSleepTimer:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer getSleepTimerWithResolve:resolve reject:reject];
 }
 
 /*****************************************

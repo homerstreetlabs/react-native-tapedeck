@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for pod-track-player: add SleepTimerExpired / SleepTimerTick events.
 import Foundation
 
 enum EventType: String, CaseIterable {
@@ -21,6 +22,8 @@ enum EventType: String, CaseIterable {
     case PlaybackPlayWhenReadyChanged = "playback-play-when-ready-changed"
     case SleepTimerChanged = "sleep-timer-changed"
     case SleepTimerComplete = "sleep-timer-complete"
+    case SleepTimerExpired = "sleep-timer-expired"
+    case SleepTimerTick = "sleep-timer-tick"
     case MetadataChapterReceived = "metadata-chapter-received"
     case MetadataTimedReceived = "metadata-timed-received"
     case MetadataCommonReceived = "metadata-common-received"

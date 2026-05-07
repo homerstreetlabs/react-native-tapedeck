@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for pod-track-player: add sleep timer demo bottom sheet.
 import React, {
   useCallback,
   useEffect,
@@ -25,6 +26,7 @@ import {
   ActionSheet,
   PlayerControls,
   Progress,
+  SleepTimerDemo,
   Spacer,
   TrackInfo,
 } from './components';
@@ -59,6 +61,13 @@ const Inner: React.FC = () => {
     actionsSheetRef.current?.snapToIndex(0);
   }, [actionsSheetRef]);
 
+  // sleep timer bottom sheet
+  const sleepSheetRef = useRef<BottomSheet>(null);
+  const sleepSheetSnapPoints = useMemo(() => ['65%'], []);
+  const handleSleepPress = useCallback(() => {
+    sleepSheetRef.current?.snapToIndex(0);
+  }, [sleepSheetRef]);
+
   useEffect(() => {
     function deepLinkHandler(data: { url: string }) {
       console.log('deepLinkHandler', data.url);
@@ -90,6 +99,7 @@ const Inner: React.FC = () => {
         <View style={styles.topBarContainer}>
           <Button title="Options" onPress={handleOptionsPress} type="primary" />
           <Button title="Actions" onPress={handleActionsPress} type="primary" />
+          <Button title="Sleep" onPress={handleSleepPress} type="primary" />
         </View>
         <TrackInfo track={track} />
         <Progress live={track?.isLiveStream} />
@@ -117,6 +127,16 @@ const Inner: React.FC = () => {
         backgroundStyle={styles.sheetBackgroundContainer}
       >
         <ActionSheet />
+      </BottomSheet>
+      <BottomSheet
+        index={-1}
+        ref={sleepSheetRef}
+        enablePanDownToClose={true}
+        snapPoints={sleepSheetSnapPoints}
+        handleIndicatorStyle={styles.sheetHandle}
+        backgroundStyle={styles.sheetBackgroundContainer}
+      >
+        <SleepTimerDemo />
       </BottomSheet>
     </SafeAreaView>
   );
