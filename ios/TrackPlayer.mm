@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for pod-track-player: add presentAirPlayPicker bridge method (B2).
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 
@@ -201,6 +202,13 @@ RCT_EXPORT_MODULE()
 }
 - (void)acquireWakeLock:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
   resolve(nil);
+}
+
+/*****************************************
+ * AirPlay (B2)
+ *****************************************/
+- (void)presentAirPlayPicker:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer presentAirPlayPickerWithResolve:resolve reject:reject];
 }
 
 @end

@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for pod-track-player: add presentAirPlayPicker no-op (B2).
 import { DeviceEventEmitter } from 'react-native';
 
 import type { Spec } from '../src/NativeTrackPlayer';
@@ -197,5 +198,8 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   public async abandonWakeLock() {}
   public async validateOnStartCommandIntent() {
     return true;
+  }
+  public async presentAirPlayPicker(): Promise<void> {
+    throw new Error('AirPlay is not supported on web');
   }
 }

@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for pod-track-player: render AirPlayDemo in example app (B2).
 import React, {
   useCallback,
   useEffect,
@@ -20,6 +21,7 @@ import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import BottomSheet from '@gorhom/bottom-sheet';
 
 import {
+  AirPlayDemo,
   Button,
   OptionSheet,
   ActionSheet,
@@ -95,6 +97,8 @@ const Inner: React.FC = () => {
         <Progress live={track?.isLiveStream} />
         <Spacer />
         <PlayerControls />
+        <Spacer />
+        <AirPlayDemo />
         <Spacer mode={'expand'} />
         <SponsorCard />
       </View>

@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for pod-track-player: add presentAirPlayPicker spec method (B2).
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
 import { type UnsafeObject } from 'react-native/Libraries/Types/CodegenTypes';
 
@@ -100,6 +101,9 @@ export interface Spec extends TurboModule {
   acquireWakeLock(): Promise<void>;
   abandonWakeLock(): Promise<void>;
   validateOnStartCommandIntent(): Promise<boolean>;
+
+  // ios methods
+  presentAirPlayPicker(): Promise<void>;
 }
 
 const module = TurboModuleRegistry.getEnforcing<Spec>('TrackPlayer');

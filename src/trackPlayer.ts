@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for pod-track-player: add presentAirPlayPicker imperative API (B2).
 import { AppRegistry, NativeEventEmitter, Platform } from 'react-native';
 
 import { Event, RepeatMode } from './constants';
@@ -430,6 +431,24 @@ export async function getRepeatMode(): Promise<RepeatMode> {
  */
 export async function retry() {
   return TrackPlayer.retry();
+}
+
+/**
+ * Presents the system AirPlay route picker on iOS.
+ *
+ * On Android and web this rejects with an error — AirPlay is an Apple-only
+ * routing technology. Use the cross-platform `<AirPlayRoutePicker />`
+ * component for inline UI; this method is for cases where you need to
+ * trigger the picker programmatically (e.g. from a custom button).
+ *
+ * iOS-only. Uses the documented `sendActions(for: .touchUpInside)`
+ * workaround on the underlying `AVRoutePickerView`'s internal button.
+ */
+export async function presentAirPlayPicker(): Promise<void> {
+  if (Platform.OS !== 'ios') {
+    throw new Error('AirPlay is not supported on ' + Platform.OS);
+  }
+  return TrackPlayer.presentAirPlayPicker();
 }
 
 /**
