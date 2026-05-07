@@ -1,0 +1,24 @@
+pod-track-player
+Copyright 2026 anojht
+
+This product is a fork of react-native-track-player.
+
+Original work:
+  react-native-track-player
+  Copyright (c) David Chavez and contributors
+  https://github.com/doublesymmetry/react-native-track-player
+  Licensed under the Apache License, Version 2.0.
+
+Fork point:
+  Commit 602d5459ec65b46c5f386e564432af7288e38678
+  Version at fork: 5.0.0-alpha0
+  License at fork: Apache-2.0
+
+This is the last commit before the upstream project changed to a
+non-Apache-2.0 license. All code at this fork point is and remains
+licensed under the Apache License, Version 2.0. Modifications made
+in this fork after the fork point are also released under the
+Apache License, Version 2.0.
+
+Per Apache License §4(c), modified files in this fork carry notices
+identifying them as having been changed from the original.

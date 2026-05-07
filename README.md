@@ -1,3 +1,13 @@
+# pod-track-player
+
+> **Fork notice.** This is a private fork of [`react-native-track-player`](https://github.com/doublesymmetry/react-native-track-player) at commit [`602d5459`](https://github.com/doublesymmetry/react-native-track-player/commit/602d5459ec65b46c5f386e564432af7288e38678) — the last commit before the upstream project changed to a non-Apache-2.0 license. The code at the fork point is Apache-2.0; this fork remains Apache-2.0. See [`NOTICE`](./NOTICE) for attribution and [`LICENSE`](./LICENSE) for the full license text. The `upstream` git remote points at the original repo for reference but **do not `git pull` from it** — commits past the fork point are under a different license.
+
+> Integration TODO before publishing/installing into consumer app: decide whether to rename the iOS podspec (`react-native-track-player.podspec`), the Android Java package (`com.doublesymmetry.trackplayer` in `package.json` `codegenConfig` and across native sources), and the JS module entry points. Renaming touches many native files; leaving them unchanged is fine for a private internal fork.
+
+---
+
+## Original README
+
 <img src="https://doublesymmetry.github.io/react-native-track-player/img/optimized-logo.svg" width="300" />
 
 [![downloads](https://img.shields.io/npm/dw/react-native-track-player.svg)](https://www.npmjs.com/package/react-native-track-player)

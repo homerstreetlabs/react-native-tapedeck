@@ -1,7 +1,7 @@
 {
-  "name": "react-native-track-player",
-  "version": "5.0.0-alpha0",
-  "description": "A fully fledged audio module created for music apps",
+  "name": "pod-track-player",
+  "version": "0.1.0",
+  "description": "Audio module for consumer app — fork of react-native-track-player at v5.0.0-alpha0 (last Apache-2.0 commit).",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
   "exports": {
@@ -79,14 +79,9 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/doublesymmetry/react-native-track-player.git"
+    "url": ""
   },
-  "bugs": {
-    "url": "https://github.com/doublesymmetry/react-native-track-player/issues"
-  },
-  "publishConfig": {
-    "registry": "https://registry.npmjs.org/"
-  },
+  "private": true,
   "peerDependencies": {
     "react": "*",
     "react-native": "*",
@@ -124,7 +119,6 @@
     "turbo": "^1.10.7",
     "typescript": "^5.8.3"
   },
-  "funding": "https://github.com/doublesymmetry/react-native-track-player?sponsor=1",
   "workspaces": [
     "example"
   ],
