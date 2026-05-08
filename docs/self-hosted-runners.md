@@ -215,14 +215,27 @@ Same as Linux but use the macOS runner build:
      --labels self-hosted,macOS,ARM64
    ```
 
-3. **Run as a launchd service** (macOS equivalent of systemd):
+3. **Set `RUNNER_TOOL_CACHE`.** `ruby/setup-ruby@v1` (used by
+   `build-ios`) hard-codes `/Users/runner/hostedtoolcache/...` on macOS
+   self-hosted runners when `RUNNER_TOOL_CACHE` isn't set. Most Macs
+   don't have a `/Users/runner` directory and the action errors with
+   `EACCES: permission denied, mkdir '/Users/runner'`. Point the cache
+   at the runner's own work directory instead:
+
+   ```bash
+   cd ~/actions-runner
+   echo "RUNNER_TOOL_CACHE=$HOME/actions-runner/_work/_tool" >> .env
+   mkdir -p _work/_tool
+   ```
+
+4. **Run as a launchd service** (macOS equivalent of systemd):
    ```bash
    ./svc.sh install
    ./svc.sh start
    ./svc.sh status
    ```
 
-4. Verify in `Settings → Actions → Runners` — both Linux and macOS
+5. Verify in `Settings → Actions → Runners` — both Linux and macOS
    should be Idle.
 
 ### 2.3 Keep the Mac awake
