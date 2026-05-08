@@ -13,11 +13,19 @@
 // state, list connected device, programmatic connect rejected with
 // `cast_unavailable` (the Cast SDK doesn't expose that on iOS), and
 // disconnect ends the active session.
+//
+// Cast SDK iOS observation model: unlike the Android SDK there is no
+// `GCKCastStateListener` protocol. Cast-state changes are delivered via
+// `NSNotificationCenter` (`kGCKCastStateDidChangeNotification`) or KVO
+// on `[GCKCastContext sharedInstance].castState`. We use the
+// notification path here.
 
 #if RNAP_CAST_ENABLED
 
 #import <Foundation/Foundation.h>
 #import <GoogleCast/GoogleCast.h>
+
+#import "RNTPCastBridgeProtocol.h"
 
 static NSString *const kRNTPCastStateNoDevices = @"no-devices";
 static NSString *const kRNTPCastStateAvailable = @"available";
@@ -28,20 +36,12 @@ static NSString *const kRNTPCastEventStateChanged = @"cast-state-changed";
 static NSString *const kRNTPCastEventDeviceConnected = @"cast-device-connected";
 static NSString *const kRNTPCastEventDeviceDisconnected = @"cast-device-disconnected";
 
-@protocol RNTPCastEventEmitter <NSObject>
-- (void)sendEvent:(NSString *)name body:(nullable id)body;
-@end
-
-@interface RNTPCastBridge : NSObject <GCKCastStateListener, GCKSessionManagerListener>
+@interface RNTPCastBridge : NSObject <RNTPCastBridgeProtocol, GCKSessionManagerListener>
 
 @property (nonatomic, readonly) BOOL sdkAvailable;
 @property (nonatomic, weak, nullable) id<RNTPCastEventEmitter> eventEmitter;
 
 + (instancetype)sharedInstance;
-- (NSString *)getState;
-- (NSArray<NSDictionary *> *)getDevices;
-- (BOOL)connectToDeviceId:(NSString *)deviceId;
-- (BOOL)disconnect;
 
 @end
 
@@ -49,6 +49,7 @@ static NSString *const kRNTPCastEventDeviceDisconnected = @"cast-device-disconne
 @property (nonatomic, copy) NSString *lastState;
 @property (nonatomic, strong, nullable) NSDictionary *lastConnectedDevice;
 @property (nonatomic, assign) BOOL sdkAvailable;
+@property (nonatomic, assign) BOOL castStateObserverRegistered;
 @end
 
 @implementation RNTPCastBridge
@@ -69,6 +70,15 @@ static NSString *const kRNTPCastEventDeviceDisconnected = @"cast-device-disconne
     _sdkAvailable = [self bootstrapCastContext];
   }
   return self;
+}
+
+- (void)dealloc {
+  if (_castStateObserverRegistered) {
+    [[NSNotificationCenter defaultCenter] removeObserver:self
+                                                    name:kGCKCastStateDidChangeNotification
+                                                  object:nil];
+    _castStateObserverRegistered = NO;
+  }
 }
 
 - (BOOL)bootstrapCastContext {
@@ -101,10 +111,20 @@ static NSString *const kRNTPCastEventDeviceDisconnected = @"cast-device-disconne
   }
 
   GCKCastContext *ctx = [GCKCastContext sharedInstance];
-  [ctx addCastStateListener:self];
+  // Cast-state observation: NSNotificationCenter (Cast SDK 4.x iOS does
+  // not expose a `GCKCastStateListener` protocol — that's Android-only).
+  [[NSNotificationCenter defaultCenter] addObserver:self
+                                           selector:@selector(castStateDidChangeNotification:)
+                                               name:kGCKCastStateDidChangeNotification
+                                             object:nil];
+  self.castStateObserverRegistered = YES;
   [ctx.sessionManager addListener:self];
   self.lastState = [self mapCastState:ctx.castState];
   return YES;
+}
+
+- (void)setEventEmitter:(nullable id<RNTPCastEventEmitter>)emitter {
+  _eventEmitter = emitter;
 }
 
 - (NSString *)getState {
@@ -168,10 +188,12 @@ static NSString *const kRNTPCastEventDeviceDisconnected = @"cast-device-disconne
   [emitter sendEvent:name body:body];
 }
 
-#pragma mark - GCKCastStateListener
+#pragma mark - Cast state notification
 
-- (void)castStateDidChange:(GCKCastState)newState {
-  NSString *mapped = [self mapCastState:newState];
+- (void)castStateDidChangeNotification:(NSNotification *)notification {
+  if (![GCKCastContext isSharedInstanceInitialized]) return;
+  GCKCastState raw = [GCKCastContext sharedInstance].castState;
+  NSString *mapped = [self mapCastState:raw];
   if ([mapped isEqualToString:self.lastState]) return;
   BOOL wasConnected = [self.lastState isEqualToString:kRNTPCastStateConnected];
   self.lastState = mapped;
@@ -195,14 +217,14 @@ static NSString *const kRNTPCastEventDeviceDisconnected = @"cast-device-disconne
   }
 }
 
-#pragma mark - GCKSessionManagerListener (events handled centrally via castStateDidChange)
+#pragma mark - GCKSessionManagerListener (events handled centrally via castStateDidChangeNotification:)
 
 - (void)sessionManager:(GCKSessionManager *)sessionManager didStartSession:(GCKSession *)session {
-  // No-op: castStateDidChange handles the state transition + connected event.
+  // No-op: castStateDidChangeNotification: handles the state transition + connected event.
 }
 
 - (void)sessionManager:(GCKSessionManager *)sessionManager didEndSession:(GCKSession *)session withError:(NSError *)error {
-  // No-op: castStateDidChange handles the state transition + disconnected event.
+  // No-op: castStateDidChangeNotification: handles the state transition + disconnected event.
 }
 
 @end

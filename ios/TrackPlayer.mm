@@ -9,19 +9,19 @@
 #import "react_native_audio_player/react_native_audio_player-Swift.h"
 #endif
 
-// Forward-declared messenger protocol implemented by the Cast subspec's
-// RNTPCastBridge. We never `#import` the Cast headers here so that the
-// always-compiled module links cleanly without the Cast SDK.
-@protocol RNTPCastEventEmitter <NSObject>
-- (void)sendEvent:(NSString *)name body:(nullable id)body;
-@end
+// `RNTPCastBridgeProtocol.h` declares both the Cast bridge dispatch
+// surface (`RNTPCastBridgeProtocol`) and the inverse event-emitter
+// callback protocol (`RNTPCastEventEmitter`). It deliberately does
+// NOT import any Google Cast SDK headers, so this always-compiled
+// module links cleanly without the Cast SDK.
+#import "RNTPCastBridgeProtocol.h"
 
 @interface TrackPlayer () <NativeTrackPlayerImplDelegate, RNTPCastEventEmitter>
 @end
 
 @implementation TrackPlayer {
   NativeTrackPlayerImpl *nativeTrackPlayer;
-  __weak id _castBridge; // strong ref held by +sharedInstance; we hold weak.
+  __weak id<RNTPCastBridgeProtocol> _castBridge; // strong ref held by +sharedInstance; we hold weak.
 }
 
 RCT_EXPORT_MODULE()
@@ -36,7 +36,7 @@ RCT_EXPORT_MODULE()
     // lookup so the default subspec doesn't need the Cast SDK headers.
     _castBridge = [self castBridgeOrNil];
     if (_castBridge && [_castBridge respondsToSelector:@selector(setEventEmitter:)]) {
-      ((void (*)(id, SEL, id))objc_msgSend)(_castBridge, @selector(setEventEmitter:), self);
+      [_castBridge setEventEmitter:self];
     }
   }
   return self;
@@ -48,7 +48,7 @@ RCT_EXPORT_MODULE()
  * (rather than `#import`-ing it) keeps the default subspec free of the
  * Cast SDK dependency.
  */
-- (nullable id)castBridgeOrNil {
+- (nullable id<RNTPCastBridgeProtocol>)castBridgeOrNil {
   Class cls = NSClassFromString(@"RNTPCastBridge");
   if (cls == nil) return nil;
   if (![cls respondsToSelector:@selector(sharedInstance)]) return nil;
@@ -254,27 +254,27 @@ RCT_EXPORT_MODULE()
  * Android-side fallback when the Gradle flag is off.
  *****************************************/
 - (void)castGetState:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  id bridge = [self castBridgeOrNil];
+  id<RNTPCastBridgeProtocol> bridge = [self castBridgeOrNil];
   if (bridge && [bridge respondsToSelector:@selector(getState)]) {
-    NSString *state = ((NSString *(*)(id, SEL))objc_msgSend)(bridge, @selector(getState));
+    NSString *state = [bridge getState];
     resolve(state ?: @"no-devices");
     return;
   }
   resolve(@"no-devices");
 }
 - (void)castGetDevices:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  id bridge = [self castBridgeOrNil];
+  id<RNTPCastBridgeProtocol> bridge = [self castBridgeOrNil];
   if (bridge && [bridge respondsToSelector:@selector(getDevices)]) {
-    NSArray *devices = ((NSArray *(*)(id, SEL))objc_msgSend)(bridge, @selector(getDevices));
+    NSArray *devices = [bridge getDevices];
     resolve(devices ?: @[]);
     return;
   }
   resolve(@[]);
 }
 - (void)castConnect:(nonnull NSString *)deviceId resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  id bridge = [self castBridgeOrNil];
+  id<RNTPCastBridgeProtocol> bridge = [self castBridgeOrNil];
   if (bridge && [bridge respondsToSelector:@selector(connectToDeviceId:)]) {
-    BOOL ok = ((BOOL (*)(id, SEL, NSString *))objc_msgSend)(bridge, @selector(connectToDeviceId:), deviceId ?: @"");
+    BOOL ok = [bridge connectToDeviceId:(deviceId ?: @"")];
     if (ok) {
       resolve(nil);
       return;
@@ -287,9 +287,9 @@ RCT_EXPORT_MODULE()
   reject(@"cast_unavailable", @"Cast SDK is not available on this build", nil);
 }
 - (void)castDisconnect:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  id bridge = [self castBridgeOrNil];
+  id<RNTPCastBridgeProtocol> bridge = [self castBridgeOrNil];
   if (bridge && [bridge respondsToSelector:@selector(disconnect)]) {
-    ((BOOL (*)(id, SEL))objc_msgSend)(bridge, @selector(disconnect));
+    [bridge disconnect];
     resolve(nil);
     return;
   }
