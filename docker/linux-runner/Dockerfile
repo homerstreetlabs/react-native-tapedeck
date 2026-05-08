@@ -19,10 +19,11 @@ ENV DEBIAN_FRONTEND=noninteractive \
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64 \
     PATH=/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/usr/lib/jvm/java-17-openjdk-arm64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-# Base packages + Node 22 + Yarn 3.6.x + JDK 17
+# Base packages + Node 22 + Yarn 3.6.x + JDK 17 + gosu (for entrypoint
+# privilege drop after fixing volume-mount ownership at runtime).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl git jq sudo unzip zip \
-        build-essential pkg-config \
+        build-essential pkg-config gosu \
         openjdk-17-jdk \
         libicu70 libssl3 libkrb5-3 libsecret-1-0 zlib1g \
     && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
@@ -59,12 +60,20 @@ RUN curl -fsSL -o runner.tar.gz \
 # `actions-runner` ships its own ./bin/installdependencies.sh; libicu70
 # etc. are already installed above so this is a fast no-op but it
 # defends against version drift in future Ubuntu base images.
+#
+# Pre-create the dirs that docker-compose mounts as named volumes
+# (`_diag`, `_work`, `~/.yarn`, `~/.gradle`) so Docker copies their
+# runner-owned permissions into the volumes on first mount instead
+# of creating fresh root-owned directories at the mount points.
 USER root
 RUN /actions-runner/bin/installdependencies.sh \
-    && chown -R runner:runner /actions-runner
+    && mkdir -p /actions-runner/_diag /actions-runner/_work \
+                /home/runner/.yarn /home/runner/.gradle \
+    && chown -R runner:runner /actions-runner /home/runner
 
-USER runner
-COPY --chown=runner:runner entrypoint.sh /home/runner/entrypoint.sh
-RUN chmod +x /home/runner/entrypoint.sh
+# Entrypoint runs as root, fixes ownership of any drifted mount
+# points, then drops to the `runner` user via gosu.
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
 
-ENTRYPOINT ["/home/runner/entrypoint.sh"]
+ENTRYPOINT ["/entrypoint.sh"]

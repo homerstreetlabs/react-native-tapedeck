@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Entrypoint for the Linux self-hosted GitHub Actions runner. Registers
-# the runner against the repo on first boot, runs the agent, and
-# de-registers on graceful shutdown so the runner doesn't stick around
-# in GitHub's UI as offline-stale.
+# Entrypoint for the Linux self-hosted GitHub Actions runner. Runs as
+# root briefly to fix any mount-point ownership drift introduced by
+# Docker's named volumes, then drops to the unprivileged `runner` user
+# via gosu to register and run the agent.
 #
 # Required env (set in .env):
 #   REPO_URL       — https://github.com/<owner>/<repo>
@@ -18,6 +18,20 @@ set -euo pipefail
 RUNNER_NAME="${RUNNER_NAME:-docker-linux-arm64}"
 RUNNER_LABELS="${RUNNER_LABELS:-self-hosted,Linux,ARM64}"
 
+# Phase 1 — privileged: ensure the runner user owns every directory
+# that might have been re-created by Docker as root when it mounted a
+# fresh named volume. Docker preserves the *image's* ownership for
+# pre-existing dirs, but this is a defense in depth.
+if [ "$(id -u)" -eq 0 ]; then
+  mkdir -p /actions-runner/_diag /actions-runner/_work \
+           /home/runner/.yarn /home/runner/.gradle
+  chown -R runner:runner /actions-runner /home/runner
+
+  # Re-exec as the runner user, preserving env.
+  exec gosu runner /entrypoint.sh
+fi
+
+# Phase 2 — unprivileged: actual runner lifecycle.
 cd /actions-runner
 
 # Configure on first boot. Re-running with --replace is safe if the
