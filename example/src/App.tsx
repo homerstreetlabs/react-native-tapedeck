@@ -22,6 +22,7 @@ import BottomSheet from '@gorhom/bottom-sheet';
 
 import {
   Button,
+  CastPanel,
   OptionSheet,
   ActionSheet,
   PlayerControls,
@@ -105,6 +106,8 @@ const Inner: React.FC = () => {
         <Progress live={track?.isLiveStream} />
         <Spacer />
         <PlayerControls />
+        <Spacer />
+        <CastPanel />
         <Spacer mode={'expand'} />
         <SponsorCard />
       </View>

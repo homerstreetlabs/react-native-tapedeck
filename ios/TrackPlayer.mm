@@ -1,4 +1,4 @@
-// Modified 2026-05-08 for react-native-audio-player: bridge sleep timer methods and rename Swift bridge header to react_native_audio_player-Swift.h to match the renamed pod.
+// Modified 2026-05-08 for react-native-audio-player: bridge sleep timer methods, add Cast (Chromecast) iOS stubs for feature C2, and rename Swift bridge header to react_native_audio_player-Swift.h to match the renamed pod.
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 
@@ -213,6 +213,25 @@ RCT_EXPORT_MODULE()
 }
 - (void)acquireWakeLock:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
   resolve(nil);
+}
+
+/*****************************************
+ * Cast (Chromecast) — iOS stubs.
+ *
+ * Real implementation arrives in feature C3. Until then we report the
+ * SDK-absent state so apps can mount the cross-platform UI safely.
+ *****************************************/
+- (void)castGetState:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  resolve(@"no-devices");
+}
+- (void)castGetDevices:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  resolve(@[]);
+}
+- (void)castConnect:(nonnull NSString *)deviceId resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  reject(@"cast_not_implemented", @"Cast not implemented on iOS yet — see C3", nil);
+}
+- (void)castDisconnect:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  reject(@"cast_not_implemented", @"Cast not implemented on iOS yet — see C3", nil);
 }
 
 @end

@@ -1,9 +1,11 @@
-// Modified 2026-05-07 for pod-track-player: add sleep timer API (setSleepTimer, getSleepTimer).
+// Modified 2026-05-07 for react-native-audio-player: add sleep timer API (setSleepTimer, getSleepTimer) and Cast API surface for feature C2
 import { AppRegistry, NativeEventEmitter, Platform } from 'react-native';
 
 import { Event, RepeatMode } from './constants';
 import type {
   AddTrack,
+  CastDevice,
+  CastState,
   EventPayloadByEvent,
   NowPlayingMetadata,
   PlaybackState,
@@ -505,4 +507,85 @@ export async function abandonWakeLock() {
 export async function validateOnStartCommandIntent(): Promise<boolean> {
   if (!isAndroid) return true;
   return TrackPlayer.validateOnStartCommandIntent();
+}
+
+// MARK: - Cast (Chromecast / Google Cast) API
+
+const VALID_CAST_STATES: ReadonlySet<CastState> = new Set([
+  'no-devices',
+  'available',
+  'connecting',
+  'connected',
+]);
+
+function normalizeCastState(value: unknown): CastState {
+  return typeof value === 'string' && VALID_CAST_STATES.has(value as CastState)
+    ? (value as CastState)
+    : 'no-devices';
+}
+
+/**
+ * Returns the current state of the Cast (Chromecast / Google Cast) subsystem.
+ *
+ * - On Android with the Cast SDK linked and the host app's manifest wired to
+ *   the bundled `CastOptionsProviderImpl`, this reflects the live state.
+ * - On Android with the SDK absent at runtime (Gradle flag off, ProGuard
+ *   stripping, etc.) this resolves to `'no-devices'`.
+ * - On iOS this currently resolves to `'no-devices'` until feature C3 ships.
+ * - On web this resolves to `'no-devices'`.
+ */
+export async function castGetState(): Promise<CastState> {
+  if (!TrackPlayer?.castGetState) return 'no-devices';
+  try {
+    return normalizeCastState(await TrackPlayer.castGetState());
+  } catch {
+    return 'no-devices';
+  }
+}
+
+/**
+ * Lists Cast receivers currently visible on the local network. Returns an
+ * empty array when the Cast SDK is unavailable.
+ */
+export async function castGetDevices(): Promise<CastDevice[]> {
+  if (!TrackPlayer?.castGetDevices) return [];
+  try {
+    const devices = (await TrackPlayer.castGetDevices()) as unknown;
+    if (!Array.isArray(devices)) return [];
+    return devices.filter(
+      (d): d is CastDevice =>
+        !!d &&
+        typeof (d as CastDevice).id === 'string' &&
+        typeof (d as CastDevice).name === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Initiates a connection to a Cast receiver by id. The promise resolves once
+ * the request has been dispatched; observe {@link Event.CastStateChanged} and
+ * {@link Event.CastDeviceConnected} for completion.
+ *
+ * Rejects when the Cast SDK is unavailable.
+ */
+export async function castConnect(deviceId: string): Promise<void> {
+  if (!TrackPlayer?.castConnect) {
+    throw new Error('Cast SDK is not available on this build/platform');
+  }
+  return TrackPlayer.castConnect(deviceId);
+}
+
+/**
+ * Disconnects from the active Cast receiver, returning playback to the local
+ * device. Resolves to a no-op when not connected or the SDK is unavailable.
+ */
+export async function castDisconnect(): Promise<void> {
+  if (!TrackPlayer?.castDisconnect) return;
+  try {
+    await TrackPlayer.castDisconnect();
+  } catch {
+    // best-effort: a disconnect that fails because we never connected is fine
+  }
 }

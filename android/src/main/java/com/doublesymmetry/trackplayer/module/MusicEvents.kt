@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for react-native-audio-player: add Cast event names for feature C2
 package com.doublesymmetry.trackplayer.module
 
 import android.content.BroadcastReceiver
@@ -56,6 +57,11 @@ class MusicEvents(private val reactContext: ReactContext) : BroadcastReceiver() 
         const val PLAYER_ERROR = "player-error"
         const val CONNECTOR_CONNECTED = "android-controller-connected"
         const val CONNECTOR_DISCONNECTED = "android-controller-disconnected"
+
+        // Cast (Chromecast / Google Cast) — feature C2
+        const val CAST_STATE_CHANGED = "cast-state-changed"
+        const val CAST_DEVICE_CONNECTED = "cast-device-connected"
+        const val CAST_DEVICE_DISCONNECTED = "cast-device-disconnected"
 
         const val EVENT_INTENT = "com.doublesymmetry.trackplayer.event"
     }
