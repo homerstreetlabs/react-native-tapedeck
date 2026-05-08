@@ -6,10 +6,10 @@ runners:
 | Job | Runner labels | What it needs |
 |---|---|---|
 | `check-changes` | `self-hosted, Linux, ARM64` | git, anything else `dorny/paths-filter@v3` provides |
-| `check-typescript` | `self-hosted, Linux, ARM64` | Node 22, Yarn 3.6.x |
-| `build-android` | `self-hosted, Linux, ARM64` | Node 22, Yarn 3.6.x, Android SDK + Gradle, JDK 17 |
-| `build-docs` | `self-hosted, Linux, ARM64` | Node 22, Yarn 3.6.x |
-| `build-ios` | `self-hosted, macOS, ARM64` | Xcode, CocoaPods, Ruby 3.1+, Node 22, Yarn 3.6.x |
+| `check-typescript` | `self-hosted, Linux, ARM64` | Node 24, Yarn 3.6.x |
+| `build-android` | `self-hosted, Linux, ARM64` | Node 24, Yarn 3.6.x, Android SDK + Gradle, JDK 17 |
+| `build-docs` | `self-hosted, Linux, ARM64` | Node 24, Yarn 3.6.x |
+| `build-ios` | `self-hosted, macOS, ARM64` | Xcode, CocoaPods, Ruby 3.1+, Node 24, Yarn 3.6.x |
 
 You can satisfy this with **one Apple Silicon Mac** running:
 
@@ -45,7 +45,7 @@ docker compose up -d
 docker compose logs -f runner   # watch the registration succeed
 ```
 
-Container details (Ubuntu 22.04 ARM64, Node 22, Yarn 3.6.1, JDK 17,
+Container details (Ubuntu 22.04 ARM64, Node 24, Yarn 3.6.1, JDK 17,
 Android SDK 34) and management commands (`docker compose restart` /
 `down` / `down -v`) are documented in
 [`docker/linux-runner/README.md`](../docker/linux-runner/README.md).
@@ -76,8 +76,8 @@ and prefer to run the agent natively. Recommended: at least 4 vCPU /
 ### 1-alt.1 Prerequisites
 
 ```bash
-# Node 22 + Yarn (works on Ubuntu/Debian; adjust for your distro)
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+# Node 24 + Yarn (works on Ubuntu/Debian; adjust for your distro)
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt-get install -y nodejs git curl jq build-essential
 sudo corepack enable
 sudo corepack prepare yarn@3.6.1 --activate
@@ -162,9 +162,9 @@ in `validate.yml` and accept the Rosetta penalty for Cocoapods.
 # Homebrew
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 
-# Node 22 + Yarn
-brew install node@22
-brew link node@22 --force --overwrite
+# Node 24 + Yarn
+brew install node@24
+brew link node@24 --force --overwrite
 corepack enable
 corepack prepare yarn@3.6.1 --activate
 

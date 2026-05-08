@@ -10,7 +10,7 @@ For the full setup story including the macOS-native runner for
 ## What's in the container
 
 - Ubuntu 22.04 (linux/arm64 — runs natively on Apple Silicon)
-- Node 22 + Yarn 3.6.1 (matches `package.json`'s `packageManager`)
+- Node 24 + Yarn 3.6.1 (matches `package.json`'s `packageManager`)
 - JDK 17 (Android Gradle requirement)
 - Android SDK with `platform-tools`, `platforms;android-34`, `build-tools;34.0.0`
 - `actions/runner` v2.319.1, registered via `entrypoint.sh` on first boot

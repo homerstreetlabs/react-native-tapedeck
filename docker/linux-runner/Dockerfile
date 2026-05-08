@@ -1,6 +1,6 @@
 # Linux self-hosted GitHub Actions runner image, ARM64 native (M1/M2/M3
 # Macs running Docker Desktop). Bakes in everything the Linux jobs in
-# .github/workflows/validate.yml need: Node 22, Yarn 3.6.x, JDK 17, and
+# .github/workflows/validate.yml need: Node 24, Yarn 3.6.x, JDK 17, and
 # the Android SDK + cmdline-tools.
 #
 # Build:  docker compose build
@@ -19,14 +19,14 @@ ENV DEBIAN_FRONTEND=noninteractive \
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64 \
     PATH=/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/usr/lib/jvm/java-17-openjdk-arm64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-# Base packages + Node 22 + Yarn 3.6.x + JDK 17 + gosu (for entrypoint
+# Base packages + Node 24 + Yarn 3.6.x + JDK 17 + gosu (for entrypoint
 # privilege drop after fixing volume-mount ownership at runtime).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl git jq sudo unzip zip \
         build-essential pkg-config gosu \
         openjdk-17-jdk \
         libicu70 libssl3 libkrb5-3 libsecret-1-0 zlib1g \
-    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && corepack enable \
     && corepack prepare yarn@3.6.1 --activate \
