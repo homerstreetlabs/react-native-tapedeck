@@ -1,3 +1,4 @@
+// Modified 2026-05-08 for react-native-audio-player: stub Cast methods (C2) and presentAirPlayPicker no-op (B2).
 import { DeviceEventEmitter } from 'react-native';
 
 import type { Spec } from '../src/NativeTrackPlayer';
@@ -205,5 +206,23 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   public async setSleepTimer() {}
   public async getSleepTimer() {
     return { active: false };
+  }
+
+  public async presentAirPlayPicker(): Promise<void> {
+    throw new Error('AirPlay is not supported on web');
+  }
+
+  // Cast (feature C2) — web has no Cast support; report SDK absent.
+  public async castGetState(): Promise<string> {
+    return 'no-devices';
+  }
+  public async castGetDevices(): Promise<object[]> {
+    return [];
+  }
+  public async castConnect(_deviceId: string): Promise<void> {
+    throw new Error('Cast is not supported on web');
+  }
+  public async castDisconnect(): Promise<void> {
+    /* no-op */
   }
 }

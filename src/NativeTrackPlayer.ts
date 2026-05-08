@@ -1,3 +1,4 @@
+// Modified 2026-05-08 for react-native-audio-player: add Cast TurboModule methods (C2) and presentAirPlayPicker spec method (B2).
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
 import { type UnsafeObject } from 'react-native/Libraries/Types/CodegenTypes';
 
@@ -115,6 +116,17 @@ export interface Spec extends TurboModule {
   evictFromCache(url: string): Promise<void>;
   clearCache(): Promise<void>;
   getCacheStats(): Promise<UnsafeObject>;
+
+  // ios methods
+  presentAirPlayPicker(): Promise<void>;
+
+  // cast (Chromecast / Google Cast) — cross-platform shape, Android-only impl
+  // until C3 lands. iOS and web report `'no-devices'` and reject connect /
+  // disconnect with a clear message.
+  castGetState(): Promise<string>;
+  castGetDevices(): Promise<UnsafeObject[]>;
+  castConnect(deviceId: string): Promise<void>;
+  castDisconnect(): Promise<void>;
 }
 
 const module = TurboModuleRegistry.getEnforcing<Spec>('TrackPlayer');
