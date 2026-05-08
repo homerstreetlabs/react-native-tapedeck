@@ -1,5 +1,9 @@
 // Modified 2026-05-08 for react-native-audio-player: add Cast TurboModule methods (C2) and presentAirPlayPicker spec method (B2).
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
+// `UnsafeObject` lives at this codegen-specific path in RN 0.81; the top-level
+// react-native module doesn't re-export it. Linting allows deep imports
+// in codegen spec files.
+// eslint-disable-next-line @react-native/no-deep-imports
 import { type UnsafeObject } from 'react-native/Libraries/Types/CodegenTypes';
 
 export interface Spec extends TurboModule {
