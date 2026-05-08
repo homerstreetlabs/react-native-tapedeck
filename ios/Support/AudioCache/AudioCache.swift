@@ -169,25 +169,25 @@ import CryptoKit
 
     // MARK: - Stats helpers (called from delegate)
 
-    fileprivate func recordHit(forKey key: String) {
+    internal func recordHit(forKey key: String) {
         queue.async {
             self.hits += 1
             self.touch(key: key)
         }
     }
 
-    fileprivate func recordMiss() {
+    internal func recordMiss() {
         queue.async { self.misses += 1 }
     }
 
     // MARK: - Internal storage
 
-    fileprivate func fileExists(forKey key: String) -> Bool {
+    internal func fileExists(forKey key: String) -> Bool {
         guard let url = fileURL(forKey: key) else { return false }
         return FileManager.default.fileExists(atPath: url.path)
     }
 
-    fileprivate func fileURL(forKey key: String) -> URL? {
+    internal func fileURL(forKey key: String) -> URL? {
         guard let dir = directory else { return nil }
         return dir.appendingPathComponent(Self.hash(key) + ".bin")
     }
@@ -200,7 +200,7 @@ import CryptoKit
         }
     }
 
-    fileprivate func commit(key: String, fileSize: Int64) {
+    internal func commit(key: String, fileSize: Int64) {
         queue.sync {
             self.manifest[key] = Entry(size: fileSize, mtime: Date().timeIntervalSince1970)
             self.saveManifest()

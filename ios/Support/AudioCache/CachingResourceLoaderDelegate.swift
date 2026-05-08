@@ -101,7 +101,9 @@ import AVFoundation
         let length = dataRequest.requestedLength
         do {
             try handle.seek(toOffset: offset)
-            if let data = try? handle.read(upToCount: length), !data.isEmpty {
+            if let optionalData = try? handle.read(upToCount: length),
+               let data = optionalData,
+               !data.isEmpty {
                 dataRequest.respond(with: data)
                 return true
             }
