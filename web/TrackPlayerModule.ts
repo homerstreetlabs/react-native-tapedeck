@@ -199,7 +199,14 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     return true;
   }
 
-  // Modified 2026-05-07 for react-native-audio-player: D1a —
+  // Sleep timer is a no-op on web; the consumer's app may run in a tab
+  // that gets throttled, and the underlying HTMLAudioElement is paused
+  // when the tab backgrounds, so a true timer would behave erratically.
+  public async setSleepTimer() {}
+  public async getSleepTimer() {
+    return { active: false };
+  }
+
   // Browse-tree IPC — web has no in-car surface, so these are no-ops kept
   // for cross-platform API parity.
   public async setBrowseTree(_rootId: string) {}

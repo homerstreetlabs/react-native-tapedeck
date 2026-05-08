@@ -1,4 +1,4 @@
-import TrackPlayer, { type BrowseNode } from 'react-native-track-player';
+import TrackPlayer, { type BrowseNode } from 'react-native-audio-player';
 
 /**
  * Demo browse tree for D1a (Android Auto foundation).

@@ -99,6 +99,10 @@ export interface Spec extends TurboModule {
     PITCH_ALGORITHM_VOICE: number;
   };
 
+  // sleep timer
+  setSleepTimer(mode: UnsafeObject | null): Promise<void>;
+  getSleepTimer(): Promise<UnsafeObject>;
+
   // android methods
   acquireWakeLock(): Promise<void>;
   abandonWakeLock(): Promise<void>;

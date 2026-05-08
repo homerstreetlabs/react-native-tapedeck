@@ -1,14 +1,14 @@
-// Modified 2026-05-07 for react-native-audio-player: D1a — add no-op
-// stubs for setBrowseTree / clearBrowseTree / provideBrowseChildren so
-// the cross-platform TS API compiles on iOS. CarPlay (D2) will replace
-// these stubs with a real CarPlay scene-delegate implementation.
+// Modified 2026-05-08 for react-native-audio-player: bridge sleep timer methods,
+// add D1a no-op stubs for setBrowseTree / clearBrowseTree / provideBrowseChildren so
+// the cross-platform TS API compiles on iOS (CarPlay D2 will replace these stubs),
+// and rename Swift bridge header to react_native_audio_player-Swift.h to match the renamed pod.
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 
-#if __has_include("react_native_track_player-Swift.h")
-#import "react_native_track_player-Swift.h"
+#if __has_include("react_native_audio_player-Swift.h")
+#import "react_native_audio_player-Swift.h"
 #else
-#import "react_native_track_player/react_native_track_player-Swift.h"
+#import "react_native_audio_player/react_native_audio_player-Swift.h"
 #endif
 
 @interface TrackPlayer () <NativeTrackPlayerImplDelegate>
@@ -192,6 +192,17 @@ RCT_EXPORT_MODULE()
 
 - (NSArray<NSString *> *)supportedEvents {
   return [NativeTrackPlayerImpl supportedEvents];
+}
+
+/*****************************************
+ * Sleep Timer
+ *****************************************/
+- (void)setSleepTimer:(nullable NSDictionary *)mode resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer setSleepTimerWithMode:mode resolve:resolve reject:reject];
+}
+
+- (void)getSleepTimer:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer getSleepTimerWithResolve:resolve reject:reject];
 }
 
 /*****************************************

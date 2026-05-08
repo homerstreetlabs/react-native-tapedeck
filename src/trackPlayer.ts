@@ -1,7 +1,8 @@
-// Modified 2026-05-07 for react-native-audio-player: D1a — add
-// setBrowseTree / clearBrowseTree (Android Auto / CarPlay foundation)
-// plus the JS-side resolver-wrapper around the BrowseChildrenRequested
-// event. See `src/interfaces/Browse.ts` for the data shape.
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer API
+// (setSleepTimer, getSleepTimer) and D1a setBrowseTree / clearBrowseTree
+// (Android Auto / CarPlay foundation) plus the JS-side resolver-wrapper
+// around the BrowseChildrenRequested event. See `src/interfaces/Browse.ts`
+// for the data shape.
 import { AppRegistry, NativeEventEmitter, Platform } from 'react-native';
 import type { EmitterSubscription } from 'react-native';
 
@@ -16,10 +17,17 @@ import type {
   PlayerOptions,
   Progress,
   ServiceHandler,
+  SleepTimerMode,
+  SleepTimerStatus,
   Track,
   TrackMetadataBase,
   UpdateOptions,
 } from './interfaces';
+import {
+  validateSleepTimerMode,
+  serializeSleepTimerMode,
+  parseSleepTimerStatus,
+} from './sleepTimer';
 import TrackPlayer from './NativeTrackPlayer';
 import resolveAssetSource from './resolveAssetSource';
 
@@ -437,6 +445,48 @@ export async function getRepeatMode(): Promise<RepeatMode> {
  */
 export async function retry() {
   return TrackPlayer.retry();
+}
+
+// MARK: - Sleep Timer API
+
+/**
+ * Arms (or replaces) the sleep timer. Pass `null` to cancel any active timer.
+ *
+ * Two modes are supported:
+ * - `{ type: 'duration', ms, fadeMs? }` pauses playback after `ms`
+ *   milliseconds. If `fadeMs` is provided, an `x²` curve volume fade is
+ *   applied to the player's current volume during the last `fadeMs`
+ *   milliseconds before pause.
+ * - `{ type: 'endOfTrack', tracksRemaining?, fadeMs? }` pauses playback
+ *   after the current track ends (or `tracksRemaining`-th upcoming track
+ *   if specified, default `1`). If `fadeMs` is provided, the fade kicks
+ *   in `fadeMs` milliseconds before the scheduled track-end position.
+ *
+ * Calling this while a timer is already active replaces it. The volume
+ * is restored to its pre-fade value when the timer is replaced or
+ * cancelled with `null`.
+ *
+ * Note on user pause/resume: the timer keeps counting through manual
+ * pauses. Sleep intent is independent of user pause state — if a user
+ * pauses for a phone call mid-timer, resuming should still expire on
+ * schedule.
+ */
+export async function setSleepTimer(
+  mode: SleepTimerMode | null
+): Promise<void> {
+  const normalized = mode === null ? null : validateSleepTimerMode(mode);
+  return TrackPlayer.setSleepTimer(
+    normalized === null ? null : serializeSleepTimerMode(normalized)
+  );
+}
+
+/**
+ * Returns a snapshot of the current sleep-timer state. When inactive,
+ * `active` is `false` and other fields are omitted.
+ */
+export async function getSleepTimer(): Promise<SleepTimerStatus> {
+  const raw = await TrackPlayer.getSleepTimer();
+  return parseSleepTimerStatus(raw);
 }
 
 /**

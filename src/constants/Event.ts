@@ -140,6 +140,16 @@ export enum Event {
    **/
   AndroidConnectorDisconnected = 'android-controller-disconnected',
   /**
+   * Fired when a sleep timer expires, immediately before playback is
+   * paused by the timer.
+   **/
+  SleepTimerExpired = 'sleep-timer-expired',
+  /**
+   * Fired ~1Hz while a sleep timer is active. The payload contains the
+   * approximate remaining milliseconds and the timer mode.
+   **/
+  SleepTimerTick = 'sleep-timer-tick',
+  /**
    * Fired when a connected media browse client (e.g. Android Auto, or
    * CarPlay in a future release) requests the children of a browse-tree
    * node. Most apps consume this indirectly via `TrackPlayer.setBrowseTree`
