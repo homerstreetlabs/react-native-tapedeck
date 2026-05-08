@@ -1,4 +1,4 @@
-// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade, wire Cast bridge for feature C2, and presentAirPlayPicker stub that rejects (B2 — iOS-only feature).
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade, audio cache (C1) bridge methods, wire Cast bridge for feature C2, and presentAirPlayPicker stub that rejects (B2 — iOS-only feature).
 package com.doublesymmetry.trackplayer.module
 
 import com.doublesymmetry.trackplayer.cast.CastBridge
@@ -38,6 +38,9 @@ import java.util.*
 import javax.annotation.Nonnull
 
 import com.doublesymmetry.trackplayer.NativeTrackPlayerSpec
+import com.doublesymmetry.trackplayer.cache.AudioCacheManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 
 /**
@@ -582,6 +585,67 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         musicService.abandonWakeLock()
         callback.resolve(null)
+    }
+
+    // ---------------------------------------------------------------------
+    // Audio cache (C1)
+    // Modified 2026-05-07 for react-native-audio-player: add cache lifecycle
+    // bridge methods backed by AudioCacheManager + ExoPlayer SimpleCache.
+    // ---------------------------------------------------------------------
+
+    override fun configureAudioCache(config: ReadableMap?, callback: Promise) = launchInScope {
+        if (config == null) {
+            AudioCacheManager.disable()
+            callback.resolve(null)
+            return@launchInScope
+        }
+        val maxBytes = if (config.hasKey("maxBytes")) config.getDouble("maxBytes").toLong() else 0L
+        val directory = if (config.hasKey("directory")) config.getString("directory") else null
+        try {
+            AudioCacheManager.configure(context, maxBytes, directory)
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("cache_configure_failed", e)
+        }
+    }
+
+    override fun prefetch(url: String, callback: Promise) = launchInScope {
+        try {
+            withContext(Dispatchers.IO) {
+                AudioCacheManager.prefetch(url)
+            }
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("prefetch_failed", e)
+        }
+    }
+
+    override fun evictFromCache(url: String, callback: Promise) = launchInScope {
+        try {
+            withContext(Dispatchers.IO) { AudioCacheManager.evict(url) }
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("evict_failed", e)
+        }
+    }
+
+    override fun clearCache(callback: Promise) = launchInScope {
+        try {
+            withContext(Dispatchers.IO) { AudioCacheManager.clear() }
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("clear_failed", e)
+        }
+    }
+
+    override fun getCacheStats(callback: Promise) = launchInScope {
+        val map = AudioCacheManager.stats()
+        val out = Arguments.createMap()
+        out.putDouble("bytesUsed", (map["bytesUsed"] as Long).toDouble())
+        out.putInt("itemCount", map["itemCount"] as Int)
+        out.putInt("hits", map["hits"] as Int)
+        out.putInt("misses", map["misses"] as Int)
+        callback.resolve(out)
     }
 
     override fun validateOnStartCommandIntent(callback: Promise) = launchInScope {

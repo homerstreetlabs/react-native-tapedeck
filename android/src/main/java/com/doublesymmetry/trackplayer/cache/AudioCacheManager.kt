@@ -1,0 +1,181 @@
+package com.doublesymmetry.trackplayer.cache
+
+import android.content.Context
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Thin wrapper over ExoPlayer's [SimpleCache] that exposes the audio-cache
+ * lifecycle to the React Native module.
+ *
+ * Storage: `context.cacheDir/react-native-audio-player/audio` by default.
+ *
+ * Hit/miss counters are request-scoped (one increment per `prefetch` call,
+ * one increment per stream that goes through [enableCaching]). See
+ * `docs/design/audio-cache.md` for full semantics.
+ */
+@OptIn(UnstableApi::class)
+object AudioCacheManager {
+
+    private const val DEFAULT_SUBDIR = "react-native-audio-player/audio"
+
+    @Volatile private var simpleCache: SimpleCache? = null
+    @Volatile private var directory: File? = null
+    @Volatile private var maxBytes: Long = 0
+
+    private val hits = AtomicInteger(0)
+    private val misses = AtomicInteger(0)
+
+    private var hasLoggedHlsWarning = false
+
+    val isEnabled: Boolean get() = simpleCache != null
+
+    /**
+     * Configure (or reconfigure) the cache. Pass `maxBytes <= 0` to disable.
+     * Existing entries are retained where possible; if `maxBytes` is smaller
+     * than current usage, the LRU evictor will trim on next write.
+     */
+    @Synchronized
+    fun configure(context: Context, maxBytes: Long, directoryPath: String?) {
+        if (maxBytes <= 0L) {
+            disableInternal()
+            return
+        }
+        // If the directory hasn't changed and we already have a cache, just
+        // swap the size (best-effort: SimpleCache doesn't support live resize,
+        // so we recreate the cache).
+        val newDir = if (directoryPath.isNullOrEmpty()) {
+            File(context.cacheDir, DEFAULT_SUBDIR)
+        } else {
+            File(directoryPath)
+        }
+        newDir.mkdirs()
+
+        if (simpleCache != null) {
+            // Release the existing cache before opening a new one — SimpleCache
+            // will throw if two instances point at the same directory.
+            try { simpleCache?.release() } catch (_: Exception) {}
+            simpleCache = null
+        }
+
+        val evictor = LeastRecentlyUsedCacheEvictor(maxBytes)
+        val db = StandaloneDatabaseProvider(context)
+        simpleCache = SimpleCache(newDir, evictor, db)
+        directory = newDir
+        this.maxBytes = maxBytes
+    }
+
+    @Synchronized
+    fun disable() {
+        disableInternal()
+    }
+
+    private fun disableInternal() {
+        try { simpleCache?.release() } catch (_: Exception) {}
+        simpleCache = null
+        directory = null
+        maxBytes = 0
+        hits.set(0)
+        misses.set(0)
+    }
+
+    /** Wrap an upstream factory in a CacheDataSource if caching is enabled. */
+    fun cacheDataSourceFactory(upstreamFactory: DefaultHttpDataSource.Factory): androidx.media3.datasource.DataSource.Factory {
+        val cache = simpleCache ?: return upstreamFactory
+        return CacheDataSource.Factory()
+            .setCache(cache)
+            .setUpstreamDataSourceFactory(upstreamFactory)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
+
+    /**
+     * Synchronously fetch a URL into the cache. Runs on whatever thread the
+     * caller invokes from — the React module dispatches off the JS thread.
+     */
+    fun prefetch(url: String) {
+        val cache = simpleCache ?: return
+        val uri = Uri.parse(url)
+        if (isStreamingManifest(uri)) {
+            warnHlsOnce()
+            return
+        }
+        val key = url
+        val dataSpec = DataSpec.Builder()
+            .setUri(uri)
+            .setKey(key)
+            .build()
+
+        // Was it already cached?
+        val cachedSpans = cache.getCachedSpans(key)
+        if (cachedSpans.isNotEmpty()) {
+            hits.incrementAndGet()
+            return
+        }
+        misses.incrementAndGet()
+
+        val factory = CacheDataSource.Factory()
+            .setCache(cache)
+            .setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
+
+        val writer = CacheWriter(
+            factory.createDataSource(),
+            dataSpec,
+            null,
+            null
+        )
+        writer.cache()
+    }
+
+    fun evict(url: String) {
+        val cache = simpleCache ?: return
+        cache.removeResource(url)
+    }
+
+    fun clear() {
+        val cache = simpleCache ?: return
+        for (key in cache.keys.toList()) {
+            cache.removeResource(key)
+        }
+        hits.set(0)
+        misses.set(0)
+    }
+
+    fun stats(): Map<String, Any> {
+        val cache = simpleCache
+        val bytes = cache?.cacheSpace ?: 0L
+        val items = cache?.keys?.size ?: 0
+        return mapOf(
+            "bytesUsed" to bytes,
+            "itemCount" to items,
+            "hits" to hits.get(),
+            "misses" to misses.get()
+        )
+    }
+
+    fun recordHit() { hits.incrementAndGet() }
+    fun recordMiss() { misses.incrementAndGet() }
+
+    private fun isStreamingManifest(uri: Uri): Boolean {
+        val path = uri.path?.lowercase() ?: return false
+        return path.endsWith(".m3u8") || path.endsWith(".mpd")
+    }
+
+    private fun warnHlsOnce() {
+        if (hasLoggedHlsWarning) return
+        hasLoggedHlsWarning = true
+        android.util.Log.w(
+            "AudioCacheManager",
+            "HLS / DASH URLs bypass prefetch in v1. Playback caching is still handled per-segment by ExoPlayer."
+        )
+    }
+}

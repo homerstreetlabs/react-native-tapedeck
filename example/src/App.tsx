@@ -26,6 +26,7 @@ import {
   CastPanel,
   OptionSheet,
   ActionSheet,
+  CacheSheet,
   PlayerControls,
   Progress,
   SleepTimerDemo,
@@ -62,6 +63,13 @@ const Inner: React.FC = () => {
   const handleActionsPress = useCallback(() => {
     actionsSheetRef.current?.snapToIndex(0);
   }, [actionsSheetRef]);
+
+  // cache bottom sheet
+  const cacheSheetRef = useRef<BottomSheet>(null);
+  const cacheSheetSnapPoints = useMemo(() => ['55%'], []);
+  const handleCachePress = useCallback(() => {
+    cacheSheetRef.current?.snapToIndex(0);
+  }, [cacheSheetRef]);
 
   // sleep timer bottom sheet
   const sleepSheetRef = useRef<BottomSheet>(null);
@@ -101,6 +109,7 @@ const Inner: React.FC = () => {
         <View style={styles.topBarContainer}>
           <Button title="Options" onPress={handleOptionsPress} type="primary" />
           <Button title="Actions" onPress={handleActionsPress} type="primary" />
+          <Button title="Cache" onPress={handleCachePress} type="primary" />
           <Button title="Sleep" onPress={handleSleepPress} type="primary" />
         </View>
         <TrackInfo track={track} />
@@ -132,6 +141,16 @@ const Inner: React.FC = () => {
         backgroundStyle={styles.sheetBackgroundContainer}
       >
         <ActionSheet />
+      </BottomSheet>
+      <BottomSheet
+        index={-1}
+        ref={cacheSheetRef}
+        enablePanDownToClose={true}
+        snapPoints={cacheSheetSnapPoints}
+        handleIndicatorStyle={styles.sheetHandle}
+        backgroundStyle={styles.sheetBackgroundContainer}
+      >
+        <CacheSheet />
       </BottomSheet>
       <BottomSheet
         index={-1}

@@ -4,6 +4,8 @@ import { AppRegistry, NativeEventEmitter, Platform } from 'react-native';
 import { Event, RepeatMode } from './constants';
 import type {
   AddTrack,
+  AudioCacheConfig,
+  CacheStats,
   CastDevice,
   CastState,
   EventPayloadByEvent,
@@ -440,6 +442,101 @@ export async function getRepeatMode(): Promise<RepeatMode> {
  */
 export async function retry() {
   return TrackPlayer.retry();
+}
+
+// MARK: - Audio Cache API
+
+/**
+ * Module-local copy of the active key transform.
+ *
+ * Held in JS because TurboModule cannot serialize a JS function across the
+ * bridge to native. We apply it before each call so native always receives a
+ * pre-resolved string key.
+ */
+let activeCacheKeyTransform: ((url: string) => string) | undefined;
+
+/**
+ * Resolves the cache key for a given URL using the currently-active
+ * `cacheKeyTransform`, falling back to the URL itself.
+ *
+ * Exported (named) so tests and adjacent code in the JS layer can apply the
+ * same key as native will see when caching playback bytes.
+ *
+ * @internal
+ */
+export function resolveCacheKey(url: string): string {
+  if (!activeCacheKeyTransform) return url;
+  const key = activeCacheKeyTransform(url);
+  if (typeof key !== 'string' || key.length === 0) {
+    throw new Error(
+      'cacheKeyTransform returned a non-string or empty value; falling back is unsafe'
+    );
+  }
+  return key;
+}
+
+/**
+ * Configure the on-disk audio cache.
+ *
+ * Pass `null` to disable caching and clear any previously-stored config.
+ * The `cacheKeyTransform` (if any) is held in JS — see `AudioCacheConfig`.
+ *
+ * Calling this while playback is active is supported; the new config takes
+ * effect for subsequent loads. Already-cached items are retained unless the
+ * new `maxBytes` is smaller, in which case LRU eviction runs on commit.
+ */
+export async function configureAudioCache(
+  config: AudioCacheConfig | null
+): Promise<void> {
+  if (config === null) {
+    activeCacheKeyTransform = undefined;
+    return TrackPlayer.configureAudioCache(null);
+  }
+  activeCacheKeyTransform = config.cacheKeyTransform;
+  // Strip the function before crossing the bridge — TurboModules cannot
+  // serialize functions and would throw if we left it on the object.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { cacheKeyTransform: _ignored, ...nativeConfig } = config;
+  return TrackPlayer.configureAudioCache(nativeConfig);
+}
+
+/**
+ * Prefetch a URL into the cache without playing it.
+ *
+ * The URL is run through the active `cacheKeyTransform` (if any) before
+ * being passed to native, so the key is consistent with playback.
+ */
+export async function prefetch(url: string): Promise<void> {
+  return TrackPlayer.prefetch(resolveCacheKey(url));
+}
+
+/**
+ * Remove a single URL from the cache.
+ *
+ * Same key-transform behaviour as `prefetch`.
+ */
+export async function evictFromCache(url: string): Promise<void> {
+  return TrackPlayer.evictFromCache(resolveCacheKey(url));
+}
+
+/**
+ * Delete the entire cache directory contents.
+ *
+ * Resets hit/miss counters to zero. Subsequent `getCacheStats()` calls will
+ * observe an empty cache.
+ */
+export async function clearCache(): Promise<void> {
+  return TrackPlayer.clearCache();
+}
+
+/**
+ * Get a snapshot of cache size, item count, and hit/miss counters.
+ *
+ * `hits` / `misses` are request-level counters, not byte-level. See
+ * `CacheStats` for full semantics.
+ */
+export async function getCacheStats(): Promise<CacheStats> {
+  return (await TrackPlayer.getCacheStats()) as CacheStats;
 }
 
 // MARK: - Sleep Timer API
