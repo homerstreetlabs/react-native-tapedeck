@@ -96,6 +96,10 @@ export interface Spec extends TurboModule {
     PITCH_ALGORITHM_VOICE: number;
   };
 
+  // sleep timer
+  setSleepTimer(mode: UnsafeObject | null): Promise<void>;
+  getSleepTimer(): Promise<UnsafeObject>;
+
   // preload api
   preloadNext(count: number): Promise<void>;
   cancelPreload(): Promise<void>;

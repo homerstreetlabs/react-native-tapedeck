@@ -152,4 +152,14 @@ export enum Event {
    * typical controllers are media notification and Android Auto.
    **/
   AndroidConnectorDisconnected = 'android-controller-disconnected',
+  /**
+   * Fired when a sleep timer expires, immediately before playback is
+   * paused by the timer.
+   **/
+  SleepTimerExpired = 'sleep-timer-expired',
+  /**
+   * Fired ~1Hz while a sleep timer is active. The payload contains the
+   * approximate remaining milliseconds and the timer mode.
+   **/
+  SleepTimerTick = 'sleep-timer-tick',
 }

@@ -198,6 +198,15 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   public async validateOnStartCommandIntent() {
     return true;
   }
+
+  // Sleep timer is a no-op on web; the consumer's app may run in a tab
+  // that gets throttled, and the underlying HTMLAudioElement is paused
+  // when the tab backgrounds, so a true timer would behave erratically.
+  public async setSleepTimer() {}
+  public async getSleepTimer() {
+    return { active: false };
+  }
+
   // Web has no concept of native preloading — the underlying shaka-player
   // already prefetches its current item. These are intentional no-ops.
   public async preloadNext(_count: number) {}
