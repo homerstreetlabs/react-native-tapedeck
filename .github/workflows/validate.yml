@@ -126,7 +126,9 @@ jobs:
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         run: |-
           cd example/ios
-          pkgx +ruby-lang.org@3.1.0 bundle exec pod install
+          bundle exec pod install
+        env:
+          BUNDLE_GEMFILE: ${{ github.workspace }}/example/Gemfile
       - name: Build App
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         run: |-
