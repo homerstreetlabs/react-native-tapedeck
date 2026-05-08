@@ -55,10 +55,9 @@ jobs:
       - name: Checkout Repo
         if: ${{ needs.check-changes.outputs.should-check-types }}
         uses: actions/checkout@v4
-      - name: Setup Environment
-        uses: pkgxdev/setup@v2
-        with:
-          +: classic.yarnpkg.com
+      # Self-hosted runners have Node + Yarn 3.6.x baked into the image
+      # (see docker/linux-runner/Dockerfile / docs/self-hosted-runners.md).
+      # No setup step needed.
       - name: Install Dependencies
         if: ${{ needs.check-changes.outputs.should-check-types }}
         run: |-
@@ -89,11 +88,8 @@ jobs:
       - name: Checkout Repo
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         uses: actions/checkout@v4
-      - name: Setup Environment
-        uses: pkgxdev/setup@v2
-        with:
-          +: classic.yarnpkg.com
-            tuist.io/xcbeautify
+      # Self-hosted runner has Node 24 (nvm) + Yarn 3.6.x (corepack)
+      # + xcbeautify (brew) preinstalled. See docs/self-hosted-runners.md.
       - name: Setup Ruby
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         uses: ruby/setup-ruby@v1
@@ -147,10 +143,8 @@ jobs:
       - name: Checkout Repo
         if: ${{ needs.check-changes.outputs.should-build-android }}
         uses: actions/checkout@v4
-      - name: Setup Environment
-        uses: pkgxdev/setup@v2
-        with:
-          +: classic.yarnpkg.com
+      # Self-hosted runners have Node + Yarn 3.6.x + JDK 17 + Android SDK
+      # baked into the image (see docker/linux-runner/Dockerfile).
       - name: Install Library Dependencies
         if: ${{ needs.check-changes.outputs.should-build-android }}
         run: yarn install --frozen-lockfile
@@ -192,10 +186,7 @@ jobs:
       - name: Checkout Repo
         if: ${{ needs.check-changes.outputs.should-build-docs }}
         uses: actions/checkout@v4
-      - name: Setup Environment
-        uses: pkgxdev/setup@v2
-        with:
-          +: classic.yarnpkg.com
+      # Self-hosted runner has Node + Yarn 3.6.x baked in.
       - name: Install Dependencies
         if: ${{ needs.check-changes.outputs.should-build-docs }}
         run: |-

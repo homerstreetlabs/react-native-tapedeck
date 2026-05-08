@@ -168,6 +168,9 @@ brew link node@24 --force --overwrite
 corepack enable
 corepack prepare yarn@3.6.1 --activate
 
+# xcbeautify — the build-ios step pipes xcodebuild output through it
+brew install xcbeautify
+
 # Ruby 3.1 (matches what the workflow installs via ruby/setup-ruby)
 brew install rbenv ruby-build
 rbenv install 3.1.4
