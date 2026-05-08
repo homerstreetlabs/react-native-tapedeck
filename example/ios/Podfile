@@ -25,6 +25,18 @@ target 'TrackPlayerExample' do
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 
+  # ---------------------------------------------------------------------------
+  # Chromecast (iOS) — opt-in via the `Cast` subspec. Comment the following
+  # line out (or leave it removed) to ship without the Google Cast SDK; the
+  # JS API resolves to `'no-devices'` and `<CastButton/>` is a no-op.
+  #
+  # The Google Cast SDK is governed by the Google Cast SDK Terms of Service
+  # (not Apache-2.0). Apps that opt in must accept those terms. If you
+  # enable guest mode, also add `NSBluetoothAlwaysUsageDescription` and
+  # `NSBluetoothPeripheralUsageDescription` to Info.plist.
+  # ---------------------------------------------------------------------------
+  pod 'react-native-audio-player/Cast', :path => '../..'
+
   post_install do |installer|
     # https://github.com/facebook/react-native/blob/main/packages/react-native/scripts/react_native_pods.rb#L197-L202
     react_native_post_install(

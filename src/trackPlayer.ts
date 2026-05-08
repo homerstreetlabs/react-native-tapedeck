@@ -1,4 +1,5 @@
-// Modified 2026-05-07 for react-native-audio-player: add sleep timer API (setSleepTimer, getSleepTimer) and Cast API surface for feature C2
+// Modified 2026-05-07 for react-native-audio-player: add sleep timer API (setSleepTimer, getSleepTimer) and Cast API surface for feature C2.
+// Modified 2026-05-08 for react-native-audio-player: refresh Cast docstring to cover the iOS implementation in feature C3.
 import { AppRegistry, NativeEventEmitter, Platform } from 'react-native';
 
 import { Event, RepeatMode } from './constants';
@@ -531,7 +532,9 @@ function normalizeCastState(value: unknown): CastState {
  *   the bundled `CastOptionsProviderImpl`, this reflects the live state.
  * - On Android with the SDK absent at runtime (Gradle flag off, ProGuard
  *   stripping, etc.) this resolves to `'no-devices'`.
- * - On iOS this currently resolves to `'no-devices'` until feature C3 ships.
+ * - On iOS with the `Cast` Pod subspec included, this reflects the live
+ *   `GCKCastContext.castState`. Without the subspec it resolves to
+ *   `'no-devices'`.
  * - On web this resolves to `'no-devices'`.
  */
 export async function castGetState(): Promise<CastState> {

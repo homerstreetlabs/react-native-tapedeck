@@ -1,3 +1,4 @@
+# Modified 2026-05-08 for react-native-audio-player: add opt-in `Cast` subspec for feature C3 (Chromecast iOS).
 require "json"
 
 package = JSON.parse(File.read(File.join(__dir__, "package.json")))
@@ -14,7 +15,12 @@ Pod::Spec.new do |s|
   s.platforms    = { :ios => min_ios_version_supported }
   s.source       = { :git => "#{package['homepage']}.git", :tag => "v#{s.version}" }
 
+  # Default subspec deliberately excludes the Cast SDK so apps that don't opt
+  # in pay no IPA-size or compile-time cost. The Cast-specific Swift/ObjC
+  # files live under ios/Components/CastButton and ios/Support/Cast and are
+  # compiled only when the consumer app references the `Cast` subspec.
   s.source_files = "ios/**/*.{h,m,mm,swift}"
+  s.exclude_files = "ios/Components/CastButton/**/*", "ios/Support/Cast/**/*"
   s.private_header_files = "ios/**/*.h"
   s.swift_version = "4.2"
 
@@ -41,5 +47,31 @@ Pod::Spec.new do |s|
       s.dependency "RCTTypeSafety"
       s.dependency "ReactCommon/turbomodule/core"
     end
+  end
+
+  # ---------------------------------------------------------------------------
+  # `Cast` subspec — opt-in Chromecast (Google Cast SDK) integration.
+  #
+  # Consumer apps that want Chromecast support add this line to their Podfile:
+  #
+  #     pod 'react-native-audio-player', :path => '../node_modules/react-native-audio-player'
+  #     pod 'react-native-audio-player/Cast', :path => '../node_modules/react-native-audio-player'
+  #
+  # When the subspec is included, `google-cast-sdk` is pulled in and the
+  # Cast-specific sources are compiled with `RNAP_CAST_ENABLED=1`. Without
+  # the subspec, the always-compiled bridge in `TrackPlayer.mm` falls back
+  # to reporting `no-devices` and rejecting `castConnect`/`castDisconnect`.
+  #
+  # The Google Cast SDK is governed by the Google Cast SDK Terms of Service
+  # (not Apache-2.0). Apps opting in must accept those terms.
+  # ---------------------------------------------------------------------------
+  s.subspec 'Cast' do |cast|
+    cast.dependency 'google-cast-sdk', '~> 4.8'
+    cast.source_files = 'ios/Components/CastButton/**/*.{h,m,mm,swift}', 'ios/Support/Cast/**/*.{h,m,mm,swift}'
+    cast.preserve_paths = 'ios/Components/CastButton/**/*', 'ios/Support/Cast/**/*'
+    cast.pod_target_xcconfig = {
+      'GCC_PREPROCESSOR_DEFINITIONS' => 'RNAP_CAST_ENABLED=1',
+      'SWIFT_ACTIVE_COMPILATION_CONDITIONS' => 'RNAP_CAST_ENABLED'
+    }
   end
 end

@@ -54,6 +54,45 @@ describe('Cast — SDK-absent fallback path', () => {
   });
 });
 
+describe('Cast — iOS SDK-present-but-no-devices fallback (feature C3)', () => {
+  // Mirror of the Android SDK-absent test, but for the iOS path where the
+  // Cast subspec is linked and the bridge is wired up, yet there's no
+  // Cast receiver on the local network. This is the same shape that
+  // `RNTPCastBridge.getState()` returns when `GCKCastContext`'s
+  // `castState` is `GCKCastStateNoDevicesAvailable`.
+  //
+  // We mutate the existing NativeTrackPlayer mock in place rather than
+  // re-mocking, because the `react-native` setup.js can't be cleanly
+  // re-required mid-test (it depends on internal __mocks__ paths).
+  const NativeTrackPlayer = jest.requireMock('../NativeTrackPlayer').default;
+
+  beforeAll(() => {
+    NativeTrackPlayer.castGetState = jest.fn().mockResolvedValue('no-devices');
+    NativeTrackPlayer.castGetDevices = jest.fn().mockResolvedValue([]);
+    NativeTrackPlayer.castConnect = jest.fn();
+    NativeTrackPlayer.castDisconnect = jest.fn().mockResolvedValue(undefined);
+  });
+
+  afterAll(() => {
+    NativeTrackPlayer.castGetState = undefined;
+    NativeTrackPlayer.castGetDevices = undefined;
+    NativeTrackPlayer.castConnect = undefined;
+    NativeTrackPlayer.castDisconnect = undefined;
+  });
+
+  it("castGetState resolves to 'no-devices' on iOS when no Cast receivers are visible", async () => {
+    await expect(castGetState()).resolves.toBe('no-devices');
+  });
+
+  it('castGetDevices resolves to an empty array on iOS when no Cast receivers are visible', async () => {
+    await expect(castGetDevices()).resolves.toEqual([]);
+  });
+
+  it('castDisconnect resolves quietly on iOS when not connected', async () => {
+    await expect(castDisconnect()).resolves.toBeUndefined();
+  });
+});
+
 describe('Cast — Event payload typing', () => {
   // These tests are 100% type-driven: the assertions are that the Event
   // enum keys are tied to the right payload shapes via EventPayloadByEvent.
