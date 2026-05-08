@@ -1,4 +1,4 @@
-// Modified 2026-05-07 for pod-track-player: add sleep timer demo bottom sheet.
+// Modified 2026-05-08 for react-native-audio-player: render AirPlayDemo and sleep timer demo bottom sheets in example app.
 import React, {
   useCallback,
   useEffect,
@@ -21,6 +21,7 @@ import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import BottomSheet from '@gorhom/bottom-sheet';
 
 import {
+  AirPlayDemo,
   Button,
   CastPanel,
   OptionSheet,
@@ -107,6 +108,7 @@ const Inner: React.FC = () => {
         <Spacer />
         <PlayerControls />
         <Spacer />
+        <AirPlayDemo />
         <CastPanel />
         <Spacer mode={'expand'} />
         <SponsorCard />

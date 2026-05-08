@@ -8,3 +8,4 @@ export * from './OptionSheet';
 export * from './ActionSheet';
 export * from './SleepTimerDemo';
 export * from './Spacer';
+export * from './AirPlayDemo';
