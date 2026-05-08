@@ -25,7 +25,18 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # Google as of writing; on Apple Silicon, Docker Desktop runs them
 # via Rosetta but needs the amd64 dynamic linker + libc available
 # inside the container.
+#
+# On an ARM Ubuntu image, /etc/apt/sources.list points exclusively
+# at ports.ubuntu.com/ubuntu-ports — which does not carry amd64
+# packages. We restrict those entries to arm64 and add a separate
+# amd64 source pointing at archive.ubuntu.com.
 RUN dpkg --add-architecture amd64 \
+    && sed -i 's|^deb http|deb [arch=arm64] http|g' /etc/apt/sources.list \
+    && printf '%s\n' \
+        'deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy main restricted universe multiverse' \
+        'deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy-updates main restricted universe multiverse' \
+        'deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy-security main restricted universe multiverse' \
+        > /etc/apt/sources.list.d/amd64.list \
     && apt-get update && apt-get install -y --no-install-recommends \
         libc6:amd64 libstdc++6:amd64 zlib1g:amd64 \
     && rm -rf /var/lib/apt/lists/*
