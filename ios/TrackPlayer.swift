@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for pod-track-player: add presentAirPlayPicker bridge method (B2).
 // TrackPlayer.swift
 // Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade and Preloading API (B3) — cellularPreload option, preloadNext/cancelPreload methods, Preloader integration.
 import Foundation
@@ -914,6 +915,29 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
                 "playWhenReady": playWhenReady
             ]
         )
+    }
+
+    // MARK: - AirPlay (B2)
+
+    /// Imperatively presents the system AirPlay route picker.
+    ///
+    /// The native trigger lives in `AirPlayRoutePickerPresenter`. The picker
+    /// must be presented on the main thread because it manipulates UIKit
+    /// view hierarchy.
+    @objc
+    public func presentAirPlayPicker(resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.main.async {
+            let success = AirPlayRoutePickerPresenter.shared.present()
+            if success {
+                resolve(NSNull())
+            } else {
+                reject(
+                    "airplay_picker_unavailable",
+                    "Could not present the AirPlay picker. The host app may have no key window or the underlying AVRoutePickerView workaround failed.",
+                    nil
+                )
+            }
+        }
     }
 
     // MARK: - Sleep Timer

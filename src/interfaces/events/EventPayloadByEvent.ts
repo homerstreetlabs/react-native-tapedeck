@@ -1,4 +1,10 @@
+// Modified 2026-05-07 for react-native-audio-player: register Cast event payloads for feature C2
 import { Event } from '../../constants';
+import type {
+  CastDeviceConnectedEvent,
+  CastDeviceDisconnectedEvent,
+  CastStateChangedEvent,
+} from '../Cast';
 import type { PlaybackState } from '../PlaybackState';
 import type {
   AudioCommonMetadataReceivedEvent,
@@ -69,6 +75,9 @@ export type EventPayloadByEvent = {
   [Event.PreloadProgress]: PreloadProgressEvent;
   [Event.PreloadCompleted]: PreloadCompletedEvent;
   [Event.PreloadFailed]: PreloadFailedEvent;
+  [Event.CastStateChanged]: CastStateChangedEvent;
+  [Event.CastDeviceConnected]: CastDeviceConnectedEvent;
+  [Event.CastDeviceDisconnected]: CastDeviceDisconnectedEvent;
 };
 
 type Simplify<T> = { [KeyType in keyof T]: T[KeyType] } & {};

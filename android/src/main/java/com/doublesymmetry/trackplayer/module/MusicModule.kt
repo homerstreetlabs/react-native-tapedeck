@@ -1,6 +1,7 @@
-// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade and bridge preloadNext / cancelPreload (B3) methods.
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade, bridge preloadNext / cancelPreload (B3), audio cache (C1) bridge methods, wire Cast bridge for feature C2, and presentAirPlayPicker stub that rejects (B2 — iOS-only feature).
 package com.doublesymmetry.trackplayer.module
 
+import com.doublesymmetry.trackplayer.cast.CastBridge
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.annotations.ReactModule
 import android.annotation.SuppressLint
@@ -37,6 +38,9 @@ import java.util.*
 import javax.annotation.Nonnull
 
 import com.doublesymmetry.trackplayer.NativeTrackPlayerSpec
+import com.doublesymmetry.trackplayer.cache.AudioCacheManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 
 /**
@@ -52,6 +56,12 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     private val scope = MainScope()
     private lateinit var musicService: MusicService
     private val context = reactContext
+
+    // Cast (Chromecast) — initialized lazily so we don't touch the SDK when
+    // the Gradle flag is off or the host app didn't wire up the manifest.
+    private val castBridge: CastBridge by lazy {
+        CastBridge(reactContext.applicationContext, reactContext)
+    }
 
     // ----- Sleep timer state -----
     private sealed class SleepTimerKind {
@@ -577,6 +587,67 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
+    // ---------------------------------------------------------------------
+    // Audio cache (C1)
+    // Modified 2026-05-07 for react-native-audio-player: add cache lifecycle
+    // bridge methods backed by AudioCacheManager + ExoPlayer SimpleCache.
+    // ---------------------------------------------------------------------
+
+    override fun configureAudioCache(config: ReadableMap?, callback: Promise) = launchInScope {
+        if (config == null) {
+            AudioCacheManager.disable()
+            callback.resolve(null)
+            return@launchInScope
+        }
+        val maxBytes = if (config.hasKey("maxBytes")) config.getDouble("maxBytes").toLong() else 0L
+        val directory = if (config.hasKey("directory")) config.getString("directory") else null
+        try {
+            AudioCacheManager.configure(context, maxBytes, directory)
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("cache_configure_failed", e)
+        }
+    }
+
+    override fun prefetch(url: String, callback: Promise) = launchInScope {
+        try {
+            withContext(Dispatchers.IO) {
+                AudioCacheManager.prefetch(url)
+            }
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("prefetch_failed", e)
+        }
+    }
+
+    override fun evictFromCache(url: String, callback: Promise) = launchInScope {
+        try {
+            withContext(Dispatchers.IO) { AudioCacheManager.evict(url) }
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("evict_failed", e)
+        }
+    }
+
+    override fun clearCache(callback: Promise) = launchInScope {
+        try {
+            withContext(Dispatchers.IO) { AudioCacheManager.clear() }
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("clear_failed", e)
+        }
+    }
+
+    override fun getCacheStats(callback: Promise) = launchInScope {
+        val map = AudioCacheManager.stats()
+        val out = Arguments.createMap()
+        out.putDouble("bytesUsed", (map["bytesUsed"] as Long).toDouble())
+        out.putInt("itemCount", map["itemCount"] as Int)
+        out.putInt("hits", map["hits"] as Int)
+        out.putInt("misses", map["misses"] as Int)
+        callback.resolve(out)
+    }
+
     override fun validateOnStartCommandIntent(callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         callback.resolve(musicService.onStartCommandIntentValid)
@@ -594,6 +665,58 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         musicService.cancelPreload()
         callback.resolve(null)
+    }
+
+    // AirPlay (B2). AirPlay is an Apple-only routing protocol; on Android we
+    // reject with a clear, machine-readable code so JS callers can branch.
+    override fun presentAirPlayPicker(callback: Promise) {
+        callback.reject("airplay_unsupported", "AirPlay is not supported on Android")
+    }
+
+    /* ****************************** Cast ****************************** */
+
+    override fun castGetState(callback: Promise) = launchInScope {
+        try {
+            callback.resolve(castBridge.getState())
+        } catch (t: Throwable) {
+            callback.resolve("no-devices")
+        }
+    }
+
+    override fun castGetDevices(callback: Promise) = launchInScope {
+        try {
+            callback.resolve(castBridge.getDevices())
+        } catch (t: Throwable) {
+            callback.resolve(Arguments.createArray())
+        }
+    }
+
+    override fun castConnect(deviceId: String, callback: Promise) = launchInScope {
+        // Programmatic connect is not part of the Cast SDK's stable surface;
+        // the framework drives the picker via MediaRouteButton. We expose the
+        // method so the JS API is symmetric across platforms and resolve with
+        // a clear rejection if Cast is unavailable.
+        try {
+            if (castBridge.connect(deviceId)) {
+                callback.resolve(null)
+            } else {
+                callback.reject(
+                    "cast_unavailable",
+                    "Cast is unavailable. Use <CastButton/> to present the system picker."
+                )
+            }
+        } catch (t: Throwable) {
+            callback.reject("cast_error", t.message ?: "unknown cast error")
+        }
+    }
+
+    override fun castDisconnect(callback: Promise) = launchInScope {
+        try {
+            castBridge.disconnect()
+            callback.resolve(null)
+        } catch (t: Throwable) {
+            callback.resolve(null)
+        }
     }
 
     // ----- Sleep timer API -----

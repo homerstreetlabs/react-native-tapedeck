@@ -1,4 +1,4 @@
-// Modified 2026-05-08 for react-native-audio-player: bridge sleep timer + preloadNext / cancelPreload (B3) methods, and rename Swift bridge header to react_native_audio_player-Swift.h to match the renamed pod.
+// Modified 2026-05-08 for react-native-audio-player: bridge sleep timer + preloadNext / cancelPreload (B3) + presentAirPlayPicker + AudioCache methods, add Cast (Chromecast) iOS stubs for feature C2, and rename Swift bridge header to react_native_audio_player-Swift.h to match the renamed pod.
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 
@@ -214,6 +214,48 @@ RCT_EXPORT_MODULE()
 }
 
 /*****************************************
+ * Audio Cache (C1)
+ *****************************************/
+- (void)configureAudioCache:(NSDictionary *)config resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  if (config == nil || [(id)config isEqual:[NSNull null]]) {
+    [AudioCache.shared disable];
+    resolve(nil);
+    return;
+  }
+  NSNumber *maxBytes = config[@"maxBytes"];
+  NSNumber *maxItems = config[@"maxItems"];
+  NSString *directory = config[@"directory"];
+  [AudioCache.shared configureWithMaxBytes:maxBytes
+                                  maxItems:maxItems
+                                 directory:directory];
+  resolve(nil);
+}
+
+- (void)prefetch:(nonnull NSString *)url resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [AudioCache.shared prefetchWithUrl:url completion:^(NSError * _Nullable error) {
+    if (error) {
+      reject(@"prefetch_failed", error.localizedDescription, error);
+    } else {
+      resolve(nil);
+    }
+  }];
+}
+
+- (void)evictFromCache:(nonnull NSString *)url resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [AudioCache.shared evictWithUrl:url];
+  resolve(nil);
+}
+
+- (void)clearCache:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [AudioCache.shared clear];
+  resolve(nil);
+}
+
+- (void)getCacheStats:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  resolve([AudioCache.shared stats]);
+}
+
+/*****************************************
  * Android Only Methods (Stubs)
  *****************************************/
 - (void)validateOnStartCommandIntent:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
@@ -224,6 +266,32 @@ RCT_EXPORT_MODULE()
 }
 - (void)acquireWakeLock:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
   resolve(nil);
+}
+
+/*****************************************
+ * AirPlay (B2)
+ *****************************************/
+- (void)presentAirPlayPicker:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer presentAirPlayPickerWithResolve:resolve reject:reject];
+}
+
+/*****************************************
+ * Cast (Chromecast) — iOS stubs.
+ *
+ * Real implementation arrives in feature C3. Until then we report the
+ * SDK-absent state so apps can mount the cross-platform UI safely.
+ *****************************************/
+- (void)castGetState:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  resolve(@"no-devices");
+}
+- (void)castGetDevices:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  resolve(@[]);
+}
+- (void)castConnect:(nonnull NSString *)deviceId resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  reject(@"cast_not_implemented", @"Cast not implemented on iOS yet — see C3", nil);
+}
+- (void)castDisconnect:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  reject(@"cast_not_implemented", @"Cast not implemented on iOS yet — see C3", nil);
 }
 
 @end
