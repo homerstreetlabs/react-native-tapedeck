@@ -1,0 +1,70 @@
+# Linux self-hosted GitHub Actions runner image, ARM64 native (M1/M2/M3
+# Macs running Docker Desktop). Bakes in everything the Linux jobs in
+# .github/workflows/validate.yml need: Node 22, Yarn 3.6.x, JDK 17, and
+# the Android SDK + cmdline-tools.
+#
+# Build:  docker compose build
+# Run:    docker compose up -d   (after filling in .env)
+# See:    docker/linux-runner/README.md  and  docs/self-hosted-runners.md
+FROM --platform=linux/arm64 ubuntu:22.04
+
+ARG RUNNER_VERSION=2.319.1
+ARG ANDROID_CMDLINE_TOOLS_VERSION=11076708
+ARG ANDROID_PLATFORM=android-34
+ARG ANDROID_BUILD_TOOLS=34.0.0
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    ANDROID_HOME=/opt/android-sdk \
+    JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64 \
+    PATH=/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/usr/lib/jvm/java-17-openjdk-arm64/bin:/usr/local/bin:/usr/bin:/bin
+
+# Base packages + Node 22 + Yarn 3.6.x + JDK 17
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl git jq sudo unzip zip \
+        build-essential pkg-config \
+        openjdk-17-jdk \
+        libicu70 libssl3 libkrb5-3 libsecret-1-0 zlib1g \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && corepack enable \
+    && corepack prepare yarn@3.6.1 --activate \
+    && rm -rf /var/lib/apt/lists/*
+
+# Android SDK
+RUN mkdir -p "$ANDROID_HOME/cmdline-tools" \
+    && cd "$ANDROID_HOME/cmdline-tools" \
+    && curl -fsSL -o tools.zip \
+        "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_VERSION}_latest.zip" \
+    && unzip -q tools.zip \
+    && mv cmdline-tools latest \
+    && rm tools.zip \
+    && yes | sdkmanager --licenses >/dev/null \
+    && sdkmanager "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" >/dev/null
+
+# GitHub Actions runner
+RUN useradd -m -d /home/runner -s /bin/bash runner \
+    && mkdir -p /actions-runner \
+    && chown runner:runner /actions-runner \
+    && chown -R runner:runner "$ANDROID_HOME"
+
+USER runner
+WORKDIR /actions-runner
+
+RUN curl -fsSL -o runner.tar.gz \
+        "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-arm64-${RUNNER_VERSION}.tar.gz" \
+    && tar xzf runner.tar.gz \
+    && rm runner.tar.gz
+
+# `actions-runner` ships its own ./bin/installdependencies.sh; libicu70
+# etc. are already installed above so this is a fast no-op but it
+# defends against version drift in future Ubuntu base images.
+USER root
+RUN /actions-runner/bin/installdependencies.sh \
+    && chown -R runner:runner /actions-runner
+
+USER runner
+COPY --chown=runner:runner entrypoint.sh /home/runner/entrypoint.sh
+RUN chmod +x /home/runner/entrypoint.sh
+
+ENTRYPOINT ["/home/runner/entrypoint.sh"]

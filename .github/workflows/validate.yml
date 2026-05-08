@@ -13,7 +13,7 @@ permissions:
   pull-requests: read
 jobs:
   check-changes:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, ARM64]
     outputs:
       should-build-docs: ${{ steps.filter.outputs.docs || steps.filter.outputs.workflow }}
       should-build-ios: ${{ steps.filter.outputs.ios || steps.filter.outputs.workflow || steps.filter.outputs.js }}
@@ -49,7 +49,7 @@ jobs:
   check-typescript:
     if: ${{ needs.check-changes.outputs.should-check-types }}
     # Self-hosted Linux runner. See docs/self-hosted-runners.md for setup.
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, ARM64]
     needs: check-changes
     steps:
       - name: Checkout Repo
@@ -141,7 +141,7 @@ jobs:
           set -o pipefail && xcodebuild build -workspace TrackPlayerExample.xcworkspace -scheme TrackPlayerExample -destination 'platform=iOS Simulator,name=iPhone 15 Pro' | xcbeautify --renderer github-actions
   build-android:
     if: ${{ needs.check-changes.outputs.should-build-android }}
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, ARM64]
     needs: check-changes
     steps:
       - name: Checkout Repo
@@ -183,7 +183,7 @@ jobs:
           ./gradlew assembleDebug --no-daemon
   build-docs:
     if: ${{ needs.check-changes.outputs.should-build-docs }}
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, ARM64]
     needs: check-changes
     defaults:
       run:

@@ -5,14 +5,20 @@ runners:
 
 | Job | Runner labels | What it needs |
 |---|---|---|
-| `check-changes` | `self-hosted, Linux, X64` | git, anything else `dorny/paths-filter@v3` provides |
-| `check-typescript` | `self-hosted, Linux, X64` | Node 22, Yarn 3.6.x |
-| `build-android` | `self-hosted, Linux, X64` | Node 22, Yarn 3.6.x, Android SDK + Gradle, JDK 17 |
-| `build-docs` | `self-hosted, Linux, X64` | Node 22, Yarn 3.6.x |
+| `check-changes` | `self-hosted, Linux, ARM64` | git, anything else `dorny/paths-filter@v3` provides |
+| `check-typescript` | `self-hosted, Linux, ARM64` | Node 22, Yarn 3.6.x |
+| `build-android` | `self-hosted, Linux, ARM64` | Node 22, Yarn 3.6.x, Android SDK + Gradle, JDK 17 |
+| `build-docs` | `self-hosted, Linux, ARM64` | Node 22, Yarn 3.6.x |
 | `build-ios` | `self-hosted, macOS, ARM64` | Xcode, CocoaPods, Ruby 3.1+, Node 22, Yarn 3.6.x |
 
-So you need **one Linux box** and **one Apple Silicon Mac** registered with
-the repo.
+You can satisfy this with **one Apple Silicon Mac** running:
+
+- A **Docker container** as the Linux runner (covers the four Linux jobs).
+  Pre-built setup at `docker/linux-runner/` — see §1.
+- A **native macOS runner** for `build-ios` (needs Xcode) — see §2.
+
+If you have a separate Linux box you'd rather use instead of Docker,
+follow the bare-metal install at §1-alt.
 
 > **Security note.** Self-hosted runners on this repo are safe **while the
 > repo is private**. Once it goes public (planned for the open-source
@@ -23,13 +29,51 @@ the repo.
 
 ---
 
-## 1. Linux runner (one-time setup)
+## 1. Linux runner — Docker on macOS (recommended)
 
-This box runs `check-changes`, `check-typescript`, `build-android`, and
-`build-docs`. Recommended: a Linux VM, dedicated machine, or a small VPS
-with at least 4 vCPU / 8 GB RAM / 30 GB disk for the Android build.
+If you only have a Mac, run the Linux jobs in a Docker container on the
+same machine. Pre-built setup at `docker/linux-runner/`:
 
-### 1.1 Prerequisites
+```bash
+cd docker/linux-runner
+cp .env.example .env
+# Paste a registration token from
+# Settings → Actions → Runners → New self-hosted runner → Linux
+$EDITOR .env
+docker compose build       # ~5 min for first build (Android SDK download)
+docker compose up -d
+docker compose logs -f runner   # watch the registration succeed
+```
+
+Container details (Ubuntu 22.04 ARM64, Node 22, Yarn 3.6.1, JDK 17,
+Android SDK 34) and management commands (`docker compose restart` /
+`down` / `down -v`) are documented in
+[`docker/linux-runner/README.md`](../docker/linux-runner/README.md).
+
+A few Mac-specific things to know:
+
+- **Docker Desktop must be running** for the runner to be Idle. It
+  doesn't auto-launch after a Mac shutdown unless you've enabled
+  "Open Docker Desktop at login".
+- **Mac sleep pauses the linux VM.** While asleep the runner is
+  offline. Either keep the Mac on AC + never-sleep, or run
+  `caffeinate -dimsu` while you want CI live.
+- **Allocate enough resources.** Docker Desktop → Settings →
+  Resources. The Android build wants 4+ CPUs / 8+ GB RAM. The
+  default 2 CPU is painfully slow.
+
+That's it for Linux. Skip to §2 to add the macOS runner for `build-ios`.
+
+---
+
+## 1-alt. Linux runner — bare-metal install
+
+Skip this section if you used the Docker setup above. This is for
+people who have a separate Linux box (VM, dedicated server, VPS, etc.)
+and prefer to run the agent natively. Recommended: at least 4 vCPU /
+8 GB RAM / 30 GB disk for the Android build.
+
+### 1-alt.1 Prerequisites
 
 ```bash
 # Node 22 + Yarn (works on Ubuntu/Debian; adjust for your distro)
@@ -63,7 +107,7 @@ sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 Sanity check: `node --version` (`v22.x`), `yarn --version` (`3.6.1`),
 `java --version` (`17.x`), `sdkmanager --list_installed`.
 
-### 1.2 Install the runner
+### 1-alt.2 Install the runner
 
 1. **Get a registration token** from GitHub:
    `Settings → Actions → Runners → New self-hosted runner → Linux`.
@@ -83,7 +127,7 @@ Sanity check: `node --version` (`v22.x`), `yarn --version` (`3.6.1`),
    ./config.sh \
      --url https://github.com/anojht/react-native-audio-player \
      --token <REGISTRATION_TOKEN> \
-     --labels self-hosted,Linux,X64 \
+     --labels self-hosted,Linux,ARM64 \
      --runasservice
    ```
 
@@ -98,7 +142,7 @@ Sanity check: `node --version` (`v22.x`), `yarn --version` (`3.6.1`),
 4. **Verify** in the GitHub UI: `Settings → Actions → Runners` should
    show your machine as **Idle**.
 
-### 1.3 Verify with a real run
+### 1-alt.3 Verify with a real run
 
 Push any commit to a branch with a workflow trigger. Watch the job log
 header — it should show `Runner name: <your-machine>` instead of
@@ -211,7 +255,7 @@ release crunch), flip the labels in `.github/workflows/validate.yml`:
 
 | Self-hosted | GitHub-hosted equivalent |
 |---|---|
-| `[self-hosted, Linux, X64]` | `ubuntu-latest` |
+| `[self-hosted, Linux, ARM64]` | `ubuntu-latest` (note: GitHub-hosted is X64) |
 | `[self-hosted, macOS, ARM64]` | `macos-14` |
 
 That's a single PR, easy to revert. Note: GitHub-hosted minutes are
