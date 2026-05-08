@@ -6,4 +6,5 @@ export * from './TrackInfo';
 export * from './OptionSheet';
 export * from './ActionSheet';
 export * from './CacheSheet';
+export * from './SleepTimerDemo';
 export * from './Spacer';

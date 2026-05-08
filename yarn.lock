@@ -10608,6 +10608,74 @@ __metadata:
   languageName: node
   linkType: hard
 
+"react-native-audio-player-example@workspace:example":
+  version: 0.0.0-use.local
+  resolution: "react-native-audio-player-example@workspace:example"
+  dependencies:
+    "@babel/core": ^7.25.2
+    "@babel/preset-env": ^7.25.3
+    "@babel/runtime": ^7.25.0
+    "@gorhom/bottom-sheet": ^5.1.6
+    "@react-native-community/cli": 19.1.1
+    "@react-native-community/cli-platform-android": 19.1.1
+    "@react-native-community/cli-platform-ios": 19.1.1
+    "@react-native-community/slider": ^4.5.7
+    "@react-native-segmented-control/segmented-control": ^2.5.7
+    "@react-native-vector-icons/fontawesome6": ^12.0.1
+    "@react-native/babel-preset": 0.80.2
+    "@react-native/eslint-config": 0.80.2
+    "@react-native/metro-config": 0.80.2
+    "@react-native/typescript-config": 0.80.2
+    "@types/react": ^19.1.0
+    react: 19.1.0
+    react-native: 0.80.2
+    react-native-builder-bob: ^0.40.12
+    react-native-gesture-handler: ^2.26.0
+    react-native-monorepo-config: ^0.1.9
+    react-native-reanimated: ^3.18.0
+    react-native-safe-area-context: ^5.5.0
+  languageName: unknown
+  linkType: soft
+
+"react-native-audio-player@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "react-native-audio-player@workspace:."
+  dependencies:
+    "@commitlint/config-conventional": ^19.6.0
+    "@eslint/compat": ^1.2.7
+    "@eslint/eslintrc": ^3.3.0
+    "@eslint/js": ^9.22.0
+    "@evilmartians/lefthook": ^1.5.0
+    "@react-native-community/cli": 15.0.0-alpha.2
+    "@react-native/babel-preset": 0.79.2
+    "@react-native/eslint-config": ^0.78.0
+    "@release-it/conventional-changelog": ^10.0.1
+    "@types/jest": ^29.5.5
+    "@types/react": ^19.0.0
+    commitlint: ^19.6.1
+    del-cli: ^5.1.0
+    eslint: ^9.22.0
+    eslint-config-prettier: ^10.1.1
+    eslint-plugin-prettier: ^5.2.3
+    jest: ^29.7.0
+    prettier: ^3.0.3
+    react: 19.1.0
+    react-native: 0.80.0
+    react-native-builder-bob: ^0.40.12
+    release-it: ^17.10.0
+    shaka-player: ^4.15.4
+    turbo: ^1.10.7
+    typescript: ^5.8.3
+  peerDependencies:
+    react: "*"
+    react-native: "*"
+    shaka-player: ^4.7.9
+  peerDependenciesMeta:
+    shaka-player:
+      optional: true
+  languageName: unknown
+  linkType: soft
+
 "react-native-builder-bob@npm:^0.40.12":
   version: 0.40.12
   resolution: "react-native-builder-bob@npm:0.40.12"
@@ -10707,74 +10775,6 @@ __metadata:
   checksum: e04fd9e9f52cbc73f495c4ef7ad527ec48398b17032cbbba412bd72d8b2c9a7b184b57e8e8a72edc3e6c41832442596dafbfee7d29ca9d1dd85081991dd834f5
   languageName: node
   linkType: hard
-
-"react-native-track-player-example@workspace:example":
-  version: 0.0.0-use.local
-  resolution: "react-native-track-player-example@workspace:example"
-  dependencies:
-    "@babel/core": ^7.25.2
-    "@babel/preset-env": ^7.25.3
-    "@babel/runtime": ^7.25.0
-    "@gorhom/bottom-sheet": ^5.1.6
-    "@react-native-community/cli": 19.1.1
-    "@react-native-community/cli-platform-android": 19.1.1
-    "@react-native-community/cli-platform-ios": 19.1.1
-    "@react-native-community/slider": ^4.5.7
-    "@react-native-segmented-control/segmented-control": ^2.5.7
-    "@react-native-vector-icons/fontawesome6": ^12.0.1
-    "@react-native/babel-preset": 0.80.2
-    "@react-native/eslint-config": 0.80.2
-    "@react-native/metro-config": 0.80.2
-    "@react-native/typescript-config": 0.80.2
-    "@types/react": ^19.1.0
-    react: 19.1.0
-    react-native: 0.80.2
-    react-native-builder-bob: ^0.40.12
-    react-native-gesture-handler: ^2.26.0
-    react-native-monorepo-config: ^0.1.9
-    react-native-reanimated: ^3.18.0
-    react-native-safe-area-context: ^5.5.0
-  languageName: unknown
-  linkType: soft
-
-"react-native-track-player@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "react-native-track-player@workspace:."
-  dependencies:
-    "@commitlint/config-conventional": ^19.6.0
-    "@eslint/compat": ^1.2.7
-    "@eslint/eslintrc": ^3.3.0
-    "@eslint/js": ^9.22.0
-    "@evilmartians/lefthook": ^1.5.0
-    "@react-native-community/cli": 15.0.0-alpha.2
-    "@react-native/babel-preset": 0.79.2
-    "@react-native/eslint-config": ^0.78.0
-    "@release-it/conventional-changelog": ^10.0.1
-    "@types/jest": ^29.5.5
-    "@types/react": ^19.0.0
-    commitlint: ^19.6.1
-    del-cli: ^5.1.0
-    eslint: ^9.22.0
-    eslint-config-prettier: ^10.1.1
-    eslint-plugin-prettier: ^5.2.3
-    jest: ^29.7.0
-    prettier: ^3.0.3
-    react: 19.1.0
-    react-native: 0.80.0
-    react-native-builder-bob: ^0.40.12
-    release-it: ^17.10.0
-    shaka-player: ^4.15.4
-    turbo: ^1.10.7
-    typescript: ^5.8.3
-  peerDependencies:
-    react: "*"
-    react-native: "*"
-    shaka-player: ^4.7.9
-  peerDependenciesMeta:
-    shaka-player:
-      optional: true
-  languageName: unknown
-  linkType: soft
 
 "react-native@npm:0.80.0":
   version: 0.80.0
