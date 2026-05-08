@@ -18,8 +18,15 @@ export default defineConfig([
   {
     extends: fixupConfigRules(compat.extends('@react-native', 'prettier')),
     plugins: { prettier },
+  },
+  {
+    files: ['**/*.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
+    },
+  },
+  {
+    rules: {
       'react/react-in-jsx-scope': 'off',
       'prettier/prettier': [
         'error',
@@ -34,9 +41,6 @@ export default defineConfig([
     },
   },
   {
-    ignores: [
-      'node_modules/',
-      'lib/'
-    ],
+    ignores: ['node_modules/', 'lib/', '.claude/'],
   },
 ]);

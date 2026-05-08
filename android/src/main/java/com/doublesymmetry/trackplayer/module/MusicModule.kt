@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 // Modified 2026-05-07 for pod-track-player: add presentAirPlayPicker stub that rejects (B2).
+=======
+// Modified 2026-05-07 for pod-track-player: add sleep timer (duration + endOfTrack) with x² fade.
+>>>>>>> origin/main
 package com.doublesymmetry.trackplayer.module
 
 import com.facebook.react.bridge.ReactApplicationContext
@@ -25,8 +29,12 @@ import com.facebook.react.bridge.*
 import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionToken
+import com.doublesymmetry.kotlinaudio.models.AudioItemTransitionReason
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.*
@@ -48,6 +56,22 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     private val scope = MainScope()
     private lateinit var musicService: MusicService
     private val context = reactContext
+
+    // ----- Sleep timer state -----
+    private sealed class SleepTimerKind {
+        data class Duration(val ms: Long, val fadeMs: Long) : SleepTimerKind()
+        data class EndOfTrack(val tracksRemaining: Int, val fadeMs: Long) : SleepTimerKind()
+    }
+    private var sleepTimerKind: SleepTimerKind? = null
+    private var sleepTimerArmedAtMs: Long = 0L
+    private var sleepTimerDurationMs: Long = 0L
+    private var sleepTimerOriginalVolume: Float = 1.0f
+    private var sleepTimerTracksElapsed: Int = 0
+    private var sleepTimerCountdownJob: Job? = null
+    private var sleepTimerTickJob: Job? = null
+    private var sleepTimerFadeJob: Job? = null
+    private var sleepTimerTransitionJob: Job? = null
+    private var sleepTimerEndOfTrackFadeJob: Job? = null
 
     @Nonnull
     override fun getName(): String {
@@ -562,10 +586,273 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(musicService.onStartCommandIntentValid)
     }
 
+<<<<<<< HEAD
     // AirPlay (B2). AirPlay is an Apple-only routing protocol; on Android we
     // reject with a clear, machine-readable code so JS callers can branch.
     override fun presentAirPlayPicker(callback: Promise) {
         callback.reject("airplay_unsupported", "AirPlay is not supported on Android")
+=======
+    // ----- Sleep timer API -----
+
+    override fun setSleepTimer(mode: ReadableMap?, callback: Promise) = launchInScope {
+        if (verifyServiceBoundOrReject(callback)) return@launchInScope
+
+        // Always cancel any existing timer first (also restores volume).
+        cancelSleepTimerInternal(restoreVolume = true)
+
+        if (mode == null) {
+            callback.resolve(null)
+            return@launchInScope
+        }
+
+        val type = if (mode.hasKey("type")) mode.getString("type") else null
+        when (type) {
+            "duration" -> {
+                if (!mode.hasKey("ms") || mode.isNull("ms")) {
+                    callback.reject(
+                        "invalid_sleep_timer_mode",
+                        "Sleep timer duration: `ms` is required"
+                    )
+                    return@launchInScope
+                }
+                val ms = mode.getDouble("ms").toLong()
+                if (ms <= 0L) {
+                    callback.reject(
+                        "invalid_sleep_timer_mode",
+                        "Sleep timer duration: `ms` must be > 0"
+                    )
+                    return@launchInScope
+                }
+                val rawFade = if (mode.hasKey("fadeMs") && !mode.isNull("fadeMs")) mode.getDouble("fadeMs").toLong() else 0L
+                val fadeMs = rawFade.coerceIn(0L, ms)
+                armDurationTimer(ms, fadeMs)
+                callback.resolve(null)
+            }
+            "endOfTrack" -> {
+                val tracksRemaining = if (mode.hasKey("tracksRemaining") && !mode.isNull("tracksRemaining")) {
+                    mode.getDouble("tracksRemaining").toInt().coerceAtLeast(1)
+                } else 1
+                val fadeMs = if (mode.hasKey("fadeMs") && !mode.isNull("fadeMs")) mode.getDouble("fadeMs").toLong().coerceAtLeast(0L) else 0L
+                armEndOfTrackTimer(tracksRemaining, fadeMs)
+                callback.resolve(null)
+            }
+            else -> {
+                callback.reject(
+                    "invalid_sleep_timer_mode",
+                    "Sleep timer mode `type` must be 'duration' or 'endOfTrack'"
+                )
+            }
+        }
+    }
+
+    override fun getSleepTimer(callback: Promise) = launchInScope {
+        if (verifyServiceBoundOrReject(callback)) return@launchInScope
+        val kind = sleepTimerKind
+        if (kind == null) {
+            val bundle = Bundle().apply { putBoolean("active", false) }
+            callback.resolve(Arguments.fromBundle(bundle))
+            return@launchInScope
+        }
+        val bundle = Bundle().apply { putBoolean("active", true) }
+        val modeBundle = Bundle()
+        when (kind) {
+            is SleepTimerKind.Duration -> {
+                modeBundle.putString("type", "duration")
+                modeBundle.putDouble("ms", kind.ms.toDouble())
+                if (kind.fadeMs > 0L) modeBundle.putDouble("fadeMs", kind.fadeMs.toDouble())
+                val elapsed = System.currentTimeMillis() - sleepTimerArmedAtMs
+                bundle.putDouble("remainingMs", (sleepTimerDurationMs - elapsed).coerceAtLeast(0L).toDouble())
+            }
+            is SleepTimerKind.EndOfTrack -> {
+                modeBundle.putString("type", "endOfTrack")
+                modeBundle.putDouble(
+                    "tracksRemaining",
+                    (kind.tracksRemaining - sleepTimerTracksElapsed).coerceAtLeast(1).toDouble()
+                )
+                if (kind.fadeMs > 0L) modeBundle.putDouble("fadeMs", kind.fadeMs.toDouble())
+            }
+        }
+        bundle.putBundle("mode", modeBundle)
+        callback.resolve(Arguments.fromBundle(bundle))
+    }
+
+    private fun armDurationTimer(ms: Long, fadeMs: Long) {
+        sleepTimerKind = SleepTimerKind.Duration(ms, fadeMs)
+        sleepTimerArmedAtMs = System.currentTimeMillis()
+        sleepTimerDurationMs = ms
+        sleepTimerOriginalVolume = musicService.getVolume()
+        sleepTimerTracksElapsed = 0
+
+        sleepTimerCountdownJob = scope.launch {
+            try {
+                if (fadeMs > 0L) {
+                    delay((ms - fadeMs).coerceAtLeast(0L))
+                    if (!isActive) return@launch
+                    startFade(fadeMs)
+                    delay(fadeMs)
+                } else {
+                    delay(ms)
+                }
+                if (!isActive) return@launch
+                expireSleepTimer()
+            } catch (_: Throwable) { /* cancellation is fine */ }
+        }
+
+        startSleepTimerTick()
+    }
+
+    private fun armEndOfTrackTimer(tracksRemaining: Int, fadeMs: Long) {
+        sleepTimerKind = SleepTimerKind.EndOfTrack(tracksRemaining, fadeMs)
+        sleepTimerArmedAtMs = System.currentTimeMillis()
+        sleepTimerOriginalVolume = musicService.getVolume()
+        sleepTimerTracksElapsed = 0
+
+        // Hook onto the kotlin-audio audioItemTransition flow, which is
+        // ultimately driven by Player.Listener.onMediaItemTransition.
+        sleepTimerTransitionJob?.cancel()
+        sleepTimerTransitionJob = scope.launch {
+            try {
+                musicService.event.audioItemTransition.collect { reason ->
+                    if (reason is AudioItemTransitionReason.REPEAT) return@collect
+                    if (reason == null) return@collect
+                    sleepTimerTracksElapsed += 1
+                    val kind = sleepTimerKind as? SleepTimerKind.EndOfTrack ?: return@collect
+                    if (sleepTimerTracksElapsed >= kind.tracksRemaining) {
+                        expireSleepTimer()
+                    } else if (kind.fadeMs > 0L &&
+                        kind.tracksRemaining - sleepTimerTracksElapsed == 1) {
+                        scheduleEndOfTrackFade(kind.fadeMs)
+                    }
+                }
+            } catch (_: Throwable) { /* cancellation is fine */ }
+        }
+
+        startSleepTimerTick()
+
+        // If we're armed with tracksRemaining=1 and a fade, schedule the
+        // fade based on current track's remaining duration.
+        if (tracksRemaining == 1 && fadeMs > 0L) {
+            scheduleEndOfTrackFade(fadeMs)
+        }
+    }
+
+    private fun scheduleEndOfTrackFade(fadeMs: Long) {
+        sleepTimerEndOfTrackFadeJob?.cancel()
+        sleepTimerEndOfTrackFadeJob = scope.launch {
+            try {
+                val durationMs = (musicService.getDurationInSeconds() * 1000).toLong()
+                val positionMs = (musicService.getPositionInSeconds() * 1000).toLong()
+                if (durationMs <= 0L) return@launch
+                val remainingMs = (durationMs - positionMs).coerceAtLeast(0L)
+                val fadeDelayMs = (remainingMs - fadeMs).coerceAtLeast(0L)
+                delay(fadeDelayMs)
+                if (!isActive) return@launch
+                startFade(fadeMs)
+            } catch (_: Throwable) { /* cancellation is fine */ }
+        }
+    }
+
+    private fun startFade(fadeMs: Long) {
+        sleepTimerFadeJob?.cancel()
+        val original = sleepTimerOriginalVolume
+        sleepTimerFadeJob = scope.launch {
+            try {
+                val stepMs = 33L // ~30Hz
+                val started = System.currentTimeMillis()
+                while (isActive) {
+                    val elapsed = (System.currentTimeMillis() - started)
+                        .coerceIn(0L, fadeMs)
+                    val progress = if (fadeMs == 0L) 1.0 else elapsed.toDouble() / fadeMs.toDouble()
+                    val inv = 1.0 - progress
+                    val mult = (inv * inv).coerceIn(0.0, 1.0)
+                    musicService.setVolume((original * mult).toFloat())
+                    if (elapsed >= fadeMs) break
+                    delay(stepMs)
+                }
+            } catch (_: Throwable) { /* cancellation is fine */ }
+        }
+    }
+
+    private fun startSleepTimerTick() {
+        sleepTimerTickJob?.cancel()
+        sleepTimerTickJob = scope.launch {
+            try {
+                while (isActive && sleepTimerKind != null) {
+                    emitSleepTimerTick()
+                    delay(1000)
+                }
+            } catch (_: Throwable) { /* cancellation is fine */ }
+        }
+    }
+
+    private fun emitSleepTimerTick() {
+        val kind = sleepTimerKind ?: return
+        val map = Arguments.createMap()
+        val modeMap = Arguments.createMap()
+        when (kind) {
+            is SleepTimerKind.Duration -> {
+                modeMap.putString("type", "duration")
+                modeMap.putDouble("ms", kind.ms.toDouble())
+                if (kind.fadeMs > 0L) modeMap.putDouble("fadeMs", kind.fadeMs.toDouble())
+                val elapsed = System.currentTimeMillis() - sleepTimerArmedAtMs
+                map.putDouble("remainingMs", (sleepTimerDurationMs - elapsed).coerceAtLeast(0L).toDouble())
+            }
+            is SleepTimerKind.EndOfTrack -> {
+                modeMap.putString("type", "endOfTrack")
+                modeMap.putDouble(
+                    "tracksRemaining",
+                    (kind.tracksRemaining - sleepTimerTracksElapsed).coerceAtLeast(1).toDouble()
+                )
+                if (kind.fadeMs > 0L) modeMap.putDouble("fadeMs", kind.fadeMs.toDouble())
+            }
+        }
+        map.putMap("mode", modeMap)
+        context.getJSModule(com.facebook.react.modules.core.DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+            .emit("sleep-timer-tick", map)
+    }
+
+    private fun expireSleepTimer() {
+        val kind = sleepTimerKind ?: return
+        val map = Arguments.createMap()
+        val modeMap = Arguments.createMap()
+        when (kind) {
+            is SleepTimerKind.Duration -> {
+                modeMap.putString("type", "duration")
+                modeMap.putDouble("ms", kind.ms.toDouble())
+                if (kind.fadeMs > 0L) modeMap.putDouble("fadeMs", kind.fadeMs.toDouble())
+            }
+            is SleepTimerKind.EndOfTrack -> {
+                modeMap.putString("type", "endOfTrack")
+                modeMap.putDouble("tracksRemaining", kind.tracksRemaining.toDouble())
+                if (kind.fadeMs > 0L) modeMap.putDouble("fadeMs", kind.fadeMs.toDouble())
+            }
+        }
+        map.putMap("mode", modeMap)
+        context.getJSModule(com.facebook.react.modules.core.DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+            .emit("sleep-timer-expired", map)
+
+        // Pause via existing path.
+        musicService.pause()
+        // Restore pre-fade volume so subsequent play() isn't silent.
+        val original = sleepTimerOriginalVolume
+        cancelSleepTimerInternal(restoreVolume = false)
+        musicService.setVolume(original)
+    }
+
+    private fun cancelSleepTimerInternal(restoreVolume: Boolean) {
+        sleepTimerCountdownJob?.cancel(); sleepTimerCountdownJob = null
+        sleepTimerTickJob?.cancel(); sleepTimerTickJob = null
+        sleepTimerFadeJob?.cancel(); sleepTimerFadeJob = null
+        sleepTimerTransitionJob?.cancel(); sleepTimerTransitionJob = null
+        sleepTimerEndOfTrackFadeJob?.cancel(); sleepTimerEndOfTrackFadeJob = null
+        if (restoreVolume && sleepTimerKind != null && ::musicService.isInitialized) {
+            musicService.setVolume(sleepTimerOriginalVolume)
+        }
+        sleepTimerKind = null
+        sleepTimerArmedAtMs = 0L
+        sleepTimerDurationMs = 0L
+        sleepTimerTracksElapsed = 0
+>>>>>>> origin/main
     }
 
     // Bridgeless interop layer tries to pass the `Job` from `scope.launch` to the JS side

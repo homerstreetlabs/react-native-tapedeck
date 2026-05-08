@@ -1,5 +1,6 @@
 // Modified 2026-05-07 for pod-track-player: add presentAirPlayPicker bridge method (B2).
 // TrackPlayer.swift
+// Modified 2026-05-07 for pod-track-player: add sleep timer (duration + endOfTrack) with x² fade.
 import Foundation
 import MediaPlayer
 import SwiftAudioEx
@@ -28,6 +29,27 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     private var sessionCategoryMode: AVAudioSession.Mode = .default
     private var sessionCategoryPolicy: AVAudioSession.RouteSharingPolicy = .default
     private var sessionCategoryOptions: AVAudioSession.CategoryOptions = []
+
+    // MARK: - Sleep Timer State
+    private enum SleepTimerKind {
+        case duration(ms: Int, fadeMs: Int)
+        case endOfTrack(tracksRemaining: Int, fadeMs: Int)
+    }
+    private var sleepTimerKind: SleepTimerKind? = nil
+    private var sleepTimerArmedAt: Date? = nil
+    // For duration timers, when the timer should expire (ms since arm).
+    private var sleepTimerDurationMs: Int = 0
+    // Volume to restore when the timer is cancelled or replaced.
+    private var sleepTimerOriginalVolume: Float = 1.0
+    // Tracks already started since arming (for endOfTrack countdown).
+    private var sleepTimerTracksElapsed: Int = 0
+    // GCD timers
+    private var sleepTimerCountdown: DispatchSourceTimer? = nil
+    private var sleepTimerTick: DispatchSourceTimer? = nil
+    private var sleepTimerFader: DispatchSourceTimer? = nil
+    private var sleepTimerFadeStartedAt: Date? = nil
+    private var sleepTimerIsFading: Bool = false
+    private let sleepTimerQueue = DispatchQueue(label: "com.doublesymmetry.trackplayer.sleeptimer")
 
     // MARK: - Lifecycle Methods
 
@@ -752,6 +774,26 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         lastPosition: Double?
     ) {
 
+        // Sleep timer endOfTrack countdown.
+        if case .endOfTrack(let tracksRemaining, let fadeMs) = sleepTimerKind {
+            // A new currentItem means the previous track ended/transitioned.
+            // We only count transitions where we had a previous item.
+            if lastItem != nil {
+                sleepTimerTracksElapsed += 1
+                if sleepTimerTracksElapsed >= tracksRemaining {
+                    expireSleepTimer()
+                } else if fadeMs > 0 {
+                    // Optional: schedule fade for the final track once we
+                    // know we're on the last track-before-expiry. We
+                    // schedule when entering the final track.
+                    let remaining = tracksRemaining - sleepTimerTracksElapsed
+                    if remaining == 1 {
+                        scheduleEndOfTrackFadeIfNeeded(fadeMs: fadeMs)
+                    }
+                }
+            }
+        }
+
         if let item = item {
             DispatchQueue.main.async {
                 UIApplication.shared.beginReceivingRemoteControlEvents();
@@ -839,6 +881,239 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
                 )
             }
         }
+    }
+
+    // MARK: - Sleep Timer
+
+    @objc
+    public func setSleepTimer(mode: NSDictionary?, resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+        if (rejectWhenNotInitialized(reject: reject)) { return }
+
+        // Always cancel any existing timer first (also restores volume).
+        cancelSleepTimerInternal(restoreVolume: true)
+
+        if mode == nil {
+            resolve(NSNull())
+            return
+        }
+
+        guard let dict = mode as? [String: Any], let typeStr = dict["type"] as? String else {
+            reject("invalid_sleep_timer_mode", "Sleep timer mode is missing or malformed", nil)
+            return
+        }
+
+        switch typeStr {
+        case "duration":
+            guard let ms = (dict["ms"] as? NSNumber)?.intValue, ms > 0 else {
+                reject("invalid_sleep_timer_mode", "Sleep timer duration: `ms` must be a positive number", nil)
+                return
+            }
+            let fadeMs = max(0, (dict["fadeMs"] as? NSNumber)?.intValue ?? 0)
+            armDurationTimer(ms: ms, fadeMs: min(fadeMs, ms))
+        case "endOfTrack":
+            let tracksRemaining = max(1, (dict["tracksRemaining"] as? NSNumber)?.intValue ?? 1)
+            let fadeMs = max(0, (dict["fadeMs"] as? NSNumber)?.intValue ?? 0)
+            armEndOfTrackTimer(tracksRemaining: tracksRemaining, fadeMs: fadeMs)
+        default:
+            reject("invalid_sleep_timer_mode", "Unknown sleep timer mode type: \(typeStr)", nil)
+            return
+        }
+
+        resolve(NSNull())
+    }
+
+    @objc
+    public func getSleepTimer(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+        if (rejectWhenNotInitialized(reject: reject)) { return }
+        guard let kind = sleepTimerKind else {
+            resolve(["active": false])
+            return
+        }
+        var modeDict: [String: Any] = [:]
+        var remainingMs: Int? = nil
+        switch kind {
+        case .duration(let ms, let fadeMs):
+            modeDict["type"] = "duration"
+            modeDict["ms"] = ms
+            if fadeMs > 0 { modeDict["fadeMs"] = fadeMs }
+            if let armedAt = sleepTimerArmedAt {
+                let elapsed = Int(Date().timeIntervalSince(armedAt) * 1000)
+                remainingMs = max(0, sleepTimerDurationMs - elapsed)
+            }
+        case .endOfTrack(let tracksRemaining, let fadeMs):
+            modeDict["type"] = "endOfTrack"
+            modeDict["tracksRemaining"] = tracksRemaining - sleepTimerTracksElapsed
+            if fadeMs > 0 { modeDict["fadeMs"] = fadeMs }
+        }
+        var body: [String: Any] = ["active": true, "mode": modeDict]
+        if let rms = remainingMs { body["remainingMs"] = rms }
+        resolve(body)
+    }
+
+    private func armDurationTimer(ms: Int, fadeMs: Int) {
+        sleepTimerKind = .duration(ms: ms, fadeMs: fadeMs)
+        sleepTimerArmedAt = Date()
+        sleepTimerDurationMs = ms
+        sleepTimerOriginalVolume = player.volume
+        sleepTimerIsFading = false
+
+        // Countdown: fires once when the duration elapses.
+        let countdown = DispatchSource.makeTimerSource(queue: sleepTimerQueue)
+        countdown.schedule(deadline: .now() + .milliseconds(ms))
+        countdown.setEventHandler { [weak self] in
+            guard let self = self else { return }
+            DispatchQueue.main.async { self.expireSleepTimer() }
+        }
+        countdown.resume()
+        sleepTimerCountdown = countdown
+
+        // Schedule fade if requested. Fade begins (ms - fadeMs) from now.
+        if fadeMs > 0 {
+            let fadeDelayMs = max(0, ms - fadeMs)
+            sleepTimerQueue.asyncAfter(deadline: .now() + .milliseconds(fadeDelayMs)) { [weak self] in
+                guard let self = self else { return }
+                guard self.sleepTimerKind != nil else { return }
+                DispatchQueue.main.async { self.startFade(fadeMs: fadeMs) }
+            }
+        }
+
+        startSleepTimerTick()
+    }
+
+    private func armEndOfTrackTimer(tracksRemaining: Int, fadeMs: Int) {
+        sleepTimerKind = .endOfTrack(tracksRemaining: tracksRemaining, fadeMs: fadeMs)
+        sleepTimerArmedAt = Date()
+        sleepTimerOriginalVolume = player.volume
+        sleepTimerTracksElapsed = 0
+        sleepTimerIsFading = false
+
+        // For endOfTrack, no countdown timer — we react to track
+        // transitions in handleAudioPlayerCurrentItemChange. We still
+        // emit ticks at 1Hz so consumers can show "ends after this
+        // track" UI.
+        startSleepTimerTick()
+
+        // If only 1 track remaining and we have a fade, we may already
+        // be on the final track — schedule the fade based on the
+        // current track's remaining duration.
+        if tracksRemaining == 1 && fadeMs > 0 {
+            scheduleEndOfTrackFadeIfNeeded(fadeMs: fadeMs)
+        }
+    }
+
+    private func scheduleEndOfTrackFadeIfNeeded(fadeMs: Int) {
+        // If duration is unknown (live stream), skip — fade will not
+        // apply on the final track.
+        let duration = player.duration
+        let position = player.currentTime
+        guard duration.isFinite, duration > 0 else { return }
+        let remainingSec = max(0, duration - position)
+        let remainingMs = Int(remainingSec * 1000)
+        let fadeDelayMs = max(0, remainingMs - fadeMs)
+        sleepTimerQueue.asyncAfter(deadline: .now() + .milliseconds(fadeDelayMs)) { [weak self] in
+            guard let self = self else { return }
+            guard self.sleepTimerKind != nil else { return }
+            DispatchQueue.main.async { self.startFade(fadeMs: fadeMs) }
+        }
+    }
+
+    private func startSleepTimerTick() {
+        sleepTimerTick?.cancel()
+        let tick = DispatchSource.makeTimerSource(queue: sleepTimerQueue)
+        tick.schedule(deadline: .now() + .seconds(1), repeating: .seconds(1))
+        tick.setEventHandler { [weak self] in
+            guard let self = self else { return }
+            DispatchQueue.main.async { self.emitSleepTimerTick() }
+        }
+        tick.resume()
+        sleepTimerTick = tick
+    }
+
+    private func emitSleepTimerTick() {
+        guard let kind = sleepTimerKind else { return }
+        var modeDict: [String: Any] = [:]
+        var body: [String: Any] = [:]
+        switch kind {
+        case .duration(let ms, let fadeMs):
+            modeDict["type"] = "duration"
+            modeDict["ms"] = ms
+            if fadeMs > 0 { modeDict["fadeMs"] = fadeMs }
+            if let armedAt = sleepTimerArmedAt {
+                let elapsed = Int(Date().timeIntervalSince(armedAt) * 1000)
+                body["remainingMs"] = max(0, ms - elapsed)
+            }
+        case .endOfTrack(let tracksRemaining, let fadeMs):
+            modeDict["type"] = "endOfTrack"
+            modeDict["tracksRemaining"] = tracksRemaining - sleepTimerTracksElapsed
+            if fadeMs > 0 { modeDict["fadeMs"] = fadeMs }
+        }
+        body["mode"] = modeDict
+        emit(event: EventType.SleepTimerTick, body: body)
+    }
+
+    private func startFade(fadeMs: Int) {
+        guard sleepTimerKind != nil, !sleepTimerIsFading else { return }
+        sleepTimerIsFading = true
+        sleepTimerFadeStartedAt = Date()
+        let stepIntervalMs = 33 // ~30Hz
+        let fader = DispatchSource.makeTimerSource(queue: sleepTimerQueue)
+        fader.schedule(deadline: .now(), repeating: .milliseconds(stepIntervalMs))
+        let originalVolume = sleepTimerOriginalVolume
+        fader.setEventHandler { [weak self] in
+            guard let self = self else { return }
+            guard let started = self.sleepTimerFadeStartedAt else { return }
+            let elapsed = Date().timeIntervalSince(started) * 1000
+            let progress = min(1.0, max(0.0, elapsed / Double(fadeMs)))
+            // x² (quadratic) curve: (1 - p)^2
+            let mult = (1.0 - progress) * (1.0 - progress)
+            let newVolume = originalVolume * Float(mult)
+            DispatchQueue.main.async {
+                self.player.volume = newVolume
+            }
+            if progress >= 1.0 {
+                self.sleepTimerFader?.cancel()
+                self.sleepTimerFader = nil
+            }
+        }
+        fader.resume()
+        sleepTimerFader = fader
+    }
+
+    private func expireSleepTimer() {
+        guard let kind = sleepTimerKind else { return }
+        var modeDict: [String: Any] = [:]
+        switch kind {
+        case .duration(let ms, let fadeMs):
+            modeDict["type"] = "duration"
+            modeDict["ms"] = ms
+            if fadeMs > 0 { modeDict["fadeMs"] = fadeMs }
+        case .endOfTrack(let tracksRemaining, let fadeMs):
+            modeDict["type"] = "endOfTrack"
+            modeDict["tracksRemaining"] = tracksRemaining
+            if fadeMs > 0 { modeDict["fadeMs"] = fadeMs }
+        }
+        emit(event: EventType.SleepTimerExpired, body: ["mode": modeDict])
+        // Pause via the existing pause path.
+        player.pause()
+        // Restore volume to pre-fade level so the next play() isn't silent.
+        let original = sleepTimerOriginalVolume
+        cancelSleepTimerInternal(restoreVolume: false)
+        player.volume = original
+    }
+
+    private func cancelSleepTimerInternal(restoreVolume: Bool) {
+        sleepTimerCountdown?.cancel(); sleepTimerCountdown = nil
+        sleepTimerTick?.cancel(); sleepTimerTick = nil
+        sleepTimerFader?.cancel(); sleepTimerFader = nil
+        if restoreVolume && sleepTimerKind != nil {
+            player.volume = sleepTimerOriginalVolume
+        }
+        sleepTimerKind = nil
+        sleepTimerArmedAt = nil
+        sleepTimerDurationMs = 0
+        sleepTimerTracksElapsed = 0
+        sleepTimerIsFading = false
+        sleepTimerFadeStartedAt = nil
     }
 }
 

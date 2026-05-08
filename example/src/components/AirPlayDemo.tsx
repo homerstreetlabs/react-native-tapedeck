@@ -1,6 +1,6 @@
 import React from 'react';
 import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
-import TrackPlayer, { AirPlayRoutePicker } from 'react-native-track-player';
+import TrackPlayer, { AirPlayRoutePicker } from 'react-native-audio-player';
 
 import { Button } from './Button';
 
