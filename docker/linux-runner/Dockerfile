@@ -19,6 +19,17 @@ ENV DEBIAN_FRONTEND=noninteractive \
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64 \
     PATH=/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/usr/lib/jvm/java-17-openjdk-arm64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
+# Enable amd64 architecture for the x86_64 binaries Google ships in
+# Android build-tools (aapt2, aidl, dx, sdkmanager itself when run
+# from cmdline-tools). There is no ARM64 Linux build of these from
+# Google as of writing; on Apple Silicon, Docker Desktop runs them
+# via Rosetta but needs the amd64 dynamic linker + libc available
+# inside the container.
+RUN dpkg --add-architecture amd64 \
+    && apt-get update && apt-get install -y --no-install-recommends \
+        libc6:amd64 libstdc++6:amd64 zlib1g:amd64 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Base packages + Node 24 + Yarn 3.6.x + JDK 17 + gosu (for entrypoint
 # privilege drop after fixing volume-mount ownership at runtime).
 RUN apt-get update && apt-get install -y --no-install-recommends \

@@ -98,3 +98,11 @@ with a 401. Just generate a new token, update `.env`, and run
 - **Resource limits.** Docker Desktop → Settings → Resources. The
   Android build wants 4+ CPUs and 8+ GB of RAM allocated; defaults
   are usually 2 CPU / 8 GB, which leads to slow Gradle builds.
+- **Rosetta MUST be enabled for Android builds.** Google ships
+  Android build-tools (`aapt2`, `aidl`, etc.) as x86_64-only on Linux,
+  with no ARM64 variant. Docker Desktop runs them via Rosetta on
+  Apple Silicon — but only if Rosetta x86 emulation is on. Confirm
+  in Docker Desktop → Settings → General: "Use Rosetta for
+  x86/amd64 emulation on Apple Silicon" must be checked. Without
+  this, `:app:processDebugResources` fails with
+  `rosetta error: failed to open elf at /lib64/ld-linux-x86-64.so.2`.
