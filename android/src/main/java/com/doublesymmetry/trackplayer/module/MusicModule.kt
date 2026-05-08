@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-// Modified 2026-05-07 for pod-track-player: add presentAirPlayPicker stub that rejects (B2).
-=======
-// Modified 2026-05-07 for pod-track-player: add sleep timer (duration + endOfTrack) with x² fade.
->>>>>>> origin/main
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade and presentAirPlayPicker stub that rejects (B2 — iOS-only feature).
 package com.doublesymmetry.trackplayer.module
 
 import com.facebook.react.bridge.ReactApplicationContext
@@ -586,12 +582,12 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(musicService.onStartCommandIntentValid)
     }
 
-<<<<<<< HEAD
     // AirPlay (B2). AirPlay is an Apple-only routing protocol; on Android we
     // reject with a clear, machine-readable code so JS callers can branch.
     override fun presentAirPlayPicker(callback: Promise) {
         callback.reject("airplay_unsupported", "AirPlay is not supported on Android")
-=======
+    }
+
     // ----- Sleep timer API -----
 
     override fun setSleepTimer(mode: ReadableMap?, callback: Promise) = launchInScope {
@@ -852,7 +848,6 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         sleepTimerArmedAtMs = 0L
         sleepTimerDurationMs = 0L
         sleepTimerTracksElapsed = 0
->>>>>>> origin/main
     }
 
     // Bridgeless interop layer tries to pass the `Job` from `scope.launch` to the JS side
