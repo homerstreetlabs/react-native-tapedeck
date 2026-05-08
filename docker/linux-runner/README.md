@@ -13,7 +13,8 @@ For the full setup story including the macOS-native runner for
 - Node 24 + Yarn 3.6.1 (matches `package.json`'s `packageManager`)
 - JDK 17 (Android Gradle requirement)
 - Android SDK with `platform-tools`, `platforms;android-34`, `build-tools;34.0.0`
-- `actions/runner` v2.319.1, registered via `entrypoint.sh` on first boot
+- `actions/runner` v2.328.0 (Node 24 support — required by recent
+  `ruby/setup-ruby@v1` etc.), registered via `entrypoint.sh` on first boot
 
 ## Quickstart
 
@@ -34,7 +35,7 @@ docker compose up -d
 docker compose logs -f runner
 # You should see:
 #   √ Connected to GitHub
-#   Current runner version: '2.319.x'
+#   Current runner version: '2.328.x'
 #   √ Runner registered successfully
 #   √ Runner connection is good
 ```

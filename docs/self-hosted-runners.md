@@ -119,8 +119,8 @@ Sanity check: `node --version` (`v22.x`), `yarn --version` (`3.6.1`),
 
    ```bash
    mkdir ~/actions-runner && cd ~/actions-runner
-   curl -O -L https://github.com/actions/runner/releases/download/v2.319.1/actions-runner-linux-x64-2.319.1.tar.gz
-   tar xzf actions-runner-linux-x64-2.319.1.tar.gz
+   curl -O -L https://github.com/actions/runner/releases/download/v2.328.0/actions-runner-linux-x64-2.328.0.tar.gz
+   tar xzf actions-runner-linux-x64-2.328.0.tar.gz
 
    # Configure — paste the token when prompted, accept the default name,
    # and add the labels we use in validate.yml.
@@ -206,8 +206,8 @@ Same as Linux but use the macOS runner build:
 
 2. ```bash
    mkdir ~/actions-runner && cd ~/actions-runner
-   curl -O -L https://github.com/actions/runner/releases/download/v2.319.1/actions-runner-osx-arm64-2.319.1.tar.gz
-   tar xzf actions-runner-osx-arm64-2.319.1.tar.gz
+   curl -O -L https://github.com/actions/runner/releases/download/v2.328.0/actions-runner-osx-arm64-2.328.0.tar.gz
+   tar xzf actions-runner-osx-arm64-2.328.0.tar.gz
 
    ./config.sh \
      --url https://github.com/anojht/react-native-audio-player \

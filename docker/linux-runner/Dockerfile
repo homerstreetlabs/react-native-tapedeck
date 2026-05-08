@@ -8,7 +8,7 @@
 # See:    docker/linux-runner/README.md  and  docs/self-hosted-runners.md
 FROM --platform=linux/arm64 ubuntu:22.04
 
-ARG RUNNER_VERSION=2.319.1
+ARG RUNNER_VERSION=2.328.0
 ARG ANDROID_CMDLINE_TOOLS_VERSION=11076708
 ARG ANDROID_PLATFORM=android-34
 ARG ANDROID_BUILD_TOOLS=34.0.0
