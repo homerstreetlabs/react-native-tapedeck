@@ -30,24 +30,24 @@ export const CastPanel: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    refresh().catch(() => {});
     const stateSub = TrackPlayer.addEventListener(
       Event.CastStateChanged,
       (e: { state: CastState }) => {
         setState(e.state);
-        void refresh();
+        refresh().catch(() => {});
       }
     );
     const connectedSub = TrackPlayer.addEventListener(
       Event.CastDeviceConnected,
       () => {
-        void refresh();
+        refresh().catch(() => {});
       }
     );
     const disconnectedSub = TrackPlayer.addEventListener(
       Event.CastDeviceDisconnected,
       () => {
-        void refresh();
+        refresh().catch(() => {});
       }
     );
     return () => {
