@@ -1,11 +1,11 @@
-// Modified 2026-05-07 for react-native-audio-player: bridge sleep timer methods and Cast (Chromecast) iOS stubs for feature C2
+// Modified 2026-05-08 for react-native-audio-player: bridge sleep timer methods, add Cast (Chromecast) iOS stubs for feature C2, and rename Swift bridge header to react_native_audio_player-Swift.h to match the renamed pod.
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 
-#if __has_include("react_native_track_player-Swift.h")
-#import "react_native_track_player-Swift.h"
+#if __has_include("react_native_audio_player-Swift.h")
+#import "react_native_audio_player-Swift.h"
 #else
-#import "react_native_track_player/react_native_track_player-Swift.h"
+#import "react_native_audio_player/react_native_audio_player-Swift.h"
 #endif
 
 @interface TrackPlayer () <NativeTrackPlayerImplDelegate>

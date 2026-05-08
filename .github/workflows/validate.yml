@@ -8,6 +8,9 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+permissions:
+  contents: read
+  pull-requests: read
 jobs:
   check-changes:
     runs-on: ubuntu-latest
@@ -75,7 +78,7 @@ jobs:
           yarn example format
           yarn example typecheck
   build-ios:
-    runs-on: blaze/macos-14
+    runs-on: macos-14
     needs: check-changes
     steps:
       - name: Checkout Repo
@@ -84,9 +87,16 @@ jobs:
       - name: Setup Environment
         uses: pkgxdev/setup@v2
         with:
-          +: ruby-lang.org@3.1.0
-            classic.yarnpkg.com
+          +: classic.yarnpkg.com
             tuist.io/xcbeautify
+      - name: Setup Ruby
+        if: ${{ needs.check-changes.outputs.should-build-ios }}
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.1'
+          bundler: '2.5'
+          bundler-cache: true
+          working-directory: example
       - name: Install Library Dependencies
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         run: yarn install --frozen-lockfile
@@ -101,23 +111,24 @@ jobs:
       - name: Bundle Install
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         run: |-
-          cd example/ios
-          pkgx +ruby-lang.org@3.1.0 gem install bundler
-          pkgx +ruby-lang.org@3.1.0 bundle config set --local path 'vendor/bundle'
-          pkgx +ruby-lang.org@3.1.0 bundle install
+          cd example
+          bundle config set --local path 'vendor/bundle'
+          bundle install
       - name: Cache Cocoapods Dependencies
         if: ${{ needs.check-changes.outputs.should-build-ios }}
-        uses: buildjet/cache@v4
+        uses: actions/cache@v4
         with:
           path: example/ios/Pods
           key: ${{ runner.os }}-pods-${{ hashFiles('example/ios/Podfile.lock') }}
           restore-keys: |
             ${{ runner.os }}-pods-
-      - name: Install Cococapods
+      - name: Install Cocoapods
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         run: |-
           cd example/ios
-          pkgx +ruby-lang.org@3.1.0 bundle exec pod install
+          bundle exec pod install
+        env:
+          BUNDLE_GEMFILE: ${{ github.workspace }}/example/Gemfile
       - name: Build App
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         run: |-

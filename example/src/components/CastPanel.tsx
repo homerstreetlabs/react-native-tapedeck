@@ -5,7 +5,7 @@ import TrackPlayer, {
   Event,
   type CastDevice,
   type CastState,
-} from 'react-native-track-player';
+} from 'react-native-audio-player';
 
 /**
  * Cast (Chromecast) demo panel.
@@ -33,7 +33,7 @@ export const CastPanel: React.FC = () => {
     void refresh();
     const stateSub = TrackPlayer.addEventListener(
       Event.CastStateChanged,
-      (e) => {
+      (e: { state: CastState }) => {
         setState(e.state);
         void refresh();
       }

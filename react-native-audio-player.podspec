@@ -7,12 +7,12 @@ Pod::Spec.new do |s|
   s.name         = package["name"]
   s.version      = package["version"]
   s.summary      = package["description"]
-  s.homepage     = package["repository"]["url"]
+  s.homepage     = package["homepage"]
   s.license      = package["license"]
   s.authors      = "David Chavez"
 
   s.platforms    = { :ios => min_ios_version_supported }
-  s.source       = { :git => package["repository"]["url"], :tag => "v#{s.version}" }
+  s.source       = { :git => "#{package['homepage']}.git", :tag => "v#{s.version}" }
 
   s.source_files = "ios/**/*.{h,m,mm,swift}"
   s.private_header_files = "ios/**/*.h"
