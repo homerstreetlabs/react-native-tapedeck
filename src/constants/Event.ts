@@ -138,6 +138,16 @@ export enum Event {
    **/
   AndroidConnectorDisconnected = 'android-controller-disconnected',
   /**
+   * Fired when a sleep timer expires, immediately before playback is
+   * paused by the timer.
+   **/
+  SleepTimerExpired = 'sleep-timer-expired',
+  /**
+   * Fired ~1Hz while a sleep timer is active. The payload contains the
+   * approximate remaining milliseconds and the timer mode.
+   **/
+  SleepTimerTick = 'sleep-timer-tick',
+  /**
    * Fired when the {@link CastState} of the Cast subsystem changes — for
    * example when a receiver becomes available, when a connection completes,
    * or when the user disconnects.

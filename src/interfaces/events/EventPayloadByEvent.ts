@@ -29,6 +29,10 @@ import type { RemotePlaySearchEvent } from './RemotePlaySearchEvent';
 import type { RemoteSeekEvent } from './RemoteSeekEvent';
 import type { RemoteSetRatingEvent } from './RemoteSetRatingEvent';
 import type { RemoteSkipEvent } from './RemoteSkipEvent';
+import type {
+  SleepTimerExpiredEvent,
+  SleepTimerTickEvent,
+} from './SleepTimerEvent';
 
 export type EventPayloadByEvent = {
   [Event.PlayerError]: PlayerErrorEvent;
@@ -61,6 +65,8 @@ export type EventPayloadByEvent = {
   [Event.MetadataCommonReceived]: AudioCommonMetadataReceivedEvent;
   [Event.AndroidConnectorConnected]: AndroidControllerConnectedEvent;
   [Event.AndroidConnectorDisconnected]: AndroidControllerDisconnectedEvent;
+  [Event.SleepTimerExpired]: SleepTimerExpiredEvent;
+  [Event.SleepTimerTick]: SleepTimerTickEvent;
   [Event.CastStateChanged]: CastStateChangedEvent;
   [Event.CastDeviceConnected]: CastDeviceConnectedEvent;
   [Event.CastDeviceDisconnected]: CastDeviceDisconnectedEvent;

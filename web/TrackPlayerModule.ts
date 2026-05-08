@@ -200,6 +200,14 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     return true;
   }
 
+  // Sleep timer is a no-op on web; the consumer's app may run in a tab
+  // that gets throttled, and the underlying HTMLAudioElement is paused
+  // when the tab backgrounds, so a true timer would behave erratically.
+  public async setSleepTimer() {}
+  public async getSleepTimer() {
+    return { active: false };
+  }
+
   // Cast (feature C2) — web has no Cast support; report SDK absent.
   public async castGetState(): Promise<string> {
     return 'no-devices';
