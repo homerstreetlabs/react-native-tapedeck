@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import TrackPlayer, {
   Event,
   type SleepTimerStatus,
-} from 'react-native-track-player';
+} from 'react-native-audio-player';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 
 import { Button } from './Button';
