@@ -39,10 +39,14 @@ public class AirPlayRoutePickerView: UIView {
 
     // MARK: - Prop setters (called from the view manager)
 
-    @objc public func setTintColor(_ color: UIColor?) {
-        // Pass through to AVRoutePickerView. UIView already exposes a
-        // `tintColor` property; setting it here for clarity.
-        routePickerView.tintColor = color
+    // UIView's tintColor is the right place to forward to AVRoutePickerView.
+    // We override the property directly instead of declaring an @objc
+    // setTintColor: method (which would conflict with UIView's existing
+    // selector of the same name).
+    public override var tintColor: UIColor! {
+        didSet {
+            routePickerView.tintColor = tintColor
+        }
     }
 
     @objc public func setActiveTintColor(_ color: UIColor?) {
