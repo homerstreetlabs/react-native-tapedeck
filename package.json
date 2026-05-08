@@ -1,7 +1,7 @@
 {
-  "name": "pod-track-player",
+  "name": "react-native-audio-player",
   "version": "0.1.0",
-  "description": "Audio module for consumer app — fork of react-native-track-player at v5.0.0-alpha0 (last Apache-2.0 commit).",
+  "description": "Apache-2.0 audio player for React Native and Expo apps. Fork of react-native-track-player at v5.0.0-alpha0 (last Apache-2.0 commit).",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
   "exports": {
@@ -50,7 +50,7 @@
     }
   ],
   "scripts": {
-    "example": "yarn workspace react-native-track-player-example",
+    "example": "yarn workspace react-native-audio-player-example",
     "test": "jest",
     "typecheck": "tsc",
     "lint": "eslint src web --max-warnings=0",
@@ -127,7 +127,8 @@
     "preset": "react-native",
     "modulePathIgnorePatterns": [
       "<rootDir>/example/node_modules",
-      "<rootDir>/lib/"
+      "<rootDir>/lib/",
+      "<rootDir>/.claude/"
     ]
   },
   "commitlint": {

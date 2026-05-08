@@ -1,4 +1,4 @@
-import TrackPlayer, { Event } from 'react-native-track-player';
+import TrackPlayer, { Event } from 'react-native-audio-player';
 
 export async function PlaybackService() {
   TrackPlayer.addEventListener(Event.RemotePlayPause, () => {
