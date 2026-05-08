@@ -79,8 +79,9 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": ""
+    "url": "git+https://github.com/anojht/react-native-audio-player.git"
   },
+  "homepage": "https://github.com/anojht/react-native-audio-player",
   "private": true,
   "peerDependencies": {
     "react": "*",
