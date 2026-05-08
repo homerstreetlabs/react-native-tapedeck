@@ -23,6 +23,7 @@ import BottomSheet from '@gorhom/bottom-sheet';
 import {
   AirPlayDemo,
   Button,
+  CastPanel,
   OptionSheet,
   ActionSheet,
   PlayerControls,
@@ -108,6 +109,7 @@ const Inner: React.FC = () => {
         <PlayerControls />
         <Spacer />
         <AirPlayDemo />
+        <CastPanel />
         <Spacer mode={'expand'} />
         <SponsorCard />
       </View>

@@ -1,6 +1,7 @@
-// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade and presentAirPlayPicker stub that rejects (B2 — iOS-only feature).
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade, wire Cast bridge for feature C2, and presentAirPlayPicker stub that rejects (B2 — iOS-only feature).
 package com.doublesymmetry.trackplayer.module
 
+import com.doublesymmetry.trackplayer.cast.CastBridge
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.annotations.ReactModule
 import android.annotation.SuppressLint
@@ -52,6 +53,12 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     private val scope = MainScope()
     private lateinit var musicService: MusicService
     private val context = reactContext
+
+    // Cast (Chromecast) — initialized lazily so we don't touch the SDK when
+    // the Gradle flag is off or the host app didn't wire up the manifest.
+    private val castBridge: CastBridge by lazy {
+        CastBridge(reactContext.applicationContext, reactContext)
+    }
 
     // ----- Sleep timer state -----
     private sealed class SleepTimerKind {
@@ -586,6 +593,52 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     // reject with a clear, machine-readable code so JS callers can branch.
     override fun presentAirPlayPicker(callback: Promise) {
         callback.reject("airplay_unsupported", "AirPlay is not supported on Android")
+    }
+
+    /* ****************************** Cast ****************************** */
+
+    override fun castGetState(callback: Promise) = launchInScope {
+        try {
+            callback.resolve(castBridge.getState())
+        } catch (t: Throwable) {
+            callback.resolve("no-devices")
+        }
+    }
+
+    override fun castGetDevices(callback: Promise) = launchInScope {
+        try {
+            callback.resolve(castBridge.getDevices())
+        } catch (t: Throwable) {
+            callback.resolve(Arguments.createArray())
+        }
+    }
+
+    override fun castConnect(deviceId: String, callback: Promise) = launchInScope {
+        // Programmatic connect is not part of the Cast SDK's stable surface;
+        // the framework drives the picker via MediaRouteButton. We expose the
+        // method so the JS API is symmetric across platforms and resolve with
+        // a clear rejection if Cast is unavailable.
+        try {
+            if (castBridge.connect(deviceId)) {
+                callback.resolve(null)
+            } else {
+                callback.reject(
+                    "cast_unavailable",
+                    "Cast is unavailable. Use <CastButton/> to present the system picker."
+                )
+            }
+        } catch (t: Throwable) {
+            callback.reject("cast_error", t.message ?: "unknown cast error")
+        }
+    }
+
+    override fun castDisconnect(callback: Promise) = launchInScope {
+        try {
+            castBridge.disconnect()
+            callback.resolve(null)
+        } catch (t: Throwable) {
+            callback.resolve(null)
+        }
     }
 
     // ----- Sleep timer API -----
