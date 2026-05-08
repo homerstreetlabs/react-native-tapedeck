@@ -21,7 +21,7 @@ interface NativeAirPlayRoutePickerProps extends ViewProps {
 // name in `AirPlayRoutePickerViewManager`.
 const NativeAirPlayRoutePicker =
   requireNativeComponent<NativeAirPlayRoutePickerProps>(
-    'PodTrackPlayerAirPlayRoutePicker'
+    'RNAudioPlayerAirPlayRoutePicker'
   );
 
 /**

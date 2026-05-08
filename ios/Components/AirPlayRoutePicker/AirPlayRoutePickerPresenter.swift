@@ -8,7 +8,7 @@ import AVKit
 import Foundation
 import UIKit
 
-@objc(PodTrackPlayerAirPlayRoutePickerPresenter)
+@objc(RNAudioPlayerAirPlayRoutePickerPresenter)
 public class AirPlayRoutePickerPresenter: NSObject {
 
     @objc public static let shared = AirPlayRoutePickerPresenter()

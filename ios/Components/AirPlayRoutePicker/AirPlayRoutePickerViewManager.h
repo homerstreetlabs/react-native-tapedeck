@@ -1,10 +1,10 @@
 // AirPlayRoutePickerViewManager.h
 //
 // React Native view manager that exposes `AVRoutePickerView` to JS as
-// the `PodTrackPlayerAirPlayRoutePicker` native component.
+// the `RNAudioPlayerAirPlayRoutePicker` native component.
 
 #import <React/RCTViewManager.h>
 
-@interface PodTrackPlayerAirPlayRoutePickerViewManager : RCTViewManager
+@interface RNAudioPlayerAirPlayRoutePickerViewManager : RCTViewManager
 
 @end

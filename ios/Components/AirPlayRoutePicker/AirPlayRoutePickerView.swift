@@ -8,7 +8,7 @@ import AVKit
 import Foundation
 import UIKit
 
-@objc(PodTrackPlayerAirPlayRoutePickerView)
+@objc(RNAudioPlayerAirPlayRoutePickerView)
 public class AirPlayRoutePickerView: UIView {
 
     private let routePickerView: AVRoutePickerView
