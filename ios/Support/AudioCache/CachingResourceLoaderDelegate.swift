@@ -10,7 +10,7 @@
 import Foundation
 import AVFoundation
 
-@objc public final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDelegate {
+final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDelegate {
 
     private let cacheKey: String
     private let upstreamURL: URL
