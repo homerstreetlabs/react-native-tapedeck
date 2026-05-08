@@ -12,3 +12,13 @@ commit-msg:
   commands:
     commitlint:
       run: npx commitlint --edit
+# Pre-push static checks for native-build foot-guns that don't surface
+# in pre-commit but break iOS / Android CI. See scripts/pre-push-checks.sh
+# for the full list.
+#
+# Skip with: LEFTHOOK_EXCLUDE=native-checks git push
+# Or one-shot: git push --no-verify
+pre-push:
+  commands:
+    native-checks:
+      run: bash scripts/pre-push-checks.sh
