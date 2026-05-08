@@ -134,7 +134,7 @@ jobs:
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         run: |-
           cd example/ios
-          set -o pipefail && xcodebuild build -workspace TrackPlayerExample.xcworkspace -scheme TrackPlayerExample -destination 'platform=iOS Simulator,name=iPhone 15 Pro' | xcbeautify --renderer github-actions
+          set -o pipefail && xcodebuild build -workspace TrackPlayerExample.xcworkspace -scheme TrackPlayerExample -destination 'platform=iOS Simulator,name=iPhone 17 Pro' | xcbeautify --renderer github-actions
   build-android:
     if: ${{ needs.check-changes.outputs.should-build-android }}
     runs-on: [self-hosted, Linux, ARM64]
