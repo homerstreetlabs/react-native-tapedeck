@@ -1,4 +1,6 @@
 // Modified 2026-05-08 for react-native-audio-player: stub Cast methods (C2) and presentAirPlayPicker no-op (B2).
+// Modified 2026-05-09 for react-native-audio-player: make `getPlayWhenReady` and
+// `getActiveTrackIndex` synchronous to match the TurboModule spec change in A.1.a.
 import { DeviceEventEmitter } from 'react-native';
 
 import type { Spec } from '../src/NativeTrackPlayer';
@@ -116,7 +118,7 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     }
   }
 
-  public async getPlayWhenReady(): Promise<boolean> {
+  public getPlayWhenReady(): boolean {
     return this.playWhenReady;
   }
 
@@ -153,10 +155,10 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     return this.current;
   }
 
-  public async getActiveTrackIndex(): Promise<number | undefined> {
+  public getActiveTrackIndex(): number | null {
     // per the existing spec, this should throw if setup hasn't been called
     if (!this.element || !this.player) throw new SetupNotCalledError();
-    return this.currentIndex;
+    return this.currentIndex ?? null;
   }
 
   public async getPlaybackState(): Promise<PlaybackState> {

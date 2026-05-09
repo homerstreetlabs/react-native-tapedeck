@@ -4,6 +4,14 @@
 // presentAirPlayPicker stub that rejects (B2 — iOS-only feature), and D1a
 // setBrowseTree / clearBrowseTree / provideBrowseChildren TurboModule methods
 // that bridge JS to RNAudioPlayerBrowserService.
+// Modified 2026-05-09 for react-native-audio-player: convert
+// `getPlayWhenReady` and `getActiveTrackIndex` to synchronous TurboModule
+// getters (A.1.a). The values are mirrored on this module from the existing
+// kotlin-audio event flows (`event.playWhenReadyChange`,
+// `event.audioItemTransition`) and from JS-side `setPlayWhenReady` /
+// `skip*` write paths so the sync read never crosses the @MainThread
+// boundary into ExoPlayer. Staleness window: one main-thread → flow
+// collector hop (typically <1ms).
 package com.doublesymmetry.trackplayer.module
 
 import com.doublesymmetry.trackplayer.cast.CastBridge
@@ -68,6 +76,30 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         CastBridge(reactContext.applicationContext, reactContext)
     }
 
+    // ----- Sync getter mirrors (A.1.a) -----
+    //
+    // These volatile fields shadow `musicService.playWhenReady` and
+    // `musicService.getCurrentTrackIndex()` so that the synchronous
+    // TurboModule getters can answer from the JS thread without crossing
+    // the @MainThread boundary into ExoPlayer (which would throw).
+    //
+    // Updates happen from three places:
+    //   1. `onServiceConnected` seeds the values once the service binder
+    //      is available.
+    //   2. Coroutine collectors on `musicService.event.playWhenReadyChange`
+    //      / `event.audioItemTransition` keep the mirrors in lock-step
+    //      with the actual player state, including system-driven changes
+    //      (lock screen, headphone clicks, audio-focus loss, etc.).
+    //   3. The JS-thread write paths (`setPlayWhenReady`, `skip*`) update
+    //      the mirror immediately so a `setPlayWhenReady(true)` followed
+    //      by a `getPlayWhenReady()` returns `true` without waiting for
+    //      the main-thread flow to round-trip.
+    @Volatile private var mirroredPlayWhenReady: Boolean = false
+    @Volatile private var mirroredActiveTrackIndex: Int = -1
+    @Volatile private var mirroredQueueSize: Int = 0
+    private var mirrorPwrJob: Job? = null
+    private var mirrorTrackIdxJob: Job? = null
+
     // ----- Sleep timer state -----
     private sealed class SleepTimerKind {
         data class Duration(val ms: Long, val fadeMs: Long) : SleepTimerKind()
@@ -118,6 +150,48 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             }
 
             isServiceBound = true
+
+            // Seed and start the sync-getter mirrors (A.1.a). We're on the
+            // main thread here (MainScope), so the @MainThread reads are safe.
+            mirroredPlayWhenReady = musicService.playWhenReady
+            mirroredQueueSize = musicService.tracks.size
+            mirroredActiveTrackIndex = if (mirroredQueueSize == 0) -1 else musicService.getCurrentTrackIndex()
+            startSyncGetterMirrors()
+        }
+    }
+
+    /**
+     * Subscribes to kotlin-audio event flows so the volatile mirrors keep
+     * pace with player state. Called once per service binding from
+     * [onServiceConnected]. The collectors run on the main thread (the
+     * MainScope this module uses), which is where ExoPlayer reads must
+     * happen — they never read from the JS thread.
+     */
+    private fun startSyncGetterMirrors() {
+        mirrorPwrJob?.cancel()
+        mirrorPwrJob = scope.launch {
+            try {
+                musicService.event.playWhenReadyChange.collect { evt ->
+                    mirroredPlayWhenReady = evt.playWhenReady
+                }
+            } catch (_: Throwable) { /* cancellation is fine */ }
+        }
+
+        mirrorTrackIdxJob?.cancel()
+        mirrorTrackIdxJob = scope.launch {
+            try {
+                musicService.event.audioItemTransition.collect { _ ->
+                    // We're on the main thread inside this collector, so reading
+                    // the player is safe. Refresh both mirrors in lock-step so
+                    // an empty queue presents as `-1` rather than a stale index.
+                    mirroredQueueSize = musicService.tracks.size
+                    mirroredActiveTrackIndex = if (mirroredQueueSize == 0) {
+                        -1
+                    } else {
+                        musicService.getCurrentTrackIndex()
+                    }
+                }
+            } catch (_: Throwable) { /* cancellation is fine */ }
         }
     }
 
@@ -384,6 +458,10 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     override fun skip(index: Double, initialTime: Double?, callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
+        // Write-through the active-index mirror (A.1.a). The
+        // audioItemTransition collector will reconcile, but this keeps
+        // a synchronous read immediately consistent with the just-issued skip.
+        mirroredActiveTrackIndex = index.toInt()
         musicService.skip(index.toInt())
 
         if (initialTime != null && initialTime >= 0) {
@@ -423,6 +501,12 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         musicService.stop()
         delay(300) // Allow playback to stop
         musicService.clear()
+
+        // Write-through the active-index / queue-size mirrors so a
+        // synchronous getActiveTrackIndex() right after reset returns null
+        // without waiting for the audioItemTransition flow to fire (A.1.a).
+        mirroredActiveTrackIndex = -1
+        mirroredQueueSize = 0
 
         callback.resolve(null)
     }
@@ -511,14 +595,27 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     override fun setPlayWhenReady(playWhenReady: Boolean, callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
+        // Write-through the mirror so a synchronous `getPlayWhenReady()`
+        // immediately after this call returns the just-set value (A.1.a).
+        mirroredPlayWhenReady = playWhenReady
         musicService.playWhenReady = playWhenReady
         callback.resolve(null)
     }
 
-    override fun getPlayWhenReady(callback: Promise) = launchInScope {
-        if (verifyServiceBoundOrReject(callback)) return@launchInScope
-
-        callback.resolve(musicService.playWhenReady)
+    /**
+     * Synchronous TurboModule getter (A.1.a). Reads from the volatile mirror
+     * — see the `Sync getter mirrors` block. Throws via `IllegalStateException`
+     * (surfaced as a JS exception by codegen) if the player has not been
+     * initialized, mirroring the Promise-rejecting behaviour of the previous
+     * async signature.
+     */
+    override fun getPlayWhenReady(): Boolean {
+        if (!isServiceBound) {
+            throw IllegalStateException(
+                "The player is not initialized. Call setupPlayer first."
+            )
+        }
+        return mirroredPlayWhenReady
     }
 
     override fun getTrack(index: Double, callback: Promise) = launchInScope {
@@ -550,11 +647,25 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun getActiveTrackIndex(callback: Promise) = launchInScope {
-        if (verifyServiceBoundOrReject(callback)) return@launchInScope
-        callback.resolve(
-            if (musicService.tracks.isEmpty()) null else musicService.getCurrentTrackIndex()
-        )
+    /**
+     * Synchronous TurboModule getter (A.1.a). Reads from the volatile mirror.
+     * Returns `null` when there is no active track or when setup has not
+     * completed (matching the historical async behaviour, which resolved
+     * `null` for an empty queue).
+     */
+    override fun getActiveTrackIndex(): Int? {
+        if (!isServiceBound) {
+            throw IllegalStateException(
+                "The player is not initialized. Call setupPlayer first."
+            )
+        }
+        // `mirroredQueueSize == 0` is the empty-queue case; return null to
+        // match the iOS / web shape (`number | null`).
+        return if (mirroredQueueSize == 0 || mirroredActiveTrackIndex < 0) {
+            null
+        } else {
+            mirroredActiveTrackIndex
+        }
     }
 
     override fun getActiveTrack(callback: Promise) = launchInScope {

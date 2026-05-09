@@ -13,7 +13,8 @@ const onUpdateNotificationMetadata = async () => {
 };
 
 const onUpdateCurrentTrackMetadata = async () => {
-  const currentTrackIndex = await TrackPlayer.getActiveTrackIndex();
+  // getActiveTrackIndex is synchronous (A.1.a) — no `await`.
+  const currentTrackIndex = TrackPlayer.getActiveTrackIndex();
   if (currentTrackIndex !== undefined) {
     const randomTitle = Math.random().toString(36).substring(7);
     await TrackPlayer.updateMetadataForTrack(currentTrackIndex, {
