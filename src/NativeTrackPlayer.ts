@@ -2,6 +2,8 @@
 // presentAirPlayPicker spec method (B2), browse-tree TurboModule methods
 // (setBrowseTree / clearBrowseTree / provideBrowseChildren) for Android Auto / CarPlay (D1a),
 // and setCarPlayTabs for the CarPlay tab-bar root template (D2a).
+// Modified 2026-05-09 for react-native-audio-player: convert `getPlayWhenReady` and
+// `getActiveTrackIndex` to synchronous TurboModule methods (A.1.a).
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
 // `UnsafeObject` lives at this codegen-specific path in RN 0.81; the top-level
 // react-native module doesn't re-export it. Linting allows deep imports
@@ -21,7 +23,11 @@ export interface Spec extends TurboModule {
   pause(): Promise<void>;
   stop(): Promise<void>;
   setPlayWhenReady(playWhenReady: boolean): Promise<boolean>;
-  getPlayWhenReady(): Promise<boolean>;
+  // Synchronous TurboModule getter (A.1.a). On iOS the value is read from
+  // `player.playWhenReady` (a Swift property). On Android it is read from a
+  // volatile mirror on `MusicModule` updated by the existing
+  // `playback-play-when-ready-changed` broadcast — see MusicModule.kt.
+  getPlayWhenReady(): boolean;
   seekTo(position: number): Promise<void>;
   seekBy(offset: number): Promise<void>;
   setVolume(level: number): Promise<void>;
@@ -53,7 +59,12 @@ export interface Spec extends TurboModule {
   setRepeatMode(mode: number): Promise<number>;
   getRepeatMode(): Promise<number>;
   getTrack(index: number): Promise<UnsafeObject | undefined>;
-  getActiveTrackIndex(): Promise<number | undefined>;
+  // Synchronous TurboModule getter (A.1.a). On iOS the value is read from
+  // `player.currentIndex` (a Swift property). On Android it is read from a
+  // volatile mirror on `MusicModule` updated by the existing
+  // `playback-active-track-changed` broadcast — see MusicModule.kt. Returns
+  // `null` when there is no active track.
+  getActiveTrackIndex(): number | null;
   getActiveTrack(): Promise<UnsafeObject | undefined>;
 
   // event listeners

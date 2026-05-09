@@ -1,3 +1,5 @@
+// Modified 2026-05-09 for react-native-audio-player: getPlayWhenReady is now
+// synchronous (A.1.a) — read it directly instead of awaiting a Promise.
 import { useState, useEffect } from 'react';
 
 import { getPlayWhenReady, addEventListener } from '../trackPlayer';
@@ -5,21 +7,17 @@ import { Event } from '../constants';
 
 export const usePlayWhenReady = () => {
   const [playWhenReady, setPlayWhenReady] = useState<boolean | undefined>(
-    undefined
+    () => {
+      try {
+        return getPlayWhenReady();
+      } catch {
+        // getPlayWhenReady throws if setup hasn't been called yet — return
+        // undefined and let the listener below populate it once it is.
+        return undefined;
+      }
+    }
   );
   useEffect(() => {
-    let mounted = true;
-
-    getPlayWhenReady()
-      .then((initialState) => {
-        if (!mounted) return;
-        // Only set the state if it wasn't already set by the Event.PlaybackPlayWhenReadyChanged listener below:
-        setPlayWhenReady((state) => state ?? initialState);
-      })
-      .catch(() => {
-        /** getState only throw while you haven't yet setup, ignore failure. */
-      });
-
     const sub = addEventListener(
       Event.PlaybackPlayWhenReadyChanged,
       (event) => {
@@ -28,7 +26,6 @@ export const usePlayWhenReady = () => {
     );
 
     return () => {
-      mounted = false;
       sub.remove();
     };
   }, []);

@@ -5,6 +5,10 @@
 // JS-side resolver-wrapper around the BrowseChildrenRequested event, and D2a
 // setCarPlayTabs (CarPlay tab-bar root template). See
 // `src/interfaces/Browse.ts` for the browse data shapes.
+// Modified 2026-05-09 for react-native-audio-player: drop `async` from
+// `getPlayWhenReady` and `getActiveTrackIndex` wrappers — they now return
+// synchronously through JSI (A.1.a). Breaking change: consumers that `await`
+// these getters will see a TS compile error and should drop the `await`.
 import { AppRegistry, NativeEventEmitter, Platform } from 'react-native';
 import type { EmitterSubscription } from 'react-native';
 
@@ -308,8 +312,14 @@ export async function setPlayWhenReady(
 
 /**
  * Gets whether the player will play automatically when it is ready to do so.
+ *
+ * Synchronous (A.1.a). The return type changed from `Promise<boolean>` to
+ * `boolean` in 0.x — drop `await` at call sites. The underlying TurboModule
+ * call now returns directly through JSI on both platforms; on Android the
+ * value is read from a volatile mirror that's kept in sync via the existing
+ * `playback-play-when-ready-changed` broadcast.
  */
-export async function getPlayWhenReady(): Promise<boolean> {
+export function getPlayWhenReady(): boolean {
   return TrackPlayer.getPlayWhenReady();
 }
 
@@ -408,9 +418,16 @@ export async function getQueue(): Promise<Track[]> {
 /**
  * Gets the index of the active track in the queue or undefined if there is no
  * current track.
+ *
+ * Synchronous (A.1.a). The return type changed from
+ * `Promise<number | undefined>` to `number | undefined` in 0.x — drop `await`
+ * at call sites. The underlying TurboModule call now returns directly through
+ * JSI on both platforms; on Android the value is read from a volatile mirror
+ * that's kept in sync via the existing `playback-active-track-changed`
+ * broadcast.
  */
-export async function getActiveTrackIndex(): Promise<number | undefined> {
-  return (await TrackPlayer.getActiveTrackIndex()) ?? undefined;
+export function getActiveTrackIndex(): number | undefined {
+  return TrackPlayer.getActiveTrackIndex() ?? undefined;
 }
 
 /**

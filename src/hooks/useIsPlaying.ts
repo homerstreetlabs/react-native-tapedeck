@@ -48,9 +48,10 @@ function determineIsPlaying(playWhenReady?: boolean, state?: State) {
  *   undefined if this isn't yet known.
  */
 export async function isPlaying() {
-  const [playbackState, playWhenReady] = await Promise.all([
-    TrackPlayer.getPlaybackState(),
-    TrackPlayer.getPlayWhenReady(),
-  ]);
+  // `getPlayWhenReady()` is synchronous as of A.1.a; read it directly.
+  // `getPlaybackState()` still touches state held on the Android service /
+  // iOS player and stays async.
+  const playWhenReady = TrackPlayer.getPlayWhenReady();
+  const playbackState = await TrackPlayer.getPlaybackState();
   return determineIsPlaying(playWhenReady, playbackState.state);
 }

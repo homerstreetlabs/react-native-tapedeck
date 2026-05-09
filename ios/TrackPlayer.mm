@@ -8,6 +8,9 @@
 // `RemotePlayId` re-emit observer for the CarPlay play-item notification.
 // Rename Swift bridge header to react_native_audio_player-Swift.h to match
 // the renamed pod.
+// Modified 2026-05-09 for react-native-audio-player: switch the codegen
+// bridges for `getPlayWhenReady` and `getActiveTrackIndex` to synchronous
+// variants — the TurboModule spec now declares them as sync methods (A.1.a).
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 #import <objc/message.h>
@@ -130,16 +133,20 @@ RCT_EXPORT_MODULE()
   [nativeTrackPlayer getActiveTrackWithResolve:resolve reject:reject];
 }
 
-- (void)getActiveTrackIndex:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  [nativeTrackPlayer getActiveTrackIndexWithResolve:resolve reject:reject];
+- (id)getActiveTrackIndex {
+  // Synchronous TurboModule getter (A.1.a). Returns NSNumber or NSNull —
+  // both bridge to JS (number | null) without crossing a dispatch boundary.
+  return [nativeTrackPlayer getActiveTrackIndexSync];
 }
 
 - (nonnull facebook::react::ModuleConstants<JS::NativeTrackPlayer::Constants::Builder>)getConstants {
   return [self constantsToExport];
 }
 
-- (void)getPlayWhenReady:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  [nativeTrackPlayer getPlayWhenReadyWithResolve:resolve reject:reject];
+- (NSNumber *)getPlayWhenReady {
+  // Synchronous TurboModule getter (A.1.a). Reads `player.playWhenReady`
+  // directly off the QueuedAudioPlayer Swift property — no dispatch.
+  return [nativeTrackPlayer getPlayWhenReadySync];
 }
 
 - (void)getPlaybackState:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {

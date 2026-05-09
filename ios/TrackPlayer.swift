@@ -4,6 +4,9 @@
 // presentAirPlayPicker bridge method (B2), and extend `supportedEvents` to include cast-* (C3),
 // browse-children-requested (D1a / D2a), and remote-play-id (CarPlay / Android Auto play-from-id) so the
 // Obj-C bridge can emit them. Browse-tree TurboModule plumbing itself lives in TrackPlayer.mm.
+// Modified 2026-05-09 for react-native-audio-player: add synchronous variants of
+// `getPlayWhenReady` and `getActiveTrackIndex` (A.1.a). Both answer from the
+// QueuedAudioPlayer Swift property held on this module; no AVPlayer dispatch.
 import Foundation
 import MediaPlayer
 import SwiftAudioEx
@@ -531,6 +534,23 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         resolve(player.playWhenReady)
     }
 
+    /// Synchronous variant of `getPlayWhenReady` (A.1.a). Returns the
+    /// in-memory `player.playWhenReady` Swift property — no dispatch,
+    /// no AVPlayer queue hop. Throws via `NSException` if the player
+    /// has not been initialized; the .mm bridge converts that into a
+    /// JS-thread exception so the sync TurboModule call fails loud.
+    @objc
+    public func getPlayWhenReadySync() -> NSNumber {
+        if (!hasInitialized) {
+            NSException(
+                name: NSExceptionName("PlayerNotInitialized"),
+                reason: "The player is not initialized. Call setupPlayer first.",
+                userInfo: nil
+            ).raise()
+        }
+        return NSNumber(value: player.playWhenReady)
+    }
+
     @objc
     public func stop(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         if (rejectWhenNotInitialized(reject: reject)) { return }
@@ -717,6 +737,26 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         } else {
             resolve(index)
         }
+    }
+
+    /// Synchronous variant of `getActiveTrackIndex` (A.1.a). Returns the
+    /// in-memory `player.currentIndex` (a Swift property on
+    /// `QueuedAudioPlayer`) wrapped in `NSNumber`, or `NSNull` when no
+    /// track is active. No AVPlayer dispatch.
+    @objc
+    public func getActiveTrackIndexSync() -> NSObject {
+        if (!hasInitialized) {
+            NSException(
+                name: NSExceptionName("PlayerNotInitialized"),
+                reason: "The player is not initialized. Call setupPlayer first.",
+                userInfo: nil
+            ).raise()
+        }
+        let index = player.currentIndex
+        if index < 0 || index >= player.items.count {
+            return NSNull()
+        }
+        return NSNumber(value: index)
     }
 
     @objc
