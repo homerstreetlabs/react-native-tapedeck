@@ -1,0 +1,230 @@
+// Preloader.swift
+//
+// Implements the iOS side of Section 4.B3 (Preloading API).
+//
+// Strategy: for each upcoming track requested via `preloadNext(count:)`, we
+// create an `AVURLAsset` + `AVPlayerItem` pair, ask the asset to asynchronously
+// load `playable` and `duration`, and observe `loadedTimeRanges` on the
+// player item to drive `PreloadProgress` events. We keep the warmed items
+// alive in a dictionary keyed by track URL so a future swap-in (e.g. a real
+// queue advance) can adopt the warm item instead of creating a cold one.
+//
+// Cancellation drops references and calls `AVAsset.cancelLoading()` to halt
+// in-flight network requests; bytes already buffered are intentionally
+// retained on the asset cache the system manages.
+//
+// Cellular gating: we consult `NWPathMonitor.currentPath.isExpensive` and, if
+// `cellularPreload == false`, skip the fetch and emit `PreloadFailed` with
+// reason `cellular-blocked`.
+//
+// NOTE: this is a *hint* layer — it does not modify the active player or the
+// queue. Some content (HLS with rotating tokens, expired pre-signed URLs)
+// will not benefit and may fail later at playback time.
+
+import Foundation
+import AVFoundation
+import Network
+
+@objc public class Preloader: NSObject {
+    public typealias EventEmitter = (_ event: String, _ body: [String: Any]) -> Void
+
+    /// Per-track preload bookkeeping.
+    private final class Slot {
+        let trackIndex: Int
+        let url: URL
+        let asset: AVURLAsset
+        let item: AVPlayerItem
+        var observation: NSKeyValueObservation?
+        var lastEmittedAt: TimeInterval = 0
+        var completed: Bool = false
+
+        init(trackIndex: Int, url: URL, asset: AVURLAsset, item: AVPlayerItem) {
+            self.trackIndex = trackIndex
+            self.url = url
+            self.asset = asset
+            self.item = item
+        }
+    }
+
+    // Keyed by trackIndex so repeated `preloadNext` calls dedupe.
+    private var slots: [Int: Slot] = [:]
+    private let queue = DispatchQueue(label: "com.doublesymmetry.trackplayer.preload")
+    private let pathMonitor: NWPathMonitor
+    private var cachedPath: NWPath?
+
+    // ~10Hz debounce for PreloadProgress.
+    private let progressMinIntervalSec: TimeInterval = 0.1
+
+    @objc public var emitter: EventEmitter?
+    @objc public var cellularPreload: Bool = false
+
+    @objc public override init() {
+        self.pathMonitor = NWPathMonitor()
+        super.init()
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            self?.cachedPath = path
+        }
+        pathMonitor.start(queue: queue)
+    }
+
+    deinit {
+        pathMonitor.cancel()
+        cancelAllInternal()
+    }
+
+    /// Returns the warmed `AVPlayerItem` for a given URL, if any. Useful for
+    /// future integration where the queued player swaps in the warm item
+    /// instead of creating a cold one.
+    @objc public func warmItem(forURL url: URL) -> AVPlayerItem? {
+        return slots.values.first(where: { $0.url == url })?.item
+    }
+
+    /// Begin preloading `tracks` (each entry: index + URL string). Idempotent
+    /// per (trackIndex, URL).
+    public func preload(tracks: [(index: Int, url: URL)]) {
+        for entry in tracks {
+            preloadOne(trackIndex: entry.index, url: entry.url)
+        }
+    }
+
+    private func preloadOne(trackIndex: Int, url: URL) {
+        // Idempotency: if we already have a slot for this track index pointing
+        // at the same URL, keep it. If the URL differs (track replaced), tear
+        // down the old slot first.
+        if let existing = slots[trackIndex] {
+            if existing.url == url {
+                return
+            }
+            tearDown(slot: existing)
+        }
+
+        // Cellular gating.
+        if isMeteredAndBlocked() {
+            emit(event: "preload-failed", body: [
+                "trackIndex": trackIndex,
+                "reason": "cellular-blocked"
+            ])
+            return
+        }
+
+        // Local file URLs need no warm-up; we report immediate completion.
+        if url.isFileURL {
+            emit(event: "preload-completed", body: ["trackIndex": trackIndex])
+            return
+        }
+
+        let asset = AVURLAsset(url: url)
+        let item = AVPlayerItem(asset: asset)
+        let slot = Slot(trackIndex: trackIndex, url: url, asset: asset, item: item)
+
+        // Drive PreloadProgress from loadedTimeRanges.
+        slot.observation = item.observe(\.loadedTimeRanges, options: [.new]) { [weak self, weak slot] observed, _ in
+            guard let self = self, let slot = slot else { return }
+            self.handleProgress(slot: slot, item: observed)
+        }
+
+        slots[trackIndex] = slot
+
+        // Kick off async loading of `playable`. AVAsset will start prefetching
+        // the moot bytes the player needs.
+        asset.loadValuesAsynchronously(forKeys: ["playable"]) { [weak self, weak slot] in
+            guard let self = self, let slot = slot else { return }
+            var error: NSError?
+            let status = asset.statusOfValue(forKey: "playable", error: &error)
+            switch status {
+            case .loaded:
+                // Wait for buffer events to drive completion via handleProgress.
+                break
+            case .failed, .cancelled:
+                self.emit(event: "preload-failed", body: [
+                    "trackIndex": slot.trackIndex,
+                    "reason": status == .cancelled ? "cancelled" : "network",
+                    "error": error?.localizedDescription as Any
+                ].compactMapValues { $0 is NSNull ? nil : $0 })
+                self.tearDown(slot: slot)
+            default:
+                break
+            }
+        }
+    }
+
+    private func handleProgress(slot: Slot, item: AVPlayerItem) {
+        guard !slot.completed else { return }
+
+        let ranges = item.loadedTimeRanges.map { $0.timeRangeValue }
+        let bufferedSec: Double = ranges.reduce(0) { acc, r in acc + CMTimeGetSeconds(r.duration) }
+        let durationSec: Double = CMTimeGetSeconds(item.duration)
+        let durationKnown = durationSec.isFinite && durationSec > 0
+
+        // Coarse "bytes" approximation: we don't have direct byte counters,
+        // so use buffered seconds * 16 KB as a stand-in. The JS layer treats
+        // this as opaque progress; the units are documented as "bytesLoaded /
+        // bytesTotal" but downstream consumers should use these for relative
+        // progress, not absolute file sizes. Per-platform native code may be
+        // refined later.
+        let bytesPerSecondGuess: Double = 16 * 1024
+        let bytesLoaded = Int(bufferedSec * bytesPerSecondGuess)
+
+        var body: [String: Any] = [
+            "trackIndex": slot.trackIndex,
+            "bytesLoaded": bytesLoaded
+        ]
+        if durationKnown {
+            body["bytesTotal"] = Int(durationSec * bytesPerSecondGuess)
+        }
+
+        let now = Date().timeIntervalSinceReferenceDate
+        if now - slot.lastEmittedAt >= progressMinIntervalSec {
+            slot.lastEmittedAt = now
+            emit(event: "preload-progress", body: body)
+        }
+
+        // Treat "we've buffered the whole asset" as completion.
+        if durationKnown && bufferedSec >= durationSec - 0.25 {
+            slot.completed = true
+            emit(event: "preload-completed", body: ["trackIndex": slot.trackIndex])
+            // Keep the slot alive so the item can be swapped in; cancellation
+            // happens via cancelAll().
+            slot.observation?.invalidate()
+            slot.observation = nil
+        }
+    }
+
+    /// Cancel all in-flight preloads. Already-buffered data is retained.
+    @objc public func cancelAll() {
+        cancelAllInternal()
+    }
+
+    private func cancelAllInternal() {
+        for (_, slot) in slots {
+            tearDown(slot: slot)
+            if !slot.completed {
+                emit(event: "preload-failed", body: [
+                    "trackIndex": slot.trackIndex,
+                    "reason": "cancelled"
+                ])
+            }
+        }
+        slots.removeAll()
+    }
+
+    private func tearDown(slot: Slot) {
+        slot.observation?.invalidate()
+        slot.observation = nil
+        slot.asset.cancelLoading()
+        slots.removeValue(forKey: slot.trackIndex)
+    }
+
+    private func isMeteredAndBlocked() -> Bool {
+        if cellularPreload { return false }
+        // If we haven't seen a path update yet, fall back to AVURLAsset
+        // semantics — let it fly. Most code paths will have a path almost
+        // immediately.
+        guard let path = cachedPath else { return false }
+        return path.isExpensive
+    }
+
+    private func emit(event: String, body: [String: Any]) {
+        emitter?(event, body)
+    }
+}

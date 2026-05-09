@@ -1,4 +1,4 @@
-// Modified 2026-05-07 for pod-track-player: add SleepTimerExpired / SleepTimerTick events.
+// Modified 2026-05-08 for react-native-audio-player: add SleepTimerExpired / SleepTimerTick events and Preload* events for B3.
 import Foundation
 
 enum EventType: String, CaseIterable {
@@ -27,6 +27,9 @@ enum EventType: String, CaseIterable {
     case MetadataChapterReceived = "metadata-chapter-received"
     case MetadataTimedReceived = "metadata-timed-received"
     case MetadataCommonReceived = "metadata-common-received"
+    case PreloadProgress = "preload-progress"
+    case PreloadCompleted = "preload-completed"
+    case PreloadFailed = "preload-failed"
 
     static func allRawValues() -> [String] {
         return allCases.map { $0.rawValue }

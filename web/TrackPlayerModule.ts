@@ -1,4 +1,4 @@
-// Modified 2026-05-07 for react-native-audio-player: stub Cast methods for feature C2
+// Modified 2026-05-08 for react-native-audio-player: stub Cast methods (C2) and presentAirPlayPicker no-op (B2).
 import { DeviceEventEmitter } from 'react-native';
 
 import type { Spec } from '../src/NativeTrackPlayer';
@@ -208,6 +208,15 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     return { active: false };
   }
 
+  // Web has no concept of native preloading — the underlying shaka-player
+  // already prefetches its current item. These are intentional no-ops.
+  public async preloadNext(_count: number) {}
+  public async cancelPreload() {}
+
+  public async presentAirPlayPicker(): Promise<void> {
+    throw new Error('AirPlay is not supported on web');
+  }
+
   // Cast (feature C2) — web has no Cast support; report SDK absent.
   public async castGetState(): Promise<string> {
     return 'no-devices';
@@ -221,4 +230,10 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   public async castDisconnect(): Promise<void> {
     /* no-op */
   }
+
+  // Browse-tree IPC — web has no in-car surface, so these are no-ops kept
+  // for cross-platform API parity.
+  public async setBrowseTree(_rootId: string) {}
+  public async clearBrowseTree() {}
+  public provideBrowseChildren(_requestId: number, _children: unknown[]) {}
 }

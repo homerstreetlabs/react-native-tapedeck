@@ -1,0 +1,26 @@
+services:
+  runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: rnap-linux-runner:latest
+    container_name: rnap-linux-runner
+    restart: unless-stopped
+    environment:
+      REPO_URL: ${REPO_URL}
+      RUNNER_TOKEN: ${RUNNER_TOKEN}
+      RUNNER_NAME: ${RUNNER_NAME:-docker-linux-arm64}
+      RUNNER_LABELS: ${RUNNER_LABELS:-self-hosted,Linux,ARM64}
+    volumes:
+      # Persist runner state and caches across `docker compose up/down` so
+      # we don't re-register or re-download Gradle/Yarn caches every time.
+      - runner-state:/actions-runner/_work
+      - runner-config:/actions-runner/_diag
+      - yarn-cache:/home/runner/.yarn
+      - gradle-cache:/home/runner/.gradle
+
+volumes:
+  runner-state:
+  runner-config:
+  yarn-cache:
+  gradle-cache:

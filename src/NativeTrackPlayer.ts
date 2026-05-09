@@ -1,5 +1,11 @@
-// Modified 2026-05-07 for react-native-audio-player: add Cast TurboModule methods for feature C2
+// Modified 2026-05-08 for react-native-audio-player: add Cast TurboModule methods (C2),
+// presentAirPlayPicker spec method (B2), and browse-tree TurboModule methods
+// (setBrowseTree / clearBrowseTree / provideBrowseChildren) for Android Auto / CarPlay (D1a).
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
+// `UnsafeObject` lives at this codegen-specific path in RN 0.81; the top-level
+// react-native module doesn't re-export it. Linting allows deep imports
+// in codegen spec files.
+// eslint-disable-next-line @react-native/no-deep-imports
 import { type UnsafeObject } from 'react-native/Libraries/Types/CodegenTypes';
 
 export interface Spec extends TurboModule {
@@ -101,10 +107,28 @@ export interface Spec extends TurboModule {
   setSleepTimer(mode: UnsafeObject | null): Promise<void>;
   getSleepTimer(): Promise<UnsafeObject>;
 
+  // preload api
+  preloadNext(count: number): Promise<void>;
+  cancelPreload(): Promise<void>;
+
   // android methods
   acquireWakeLock(): Promise<void>;
   abandonWakeLock(): Promise<void>;
   validateOnStartCommandIntent(): Promise<boolean>;
+
+  // audio cache
+  // Note: TurboModule cannot serialize JS functions across the bridge, so
+  // `cacheKeyTransform` from `AudioCacheConfig` is applied JS-side in
+  // `trackPlayer.ts` before any of these calls. Only the transformed
+  // (string) key is ever sent to native.
+  configureAudioCache(config: UnsafeObject | null): Promise<void>;
+  prefetch(url: string): Promise<void>;
+  evictFromCache(url: string): Promise<void>;
+  clearCache(): Promise<void>;
+  getCacheStats(): Promise<UnsafeObject>;
+
+  // ios methods
+  presentAirPlayPicker(): Promise<void>;
 
   // cast (Chromecast / Google Cast) — cross-platform shape, Android-only impl
   // until C3 lands. iOS and web report `'no-devices'` and reject connect /
@@ -113,6 +137,21 @@ export interface Spec extends TurboModule {
   castGetDevices(): Promise<UnsafeObject[]>;
   castConnect(deviceId: string): Promise<void>;
   castDisconnect(): Promise<void>;
+
+  // browse-tree (Android Auto in D1a, iOS CarPlay in D2)
+  //
+  // The resolver function lives in JS — it cannot be serialized across the
+  // bridge. So the IPC pattern is:
+  //   1. JS calls `setBrowseTree(rootId)` to register the root id with native.
+  //   2. When the dashboard expands a node, native fires the
+  //      `BrowseChildrenRequested` event with `{ parentId, requestId }`.
+  //   3. The wrapper in `trackPlayer.ts` invokes the resolver and replies
+  //      via `provideBrowseChildren(requestId, children)`.
+  //   4. Native correlates the reply and `result.sendResult(...)`s on the
+  //      MediaBrowserService callback.
+  setBrowseTree(rootId: string): Promise<void>;
+  clearBrowseTree(): Promise<void>;
+  provideBrowseChildren(requestId: number, children: UnsafeObject[]): void;
 }
 
 const module = TurboModuleRegistry.getEnforcing<Spec>('TrackPlayer');

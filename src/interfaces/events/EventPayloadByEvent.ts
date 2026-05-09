@@ -10,6 +10,7 @@ import type {
   AudioCommonMetadataReceivedEvent,
   AudioMetadataReceivedEvent,
 } from './AudioMetadataReceivedEvent';
+import type { BrowseChildrenRequestedEvent } from './BrowseChildrenRequestedEvent';
 import type {
   AndroidControllerConnectedEvent,
   AndroidControllerDisconnectedEvent,
@@ -21,6 +22,11 @@ import type { PlaybackProgressUpdatedEvent } from './PlaybackProgressUpdatedEven
 import type { PlaybackQueueEndedEvent } from './PlaybackQueueEndedEvent';
 import type { PlaybackResumeEvent } from './PlaybackResumeEvent';
 import type { PlayerErrorEvent } from './PlayerErrorEvent';
+import type {
+  PreloadCompletedEvent,
+  PreloadFailedEvent,
+  PreloadProgressEvent,
+} from './PreloadEvent';
 import type { RemoteDuckEvent } from './RemoteDuckEvent';
 import type { RemoteJumpBackwardEvent } from './RemoteJumpBackwardEvent';
 import type { RemoteJumpForwardEvent } from './RemoteJumpForwardEvent';
@@ -67,9 +73,13 @@ export type EventPayloadByEvent = {
   [Event.AndroidConnectorDisconnected]: AndroidControllerDisconnectedEvent;
   [Event.SleepTimerExpired]: SleepTimerExpiredEvent;
   [Event.SleepTimerTick]: SleepTimerTickEvent;
+  [Event.PreloadProgress]: PreloadProgressEvent;
+  [Event.PreloadCompleted]: PreloadCompletedEvent;
+  [Event.PreloadFailed]: PreloadFailedEvent;
   [Event.CastStateChanged]: CastStateChangedEvent;
   [Event.CastDeviceConnected]: CastDeviceConnectedEvent;
   [Event.CastDeviceDisconnected]: CastDeviceDisconnectedEvent;
+  [Event.BrowseChildrenRequested]: BrowseChildrenRequestedEvent;
 };
 
 type Simplify<T> = { [KeyType in keyof T]: T[KeyType] } & {};

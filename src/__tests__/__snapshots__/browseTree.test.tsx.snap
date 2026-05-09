@@ -1,0 +1,30 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`BrowseNode wire-shape snapshot matches expected MediaItem-flag mapping inputs 1`] = `
+[
+  {
+    "browsable": true,
+    "iconUrl": undefined,
+    "id": "browsable-only",
+    "playable": false,
+    "subtitle": undefined,
+    "title": "Folder",
+  },
+  {
+    "browsable": false,
+    "iconUrl": undefined,
+    "id": "playable-only",
+    "playable": true,
+    "subtitle": undefined,
+    "title": "Song",
+  },
+  {
+    "browsable": true,
+    "iconUrl": "https://example.com/x.png",
+    "id": "both",
+    "playable": true,
+    "subtitle": "Plays + browses",
+    "title": "Hybrid",
+  },
+]
+`;

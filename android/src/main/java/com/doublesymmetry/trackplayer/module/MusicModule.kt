@@ -1,4 +1,9 @@
-// Modified 2026-05-07 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade and wire Cast bridge for feature C2
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer
+// (duration + endOfTrack) with x² fade, bridge preloadNext / cancelPreload (B3),
+// audio cache (C1) bridge methods, wire Cast bridge for feature C2,
+// presentAirPlayPicker stub that rejects (B2 — iOS-only feature), and D1a
+// setBrowseTree / clearBrowseTree / provideBrowseChildren TurboModule methods
+// that bridge JS to RNAudioPlayerBrowserService.
 package com.doublesymmetry.trackplayer.module
 
 import com.doublesymmetry.trackplayer.cast.CastBridge
@@ -38,6 +43,9 @@ import java.util.*
 import javax.annotation.Nonnull
 
 import com.doublesymmetry.trackplayer.NativeTrackPlayerSpec
+import com.doublesymmetry.trackplayer.cache.AudioCacheManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 
 /**
@@ -584,9 +592,90 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
+    // ---------------------------------------------------------------------
+    // Audio cache (C1)
+    // Modified 2026-05-07 for react-native-audio-player: add cache lifecycle
+    // bridge methods backed by AudioCacheManager + ExoPlayer SimpleCache.
+    // ---------------------------------------------------------------------
+
+    override fun configureAudioCache(config: ReadableMap?, callback: Promise) = launchInScope {
+        if (config == null) {
+            AudioCacheManager.disable()
+            callback.resolve(null)
+            return@launchInScope
+        }
+        val maxBytes = if (config.hasKey("maxBytes")) config.getDouble("maxBytes").toLong() else 0L
+        val directory = if (config.hasKey("directory")) config.getString("directory") else null
+        try {
+            AudioCacheManager.configure(context, maxBytes, directory)
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("cache_configure_failed", e)
+        }
+    }
+
+    override fun prefetch(url: String, callback: Promise) = launchInScope {
+        try {
+            withContext(Dispatchers.IO) {
+                AudioCacheManager.prefetch(url)
+            }
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("prefetch_failed", e)
+        }
+    }
+
+    override fun evictFromCache(url: String, callback: Promise) = launchInScope {
+        try {
+            withContext(Dispatchers.IO) { AudioCacheManager.evict(url) }
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("evict_failed", e)
+        }
+    }
+
+    override fun clearCache(callback: Promise) = launchInScope {
+        try {
+            withContext(Dispatchers.IO) { AudioCacheManager.clear() }
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("clear_failed", e)
+        }
+    }
+
+    override fun getCacheStats(callback: Promise) = launchInScope {
+        val map = AudioCacheManager.stats()
+        val out = Arguments.createMap()
+        out.putDouble("bytesUsed", (map["bytesUsed"] as Long).toDouble())
+        out.putInt("itemCount", map["itemCount"] as Int)
+        out.putInt("hits", map["hits"] as Int)
+        out.putInt("misses", map["misses"] as Int)
+        callback.resolve(out)
+    }
+
     override fun validateOnStartCommandIntent(callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         callback.resolve(musicService.onStartCommandIntentValid)
+    }
+
+    // MARK: - Preloading API (B3)
+
+    override fun preloadNext(count: Double, callback: Promise) = launchInScope {
+        if (verifyServiceBoundOrReject(callback)) return@launchInScope
+        musicService.preloadNext(count.toInt())
+        callback.resolve(null)
+    }
+
+    override fun cancelPreload(callback: Promise) = launchInScope {
+        if (verifyServiceBoundOrReject(callback)) return@launchInScope
+        musicService.cancelPreload()
+        callback.resolve(null)
+    }
+
+    // AirPlay (B2). AirPlay is an Apple-only routing protocol; on Android we
+    // reject with a clear, machine-readable code so JS callers can branch.
+    override fun presentAirPlayPicker(callback: Promise) {
+        callback.reject("airplay_unsupported", "AirPlay is not supported on Android")
     }
 
     /* ****************************** Cast ****************************** */
@@ -633,6 +722,40 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         } catch (t: Throwable) {
             callback.resolve(null)
         }
+    }
+
+    // ----------------------------------------------------------------------
+    // Browse-tree bridge (D1a — Android Auto foundation).
+    //
+    // The resolver function lives in JS. These methods only carry messages
+    // between JS and `RNAudioPlayerBrowserService`. See the IPC contract in
+    // `src/NativeTrackPlayer.ts`.
+    // ----------------------------------------------------------------------
+
+    override fun setBrowseTree(rootId: String, callback: Promise) = launchInScope {
+        com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService.setRootId(rootId)
+        callback.resolve(null)
+    }
+
+    override fun clearBrowseTree(callback: Promise) = launchInScope {
+        com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService.setRootId(null)
+        callback.resolve(null)
+    }
+
+    override fun provideBrowseChildren(requestId: Double, children: ReadableArray) {
+        // `requestId` arrives as a double because the RN bridge marshals
+        // all numbers as doubles.
+        val bundles = ArrayList<Bundle>()
+        val list = Arguments.toList(children)
+        if (list != null) {
+            for (item in list) {
+                if (item is Bundle) bundles.add(item)
+            }
+        }
+        val items = com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService
+            .nodesToMediaItems(bundles)
+        com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService
+            .deliverChildren(requestId.toInt(), items)
     }
 
     // ----- Sleep timer API -----

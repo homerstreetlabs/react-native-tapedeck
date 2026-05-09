@@ -87,3 +87,4 @@ nitrogen/
 
 # Agent worktrees
 .claude/
+docker/linux-runner/.env

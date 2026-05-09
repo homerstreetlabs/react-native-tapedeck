@@ -45,5 +45,31 @@ target 'TrackPlayerExample' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+
+    # Workaround: disable fmt's consteval path on Xcode 16+/26 toolchains.
+    # The fmt vendored by RN's Pods (via React-Codegen / RCT-Folly /
+    # glog) marks basic_format_string's constructor with FMT_CONSTEVAL,
+    # which expands to `consteval` when the compiler reports __cpp_consteval.
+    # Xcode 26's Clang enforces stricter constant-expression checking and
+    # rejects fmt's own internal FMT_STRING("…") calls in format.cc, so the
+    # fmt Pod itself fails to build:
+    #
+    #   Error: call to consteval function 'fmt::basic_format_string<...>'
+    #   is not a constant expression
+    #
+    # Defining FMT_USE_CONSTEVAL=0 before fmt's headers see the autodetect
+    # block makes FMT_CONSTEVAL expand to nothing. Apply via OTHER_CPLUSPLUSFLAGS
+    # (-D…) rather than GCC_PREPROCESSOR_DEFINITIONS because the latter is a
+    # string-vs-array mess across pod targets.
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |config|
+        flags = config.build_settings['OTHER_CPLUSPLUSFLAGS'] || ['$(inherited)']
+        flags = [flags] unless flags.is_a?(Array)
+        unless flags.any? { |f| f.to_s.include?('FMT_USE_CONSTEVAL') }
+          flags << '-DFMT_USE_CONSTEVAL=0'
+        end
+        config.build_settings['OTHER_CPLUSPLUSFLAGS'] = flags
+      end
+    end
   end
 end

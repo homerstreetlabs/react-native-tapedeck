@@ -1,10 +1,19 @@
-// Modified 2026-05-07 for react-native-audio-player: add sleep timer API (setSleepTimer, getSleepTimer) and Cast API surface for feature C2.
-// Modified 2026-05-08 for react-native-audio-player: refresh Cast docstring to cover the iOS implementation in feature C3.
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer API
+// (setSleepTimer, getSleepTimer), Cast API surface (C2) with iOS implementation
+// landing in C3, presentAirPlayPicker imperative API (B2), and D1a
+// setBrowseTree / clearBrowseTree (Android Auto / CarPlay foundation) plus the
+// JS-side resolver-wrapper around the BrowseChildrenRequested event. See
+// `src/interfaces/Browse.ts` for the browse data shape.
 import { AppRegistry, NativeEventEmitter, Platform } from 'react-native';
+import type { EmitterSubscription } from 'react-native';
 
 import { Event, RepeatMode } from './constants';
 import type {
   AddTrack,
+  AudioCacheConfig,
+  BrowseNode,
+  BrowseResolver,
+  CacheStats,
   CastDevice,
   CastState,
   EventPayloadByEvent,
@@ -443,6 +452,135 @@ export async function retry() {
   return TrackPlayer.retry();
 }
 
+// MARK: - Preloading API
+
+/**
+ * Hint that the next `count` tracks in the queue should be prepared (network
+ * buffered, decoder warmed) before playback reaches them, so transitions are
+ * gapless and skip-forward is near-instant.
+ *
+ * - Defaults to preloading **1** upcoming track.
+ * - Idempotent: calling it again with a count whose tracks are already being
+ *   preloaded is a no-op for those tracks.
+ * - Emits {@link Event.PreloadProgress}, {@link Event.PreloadCompleted}, and
+ *   {@link Event.PreloadFailed} per affected track.
+ * - Respects the `cellularPreload` player option — see {@link PlayerOptions}.
+ *
+ * Preload is a *hint*, not a guarantee. Sources with rotating tokens or
+ * expired pre-signed URLs may successfully preload but fail at playback.
+ *
+ * @param count How many upcoming tracks (starting from the next one in queue)
+ * to preload. Defaults to `1`.
+ */
+export async function preloadNext(count: number = 1): Promise<void> {
+  // Clamp to non-negative integers; iOS/Android both no-op on 0.
+  const sanitized = Math.max(0, Math.floor(count));
+  return TrackPlayer.preloadNext(sanitized);
+}
+
+/**
+ * Cancel any in-progress preload work started by {@link preloadNext}.
+ * Already-buffered data is retained and remains available to the player.
+ */
+export async function cancelPreload(): Promise<void> {
+  return TrackPlayer.cancelPreload();
+}
+
+// MARK: - Audio Cache API
+
+/**
+ * Module-local copy of the active key transform.
+ *
+ * Held in JS because TurboModule cannot serialize a JS function across the
+ * bridge to native. We apply it before each call so native always receives a
+ * pre-resolved string key.
+ */
+let activeCacheKeyTransform: ((url: string) => string) | undefined;
+
+/**
+ * Resolves the cache key for a given URL using the currently-active
+ * `cacheKeyTransform`, falling back to the URL itself.
+ *
+ * Exported (named) so tests and adjacent code in the JS layer can apply the
+ * same key as native will see when caching playback bytes.
+ *
+ * @internal
+ */
+export function resolveCacheKey(url: string): string {
+  if (!activeCacheKeyTransform) return url;
+  const key = activeCacheKeyTransform(url);
+  if (typeof key !== 'string' || key.length === 0) {
+    throw new Error(
+      'cacheKeyTransform returned a non-string or empty value; falling back is unsafe'
+    );
+  }
+  return key;
+}
+
+/**
+ * Configure the on-disk audio cache.
+ *
+ * Pass `null` to disable caching and clear any previously-stored config.
+ * The `cacheKeyTransform` (if any) is held in JS — see `AudioCacheConfig`.
+ *
+ * Calling this while playback is active is supported; the new config takes
+ * effect for subsequent loads. Already-cached items are retained unless the
+ * new `maxBytes` is smaller, in which case LRU eviction runs on commit.
+ */
+export async function configureAudioCache(
+  config: AudioCacheConfig | null
+): Promise<void> {
+  if (config === null) {
+    activeCacheKeyTransform = undefined;
+    return TrackPlayer.configureAudioCache(null);
+  }
+  activeCacheKeyTransform = config.cacheKeyTransform;
+  // Strip the function before crossing the bridge — TurboModules cannot
+  // serialize functions and would throw if we left it on the object.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { cacheKeyTransform: _ignored, ...nativeConfig } = config;
+  return TrackPlayer.configureAudioCache(nativeConfig);
+}
+
+/**
+ * Prefetch a URL into the cache without playing it.
+ *
+ * The URL is run through the active `cacheKeyTransform` (if any) before
+ * being passed to native, so the key is consistent with playback.
+ */
+export async function prefetch(url: string): Promise<void> {
+  return TrackPlayer.prefetch(resolveCacheKey(url));
+}
+
+/**
+ * Remove a single URL from the cache.
+ *
+ * Same key-transform behaviour as `prefetch`.
+ */
+export async function evictFromCache(url: string): Promise<void> {
+  return TrackPlayer.evictFromCache(resolveCacheKey(url));
+}
+
+/**
+ * Delete the entire cache directory contents.
+ *
+ * Resets hit/miss counters to zero. Subsequent `getCacheStats()` calls will
+ * observe an empty cache.
+ */
+export async function clearCache(): Promise<void> {
+  return TrackPlayer.clearCache();
+}
+
+/**
+ * Get a snapshot of cache size, item count, and hit/miss counters.
+ *
+ * `hits` / `misses` are request-level counters, not byte-level. See
+ * `CacheStats` for full semantics.
+ */
+export async function getCacheStats(): Promise<CacheStats> {
+  return (await TrackPlayer.getCacheStats()) as CacheStats;
+}
+
 // MARK: - Sleep Timer API
 
 /**
@@ -486,6 +624,24 @@ export async function getSleepTimer(): Promise<SleepTimerStatus> {
 }
 
 /**
+ * Presents the system AirPlay route picker on iOS.
+ *
+ * On Android and web this rejects with an error — AirPlay is an Apple-only
+ * routing technology. Use the cross-platform `<AirPlayRoutePicker />`
+ * component for inline UI; this method is for cases where you need to
+ * trigger the picker programmatically (e.g. from a custom button).
+ *
+ * iOS-only. Uses the documented `sendActions(for: .touchUpInside)`
+ * workaround on the underlying `AVRoutePickerView`'s internal button.
+ */
+export async function presentAirPlayPicker(): Promise<void> {
+  if (Platform.OS !== 'ios') {
+    throw new Error('AirPlay is not supported on ' + Platform.OS);
+  }
+  return TrackPlayer.presentAirPlayPicker();
+}
+
+/**
  * acquires the wake lock of MusicService (android only.)
  */
 export async function acquireWakeLock() {
@@ -508,6 +664,90 @@ export async function abandonWakeLock() {
 export async function validateOnStartCommandIntent(): Promise<boolean> {
   if (!isAndroid) return true;
   return TrackPlayer.validateOnStartCommandIntent();
+}
+
+// MARK: - Browse Tree API (Android Auto D1a, iOS CarPlay D2)
+
+/**
+ * Internal: tracks the active resolver subscription so that subsequent calls
+ * to {@link setBrowseTree} replace any prior listener without leaking.
+ */
+let browseResolverSubscription: EmitterSubscription | null = null;
+
+/**
+ * Sanitize a `BrowseNode` for transport across the bridge. We strip
+ * `children` because it is rebuilt lazily from subsequent resolver calls;
+ * sending pre-populated children would cause the native side to also call
+ * back for them and double-emit.
+ */
+function browseNodeToWire(node: BrowseNode): Record<string, unknown> {
+  return {
+    id: node.id,
+    title: node.title,
+    subtitle: node.subtitle,
+    iconUrl: node.iconUrl,
+    playable: !!node.playable,
+    browsable: !!node.browsable,
+  };
+}
+
+/**
+ * Registers a browse tree for in-car media surfaces.
+ *
+ * On Android, this wires up the `MediaBrowserService` so Android Auto can
+ * browse and play content provided by your app. On iOS this stores the
+ * resolver in JS only — the iOS native side is a no-op until D2 (CarPlay)
+ * lands.
+ *
+ * The `resolver` is invoked in JS in response to native
+ * `BrowseChildrenRequested` events. It must return the children of the
+ * given parent id; the root call receives the `rootId` you passed in. Cache
+ * results in your resolver if computing them is expensive — the native
+ * layer also caches recent responses for ~30 seconds to keep dashboard
+ * scrolling snappy.
+ *
+ * @param rootId Identifier of the root node. Returned from the native
+ *               `onGetRoot()`.
+ * @param resolver Async function that yields the children of a given
+ *                 parent id. Throwing or rejecting yields an empty list.
+ */
+export async function setBrowseTree(
+  rootId: string,
+  resolver: BrowseResolver
+): Promise<void> {
+  // Tear down any prior subscription so we don't accumulate listeners.
+  browseResolverSubscription?.remove();
+  browseResolverSubscription = emitter.addListener(
+    Event.BrowseChildrenRequested,
+    async (payload: { parentId: string; requestId: number }) => {
+      const { parentId, requestId } = payload;
+      let children: BrowseNode[] = [];
+      try {
+        children = (await resolver(parentId)) ?? [];
+      } catch {
+        // Swallow resolver errors — return an empty list so the dashboard
+        // shows a graceful empty state instead of hanging.
+        children = [];
+      }
+      // Always reply (even with []) so the native pending-result detaches.
+      TrackPlayer.provideBrowseChildren(
+        requestId,
+        children.map(browseNodeToWire)
+      );
+    }
+  );
+  return TrackPlayer.setBrowseTree(rootId);
+}
+
+/**
+ * Removes the browse tree. After this returns, the Android Auto dashboard
+ * will see an empty/unbrowsable surface for this app. Existing playback is
+ * unaffected.
+ */
+export async function clearBrowseTree(): Promise<void> {
+  browseResolverSubscription?.remove();
+  browseResolverSubscription = null;
+  return TrackPlayer.clearBrowseTree();
 }
 
 // MARK: - Cast (Chromecast / Google Cast) API
