@@ -93,4 +93,20 @@ export interface PlayerOptions {
    * Defaults to `false`.
    */
   autoHandleInterruptions?: boolean;
+  /**
+   * If `true`, `preloadNext()` is allowed to fetch over a metered (cellular)
+   * connection. When `false` (the default), preloads on metered networks are
+   * skipped and a `PreloadFailed` event with reason `'cellular-blocked'` is
+   * emitted for each affected track index.
+   *
+   * **App Store note.** Silently fetching audio over cellular without user
+   * consent is a known App Store review risk. Apps shipping this option set to
+   * `true` should expose user-facing settings and disclosure copy. Defaults to
+   * `false`.
+   *
+   * Supported on Android and iOS. No-op on web.
+   *
+   * @default false
+   */
+  cellularPreload?: boolean;
 }

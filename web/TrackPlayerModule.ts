@@ -208,6 +208,11 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     return { active: false };
   }
 
+  // Web has no concept of native preloading — the underlying shaka-player
+  // already prefetches its current item. These are intentional no-ops.
+  public async preloadNext(_count: number) {}
+  public async cancelPreload() {}
+
   public async presentAirPlayPicker(): Promise<void> {
     throw new Error('AirPlay is not supported on web');
   }

@@ -1,6 +1,6 @@
 // Modified 2026-05-07 for pod-track-player: add presentAirPlayPicker bridge method (B2).
 // TrackPlayer.swift
-// Modified 2026-05-07 for pod-track-player: add sleep timer (duration + endOfTrack) with x² fade.
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade and Preloading API (B3) — cellularPreload option, preloadNext/cancelPreload methods, Preloader integration.
 import Foundation
 import MediaPlayer
 import SwiftAudioEx
@@ -51,11 +51,18 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     private var sleepTimerIsFading: Bool = false
     private let sleepTimerQueue = DispatchQueue(label: "com.doublesymmetry.trackplayer.sleeptimer")
 
+    // MARK: - Preloading (B3)
+    private let preloader = Preloader()
+
     // MARK: - Lifecycle Methods
 
     public override init() {
         super.init()
         audioSessionController.delegate = self
+        // Bridge preloader -> RN event emitter.
+        preloader.emitter = { [weak self] event, body in
+            self?.delegate?.sendEvent(name: event, body: body)
+        }
         player.playWhenReady = false;
         player.event.receiveChapterMetadata.addListener(self, handleAudioPlayerChapterMetadataReceived)
         player.event.receiveTimedMetadata.addListener(self, handleAudioPlayerTimedMetadataReceived)
@@ -142,6 +149,12 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
 
         if let autoHandleInterruptions = config["autoHandleInterruptions"] as? Bool {
             self.shouldResumePlaybackAfterInterruptionEnds = autoHandleInterruptions
+        }
+
+        // Preloading: opt-in for metered networks. Default false — see
+        // PlayerOptions.cellularPreload doc comments for App Store rationale.
+        if let cellularPreload = config["cellularPreload"] as? Bool {
+            preloader.cellularPreload = cellularPreload
         }
 
         // configure wether control center metdata should auto update
@@ -543,6 +556,50 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     public func retry(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         if (rejectWhenNotInitialized(reject: reject)) { return }
         player.reload(startFromCurrentTime: true)
+        resolve(NSNull())
+    }
+
+    // MARK: - Preloading API (B3)
+
+    @objc
+    public func preloadNext(count: NSNumber, resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+        if (rejectWhenNotInitialized(reject: reject)) { return }
+        let n = max(0, count.intValue)
+        if n == 0 {
+            resolve(NSNull())
+            return
+        }
+        let currentIndex = player.currentIndex
+        // currentIndex of -1 / nothing-active means start from 0.
+        let startIndex = currentIndex < 0 ? 0 : currentIndex + 1
+        let endIndex = min(player.items.count, startIndex + n)
+        if startIndex >= endIndex {
+            resolve(NSNull())
+            return
+        }
+        var entries: [(index: Int, url: URL)] = []
+        for i in startIndex..<endIndex {
+            guard let track = player.items[i] as? Track else { continue }
+            let urlString = track.getSourceUrl()
+            // Local files come back as paths; remote URLs as absoluteString.
+            let url: URL
+            if track.url.isLocal {
+                url = URL(fileURLWithPath: urlString)
+            } else if let parsed = URL(string: urlString) {
+                url = parsed
+            } else {
+                continue
+            }
+            entries.append((index: i, url: url))
+        }
+        preloader.preload(tracks: entries)
+        resolve(NSNull())
+    }
+
+    @objc
+    public func cancelPreload(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+        if (rejectWhenNotInitialized(reject: reject)) { return }
+        preloader.cancelAll()
         resolve(NSNull())
     }
 

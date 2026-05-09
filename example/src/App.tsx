@@ -28,6 +28,7 @@ import {
   ActionSheet,
   CacheSheet,
   PlayerControls,
+  PreloadDemo,
   Progress,
   SleepTimerDemo,
   Spacer,
@@ -117,6 +118,7 @@ const Inner: React.FC = () => {
         <Spacer />
         <PlayerControls />
         <Spacer />
+        <PreloadDemo />
         <AirPlayDemo />
         <CastPanel />
         <Spacer mode={'expand'} />

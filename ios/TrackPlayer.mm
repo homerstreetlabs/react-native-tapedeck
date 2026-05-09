@@ -1,4 +1,4 @@
-// Modified 2026-05-08 for react-native-audio-player: bridge sleep timer + presentAirPlayPicker + AudioCache methods, add Cast (Chromecast) iOS stubs for feature C2, and rename Swift bridge header to react_native_audio_player-Swift.h to match the renamed pod.
+// Modified 2026-05-08 for react-native-audio-player: bridge sleep timer + preloadNext / cancelPreload (B3) + presentAirPlayPicker + AudioCache methods, add Cast (Chromecast) iOS stubs for feature C2, and rename Swift bridge header to react_native_audio_player-Swift.h to match the renamed pod.
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 
@@ -200,6 +200,17 @@ RCT_EXPORT_MODULE()
 
 - (void)getSleepTimer:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
   [nativeTrackPlayer getSleepTimerWithResolve:resolve reject:reject];
+}
+
+/*****************************************
+ * Preloading API (B3)
+ *****************************************/
+- (void)preloadNext:(double)count resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer preloadNextWithCount:@(count) resolve:resolve reject:reject];
+}
+
+- (void)cancelPreload:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer cancelPreloadWithResolve:resolve reject:reject];
 }
 
 /*****************************************

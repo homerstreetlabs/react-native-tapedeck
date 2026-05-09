@@ -105,6 +105,10 @@ export interface Spec extends TurboModule {
   setSleepTimer(mode: UnsafeObject | null): Promise<void>;
   getSleepTimer(): Promise<UnsafeObject>;
 
+  // preload api
+  preloadNext(count: number): Promise<void>;
+  cancelPreload(): Promise<void>;
+
   // android methods
   acquireWakeLock(): Promise<void>;
   abandonWakeLock(): Promise<void>;

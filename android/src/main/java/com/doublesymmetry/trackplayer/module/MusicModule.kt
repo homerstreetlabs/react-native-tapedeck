@@ -1,4 +1,4 @@
-// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade, audio cache (C1) bridge methods, wire Cast bridge for feature C2, and presentAirPlayPicker stub that rejects (B2 — iOS-only feature).
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade, bridge preloadNext / cancelPreload (B3), audio cache (C1) bridge methods, wire Cast bridge for feature C2, and presentAirPlayPicker stub that rejects (B2 — iOS-only feature).
 package com.doublesymmetry.trackplayer.module
 
 import com.doublesymmetry.trackplayer.cast.CastBridge
@@ -651,6 +651,20 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     override fun validateOnStartCommandIntent(callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         callback.resolve(musicService.onStartCommandIntentValid)
+    }
+
+    // MARK: - Preloading API (B3)
+
+    override fun preloadNext(count: Double, callback: Promise) = launchInScope {
+        if (verifyServiceBoundOrReject(callback)) return@launchInScope
+        musicService.preloadNext(count.toInt())
+        callback.resolve(null)
+    }
+
+    override fun cancelPreload(callback: Promise) = launchInScope {
+        if (verifyServiceBoundOrReject(callback)) return@launchInScope
+        musicService.cancelPreload()
+        callback.resolve(null)
     }
 
     // AirPlay (B2). AirPlay is an Apple-only routing protocol; on Android we
