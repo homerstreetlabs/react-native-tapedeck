@@ -1,0 +1,108 @@
+// RNAudioPlayerCarPlayBridge.h
+//
+// Process-wide bridge between the always-resident TurboModule
+// (`TrackPlayer.mm`) and the per-scene `RNAudioPlayerCarPlaySceneDelegate`
+// for CarPlay (D2a).
+//
+// Why a singleton: the CarPlay scene delegate is instantiated by UIKit when
+// CarPlay connects, which can happen at any time relative to the React
+// runtime (before, during, or after JS has registered its browse tree).
+// The TurboModule can't directly hold a reference to the scene delegate,
+// and the scene delegate can't directly hold a reference to the
+// TurboModule (which is owned by RN's bridge lifecycle). The shared
+// singleton brokers state and dispatch in both directions.
+//
+// Event-emitter callback semantics mirror the C3 Cast bridge —
+// `setEventEmitter:` lets the TurboModule register itself; the bridge
+// fires `browse-children-requested` events with `{ parentId, requestId }`
+// payloads, and the JS resolver replies via the existing
+// `provideBrowseChildren(requestId, children)` TurboModule method which
+// the TurboModule then forwards to `provideChildren:requestId:` here.
+//
+// Entitlement guard: nothing in this file imports CarPlay.framework. The
+// scene delegate (which does import CarPlay) is only instantiated by
+// UIKit when the host app declares the
+// `com.apple.developer.carplay-audio` entitlement. On non-entitled
+// builds, the bridge is still alive and stores rootId / tabs, but the
+// scene-delegate-side methods are never reached.
+
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+/**
+ * Event-emitter callback protocol implemented by `TrackPlayer.mm` so the
+ * bridge can fire `browse-children-requested` events without importing
+ * any RN headers itself.
+ */
+@protocol RNAudioPlayerCarPlayEventEmitter <NSObject>
+- (void)sendCarPlayEvent:(NSString *)name body:(id)body;
+@end
+
+/**
+ * Opaque handle a scene delegate registers with the bridge. We keep the
+ * scene delegate behind `id` (rather than typing it concretely) so this
+ * header doesn't have to import CarPlay.framework — that keeps the
+ * always-compiled TurboModule free of the entitlement-guarded surface.
+ */
+@protocol RNAudioPlayerCarPlaySceneHandle <NSObject>
+/// Called when JS has registered (or replaced) the browse-tree root id.
+/// The scene delegate should rebuild its root template.
+- (void)refreshRootTemplate;
+/// Called when JS clears the browse tree. The scene delegate should swap
+/// to an empty/inactive list.
+- (void)clearRootTemplate;
+@end
+
+@interface RNAudioPlayerCarPlayBridge : NSObject
+
++ (instancetype)sharedInstance;
+
+/** Set/clear the JS-supplied event emitter. The bridge fires
+ *  `browse-children-requested` events through this. */
+@property (nonatomic, weak, nullable) id<RNAudioPlayerCarPlayEventEmitter> eventEmitter;
+
+/** The scene delegate registers itself here when CarPlay connects. */
+@property (nonatomic, weak, nullable) id<RNAudioPlayerCarPlaySceneHandle> sceneHandle;
+
+/** Browse-tree root id, set via `TrackPlayer.setBrowseTree(rootId, ...)`.
+ *  Nil when no tree is registered. */
+@property (nonatomic, copy, readonly, nullable) NSString *rootId;
+
+/** Tab descriptors for the CarPlay tab bar. Empty array (the default)
+ *  means use the single-list root template. Each dict has `id`,
+ *  `title`, optional `iconAsset` keys. */
+@property (nonatomic, copy, readonly) NSArray<NSDictionary<NSString *, id> *> *tabs;
+
+/// Store the root id (called from `TrackPlayer.setBrowseTree`).
+- (void)setRootId:(nullable NSString *)rootId;
+
+/// Store the tab list (called from `TrackPlayer.setCarPlayTabs`).
+- (void)setTabs:(NSArray<NSDictionary<NSString *, id> *> *)tabs;
+
+/// Forget rootId and tabs (called from `TrackPlayer.clearBrowseTree`).
+- (void)clearBrowseState;
+
+/**
+ * Request children for a given parent id. Allocates a request id,
+ * stores the completion, fires the JS event, and waits for the JS layer
+ * to call `-provideChildren:requestId:`. The completion is invoked on
+ * the main queue with an array of NSDictionary in the wire shape from
+ * `browseNodeToWire` in `src/trackPlayer.ts`.
+ *
+ * If no event emitter is registered (RN bridge not up yet, or the
+ * library isn't actually running), the completion is invoked with an
+ * empty array on the next runloop tick so the dashboard sees a graceful
+ * empty state rather than hanging.
+ */
+- (void)requestChildrenForParentId:(NSString *)parentId
+                        completion:(void (^)(NSArray<NSDictionary<NSString *, id> *> *children))completion;
+
+/// Called from the TurboModule's `provideBrowseChildren` bridge method.
+/// Resolves the matching in-flight request, if any.
+- (void)provideChildren:(NSArray<NSDictionary<NSString *, id> *> *)children
+              requestId:(NSInteger)requestId;
+
+@end
+
+NS_ASSUME_NONNULL_END

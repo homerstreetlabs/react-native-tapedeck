@@ -1,11 +1,9 @@
 // TrackPlayer.swift
 // Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade,
 // Preloading API (B3) — cellularPreload option, preloadNext/cancelPreload methods, Preloader integration,
-// presentAirPlayPicker bridge method (B2), and D1a browse-tree TurboModule methods
-// (setBrowseTree / clearBrowseTree / provideBrowseChildren) shipping as no-ops on iOS.
-// The iOS consumer is CarPlay (D2), which will reuse the same BrowseNode type from
-// src/interfaces/Browse.ts to populate CPListItems and bind to the existing
-// MPNowPlayingInfoCenter integration.
+// presentAirPlayPicker bridge method (B2), and extend `supportedEvents` to include cast-* (C3),
+// browse-children-requested (D1a / D2a), and remote-play-id (CarPlay / Android Auto play-from-id) so the
+// Obj-C bridge can emit them. Browse-tree TurboModule plumbing itself lives in TrackPlayer.mm.
 import Foundation
 import MediaPlayer
 import SwiftAudioEx
@@ -1235,6 +1233,18 @@ extension NativeTrackPlayerImpl {
 
         // Stub out events that are only supported on Android
         events.append("remote-play-pause")
+
+        // Cast (C3) events emitted from the Obj-C bridge.
+        events.append("cast-state-changed")
+        events.append("cast-device-connected")
+        events.append("cast-device-disconnected")
+
+        // Browse / CarPlay (D2a) events emitted from the Obj-C bridge.
+        // `remote-play-id` is the CarPlay tap-on-playable hand-off; we
+        // re-use the existing Android-side event name so consumer apps
+        // can use one listener for both surfaces.
+        events.append("browse-children-requested")
+        events.append("remote-play-id")
 
         return events
     }

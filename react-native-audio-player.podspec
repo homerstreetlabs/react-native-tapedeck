@@ -1,4 +1,6 @@
-# Modified 2026-05-08 for react-native-audio-player: add opt-in `Cast` subspec for feature C3 (Chromecast iOS).
+# Modified 2026-05-08 for react-native-audio-player: add opt-in `Cast` subspec for feature C3 (Chromecast iOS),
+# and weak-link CarPlay.framework for D2a so the scene delegate compiles cleanly while the runtime entitlement
+# guard ensures non-entitled host apps never instantiate it.
 require "json"
 
 package = JSON.parse(File.read(File.join(__dir__, "package.json")))
@@ -25,6 +27,16 @@ Pod::Spec.new do |s|
   s.swift_version = "4.2"
 
   s.dependency "SwiftAudioEx", "1.1.0"
+
+  # CarPlay (D2a). The scene delegate at ios/Components/CarPlay imports
+  # CarPlay.framework. Listing it as a weak framework keeps the link
+  # contract explicit (so dyld doesn't fail-fast on hosts with older
+  # SDKs in unusual configurations) and makes it clear that nothing in
+  # this library hard-requires the framework — the scene delegate is
+  # only instantiated when CarPlay actually connects, which only ever
+  # happens on builds with the `com.apple.developer.carplay-audio`
+  # entitlement.
+  s.weak_frameworks = "CarPlay"
 
   # Use install_modules_dependencies helper to install the dependencies if React Native version >=0.71.0.
   # See https://github.com/facebook/react-native/blob/febf6b7f33fdb4904669f99d795eba4c0f95d7bf/scripts/cocoapods/new_architecture.rb#L79.

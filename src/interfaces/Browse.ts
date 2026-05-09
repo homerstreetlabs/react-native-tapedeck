@@ -38,3 +38,32 @@ export interface BrowseNode {
  * event and must return the children for the given parent id.
  */
 export type BrowseResolver = (parentId: string) => Promise<BrowseNode[]>;
+
+/**
+ * Top-level tab descriptor for the CarPlay root template (D2a).
+ *
+ * When a non-empty array is passed to `TrackPlayer.setCarPlayTabs(...)`, the
+ * scene delegate switches the root template from a single `CPListTemplate`
+ * to a `CPTabBarTemplate` with one nested list per tab. Each tab's children
+ * are resolved lazily via the same `BrowseResolver` registered with
+ * `setBrowseTree(...)` — the tab's `id` is passed to the resolver as the
+ * `parentId`.
+ *
+ * Pass `[]` (or never call this method) to use the single-list root.
+ *
+ * iOS only. The Android side rejects this call so apps can write
+ * cross-platform code that simply omits the call when targeting Android.
+ */
+export interface CarPlayTab {
+  /** Stable identifier for this tab. Used as the `parentId` argument to
+   *  the resolver passed to `setBrowseTree(...)`. */
+  id: string;
+  /** Human-readable title shown on the tab. */
+  title: string;
+  /**
+   * Optional resource asset name (e.g. `"tab_music"`) bundled with the
+   * host app's iOS asset catalog. The scene delegate looks the asset up
+   * via `UIImage(named:)` and ignores the prop on resolution failure.
+   */
+  iconAsset?: string;
+}

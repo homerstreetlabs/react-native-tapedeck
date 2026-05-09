@@ -1,11 +1,13 @@
 // Modified 2026-05-08 for react-native-audio-player: bridge sleep timer +
 // preloadNext / cancelPreload (B3) + presentAirPlayPicker (B2) + AudioCache (C1)
 // methods, wire Cast (Chromecast) iOS bridge for feature C3 with runtime class
-// lookup so SDK absence is a graceful no-op (replacing the C2-era stubs), add
-// D1a no-op stubs for setBrowseTree / clearBrowseTree / provideBrowseChildren
-// so the cross-platform TS API compiles on iOS (CarPlay D2 will replace these
-// stubs), and rename Swift bridge header to react_native_audio_player-Swift.h
-// to match the renamed pod.
+// lookup so SDK absence is a graceful no-op (replacing the C2-era stubs),
+// implement D2a CarPlay foundation: replace the D1a no-op stubs for
+// setBrowseTree / clearBrowseTree / provideBrowseChildren with calls into the
+// shared `RNAudioPlayerCarPlayBridge`, add `setCarPlayTabs:` and the
+// `RemotePlayId` re-emit observer for the CarPlay play-item notification.
+// Rename Swift bridge header to react_native_audio_player-Swift.h to match
+// the renamed pod.
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 #import <objc/message.h>
@@ -23,7 +25,18 @@
 // module links cleanly without the Cast SDK.
 #import "RNTPCastBridgeProtocol.h"
 
-@interface TrackPlayer () <NativeTrackPlayerImplDelegate, RNTPCastEventEmitter>
+// CarPlay (D2a). The bridge header does NOT pull in CarPlay.framework
+// (that's confined to the scene delegate), so this always-compiled
+// TurboModule is safe to link on non-entitled builds.
+#import "RNAudioPlayerCarPlayBridge.h"
+
+// Forward-declare the CarPlay play-item notification name so we can
+// subscribe without importing the scene delegate header (which itself
+// imports CarPlay.framework — kept out of this file to avoid pulling
+// CarPlay into every consumer's link line).
+extern NSString * const RNAudioPlayerCarPlayPlayItemNotification;
+
+@interface TrackPlayer () <NativeTrackPlayerImplDelegate, RNTPCastEventEmitter, RNAudioPlayerCarPlayEventEmitter>
 @end
 
 @implementation TrackPlayer {
@@ -45,8 +58,40 @@ RCT_EXPORT_MODULE()
     if (_castBridge && [_castBridge respondsToSelector:@selector(setEventEmitter:)]) {
       [_castBridge setEventEmitter:self];
     }
+    // Wire CarPlay bridge (D2a). This is unconditional — the bridge does
+    // not import CarPlay.framework. The scene delegate registers itself
+    // with the bridge separately when CarPlay actually connects.
+    [RNAudioPlayerCarPlayBridge sharedInstance].eventEmitter = self;
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleCarPlayPlayItemNotification:)
+                                                 name:@"RNAudioPlayerCarPlayPlayItem"
+                                               object:nil];
   }
   return self;
+}
+
+- (void)dealloc {
+  [[NSNotificationCenter defaultCenter] removeObserver:self];
+  RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
+  if (bridge.eventEmitter == self) {
+    bridge.eventEmitter = nil;
+  }
+}
+
+// Re-emits the CarPlay scene delegate's tap-on-playable as the existing
+// `RemotePlayId` event, so consumer apps that already listen for
+// `RemotePlayId` (the same hook Android Auto uses) handle CarPlay taps
+// without any additional wiring.
+- (void)handleCarPlayPlayItemNotification:(NSNotification *)notification {
+  NSString *trackId = notification.userInfo[@"id"];
+  if (![trackId isKindOfClass:[NSString class]]) return;
+  [self sendEventWithName:@"remote-play-id" body:@{ @"id": trackId }];
+}
+
+// MARK: - RNAudioPlayerCarPlayEventEmitter
+
+- (void)sendCarPlayEvent:(NSString *)name body:(id)body {
+  [self sendEventWithName:name body:body];
 }
 
 /**
@@ -365,19 +410,42 @@ RCT_EXPORT_MODULE()
 }
 
 /*****************************************
- * Browse-tree stubs — wired up natively in D2 (CarPlay).
- * D1a only ships the Android implementation; on iOS the resolver still lives
- * in JS, but the native side does nothing until CarPlay scenes are added.
+ * Browse-tree (D1a TS API + D2a CarPlay implementation on iOS).
+ *
+ * The browse-tree TurboModule methods are cross-platform — Android wires
+ * them into `RNAudioPlayerBrowserService` for Android Auto, iOS wires
+ * them into `RNAudioPlayerCarPlayBridge` for CarPlay. The JS-side
+ * resolver-wrapper in `src/trackPlayer.ts` is the same on both
+ * platforms; only the native consumer differs.
+ *
+ * On non-entitled iOS builds (no `com.apple.developer.carplay-audio`),
+ * these methods still work — they just store state in the bridge that
+ * is never consulted, because no CarPlay scene ever connects. The host
+ * process is unaffected.
  *****************************************/
 - (void)setBrowseTree:(nonnull NSString *)rootId resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  // no-op for D1a; D2 will route this into a CarPlay scene-delegate cache.
+  [[RNAudioPlayerCarPlayBridge sharedInstance] setRootId:rootId];
   resolve(nil);
 }
 - (void)clearBrowseTree:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [[RNAudioPlayerCarPlayBridge sharedInstance] clearBrowseState];
   resolve(nil);
 }
 - (void)provideBrowseChildren:(double)requestId children:(nonnull NSArray *)children {
-  // no-op until D2 (CarPlay) consumes this on iOS.
+  [[RNAudioPlayerCarPlayBridge sharedInstance] provideChildren:children
+                                                     requestId:(NSInteger)requestId];
+}
+
+/*****************************************
+ * CarPlay tabs (D2a). iOS-only public API; the JS wrapper short-circuits
+ * the call on Android. Storing tabs on the bridge applies them to a
+ * connected CarPlay scene (if any) immediately, or caches them for the
+ * next connection. Pass an empty array to fall back to the single-list
+ * root template.
+ *****************************************/
+- (void)setCarPlayTabs:(nonnull NSArray *)tabs resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [[RNAudioPlayerCarPlayBridge sharedInstance] setTabs:tabs];
+  resolve(nil);
 }
 
 @end
