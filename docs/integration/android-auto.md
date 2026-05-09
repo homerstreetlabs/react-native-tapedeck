@@ -5,6 +5,11 @@ This page covers the **D1a foundation** for Android Auto in
 custom actions, error states) and Google Auto **certification** are
 intentionally out of scope here — see the per-feature notes at the bottom.
 
+> The **same browse-tree API** (`TrackPlayer.setBrowseTree(rootId, resolver)`
+> and `TrackPlayer.clearBrowseTree()`) drives both Android Auto and CarPlay.
+> For the iOS / CarPlay side of the foundation see
+> [`carplay.md`](./carplay.md).
+
 ## What this PR ships
 
 - A `MediaBrowserServiceCompat` named

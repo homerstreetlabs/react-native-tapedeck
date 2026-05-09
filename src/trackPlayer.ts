@@ -1,9 +1,10 @@
 // Modified 2026-05-08 for react-native-audio-player: add sleep timer API
 // (setSleepTimer, getSleepTimer), Cast API surface (C2) with iOS implementation
-// landing in C3, presentAirPlayPicker imperative API (B2), and D1a
+// landing in C3, presentAirPlayPicker imperative API (B2), D1a
 // setBrowseTree / clearBrowseTree (Android Auto / CarPlay foundation) plus the
-// JS-side resolver-wrapper around the BrowseChildrenRequested event. See
-// `src/interfaces/Browse.ts` for the browse data shape.
+// JS-side resolver-wrapper around the BrowseChildrenRequested event, and D2a
+// setCarPlayTabs (CarPlay tab-bar root template). See
+// `src/interfaces/Browse.ts` for the browse data shapes.
 // Modified 2026-05-09 for react-native-audio-player: drop `async` from
 // `getPlayWhenReady` and `getActiveTrackIndex` wrappers — they now return
 // synchronously through JSI (A.1.a). Breaking change: consumers that `await`
@@ -18,6 +19,7 @@ import type {
   BrowseNode,
   BrowseResolver,
   CacheStats,
+  CarPlayTab,
   CastDevice,
   CastState,
   EventPayloadByEvent,
@@ -765,6 +767,85 @@ export async function clearBrowseTree(): Promise<void> {
   browseResolverSubscription?.remove();
   browseResolverSubscription = null;
   return TrackPlayer.clearBrowseTree();
+}
+
+// MARK: - CarPlay (D2a — iOS only)
+
+/**
+ * Validate a `CarPlayTab` array. We only sanity-check `id` and `title`
+ * because `iconAsset` is optional and freeform.
+ *
+ * Throws on malformed input rather than silently dropping items — surfacing
+ * the bug at the call site is friendlier than rendering a half-broken tab
+ * bar in the car dashboard.
+ */
+function validateCarPlayTabs(tabs: CarPlayTab[]): CarPlayTab[] {
+  if (!Array.isArray(tabs)) {
+    throw new Error('setCarPlayTabs: `tabs` must be an array');
+  }
+  const seen = new Set<string>();
+  for (const tab of tabs) {
+    if (!tab || typeof tab !== 'object') {
+      throw new Error('setCarPlayTabs: each tab must be an object');
+    }
+    if (typeof tab.id !== 'string' || tab.id.length === 0) {
+      throw new Error('setCarPlayTabs: each tab requires a non-empty `id`');
+    }
+    if (typeof tab.title !== 'string' || tab.title.length === 0) {
+      throw new Error('setCarPlayTabs: each tab requires a non-empty `title`');
+    }
+    if (
+      tab.iconAsset !== undefined &&
+      (typeof tab.iconAsset !== 'string' || tab.iconAsset.length === 0)
+    ) {
+      throw new Error(
+        'setCarPlayTabs: `iconAsset`, when present, must be a non-empty string'
+      );
+    }
+    if (seen.has(tab.id)) {
+      throw new Error(
+        `setCarPlayTabs: duplicate tab id ${JSON.stringify(tab.id)}`
+      );
+    }
+    seen.add(tab.id);
+  }
+  return tabs.map((tab) => ({
+    id: tab.id,
+    title: tab.title,
+    iconAsset: tab.iconAsset,
+  }));
+}
+
+/**
+ * Configure the CarPlay root template's top-level tabs.
+ *
+ * Pass an array of `{ id, title, iconAsset? }` to render a
+ * `CPTabBarTemplate` at the root, with one nested `CPListTemplate` per
+ * tab. Each tab's items are resolved lazily via the same `BrowseResolver`
+ * registered with `setBrowseTree(...)` — the tab's `id` is passed as the
+ * `parentId`.
+ *
+ * Pass `[]` (or never call this method) to fall back to the single
+ * top-level `CPListTemplate` driven by the resolver's response to the
+ * `rootId` you passed to `setBrowseTree(...)`.
+ *
+ * iOS only. On Android the call rejects with a clear error so apps that
+ * want a unified cross-platform call site can wrap it in a try/catch
+ * (or simply skip the call when `Platform.OS !== 'ios'`). On web the
+ * native side is a no-op.
+ *
+ * The tab list is applied to the live CarPlay scene immediately when one
+ * is connected; otherwise it is cached and applied on next connect. CarPlay
+ * scenes only attach when the host app declares the
+ * `com.apple.developer.carplay-audio` entitlement, so calling this on a
+ * non-entitled build is safe — the tabs are stored but never displayed.
+ */
+export async function setCarPlayTabs(tabs: CarPlayTab[]): Promise<void> {
+  if (Platform.OS === 'android') {
+    throw new Error('setCarPlayTabs: Not supported on Android');
+  }
+  const sanitized = validateCarPlayTabs(tabs);
+  return TrackPlayer.setCarPlayTabs(sanitized);
 }
 
 // MARK: - Cast (Chromecast / Google Cast) API

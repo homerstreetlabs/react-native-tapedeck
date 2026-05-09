@@ -1,6 +1,7 @@
 // Modified 2026-05-08 for react-native-audio-player: add Cast TurboModule methods (C2),
-// presentAirPlayPicker spec method (B2), and browse-tree TurboModule methods
-// (setBrowseTree / clearBrowseTree / provideBrowseChildren) for Android Auto / CarPlay (D1a).
+// presentAirPlayPicker spec method (B2), browse-tree TurboModule methods
+// (setBrowseTree / clearBrowseTree / provideBrowseChildren) for Android Auto / CarPlay (D1a),
+// and setCarPlayTabs for the CarPlay tab-bar root template (D2a).
 // Modified 2026-05-09 for react-native-audio-player: convert `getPlayWhenReady` and
 // `getActiveTrackIndex` to synchronous TurboModule methods (A.1.a).
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
@@ -163,6 +164,19 @@ export interface Spec extends TurboModule {
   setBrowseTree(rootId: string): Promise<void>;
   clearBrowseTree(): Promise<void>;
   provideBrowseChildren(requestId: number, children: UnsafeObject[]): void;
+
+  // CarPlay tab bar (D2a — iOS only).
+  //
+  // Switches the CarPlay root template between a single `CPListTemplate`
+  // (when called with `[]` or never called) and a `CPTabBarTemplate`
+  // populated with one nested list per tab. The tab `id` is fed back into
+  // the same `BrowseResolver` registered via `setBrowseTree` to populate
+  // each tab's items lazily.
+  //
+  // Android rejects with `'Not supported'`. The library code path on
+  // non-iOS platforms is a stored no-op so apps can call it
+  // unconditionally without platform branching.
+  setCarPlayTabs(tabs: UnsafeObject[]): Promise<void>;
 }
 
 const module = TurboModuleRegistry.getEnforcing<Spec>('TrackPlayer');

@@ -1,9 +1,10 @@
 // Modified 2026-05-08 for react-native-audio-player: add sleep timer
 // (duration + endOfTrack) with x² fade, bridge preloadNext / cancelPreload (B3),
 // audio cache (C1) bridge methods, wire Cast bridge for feature C2,
-// presentAirPlayPicker stub that rejects (B2 — iOS-only feature), and D1a
+// presentAirPlayPicker stub that rejects (B2 — iOS-only feature), D1a
 // setBrowseTree / clearBrowseTree / provideBrowseChildren TurboModule methods
-// that bridge JS to RNAudioPlayerBrowserService.
+// that bridge JS to RNAudioPlayerBrowserService, and a setCarPlayTabs stub
+// that rejects with `carplay_unsupported` (D2a — iOS-only feature).
 // Modified 2026-05-09 for react-native-audio-player: convert
 // `getPlayWhenReady` and `getActiveTrackIndex` to synchronous TurboModule
 // getters (A.1.a). The values are mirrored on this module from the existing
@@ -867,6 +868,16 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             .nodesToMediaItems(bundles)
         com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService
             .deliverChildren(requestId.toInt(), items)
+    }
+
+    // CarPlay tabs (D2a) — iOS-only feature; on Android we reject with a
+    // clear, machine-readable code so JS callers can branch. The JS-side
+    // `setCarPlayTabs` wrapper in `src/trackPlayer.ts` short-circuits this
+    // reject before it ever reaches the bridge, but we still implement it
+    // here so the TurboModule spec is satisfied and the codegen-generated
+    // abstract class is non-abstract.
+    override fun setCarPlayTabs(tabs: ReadableArray, callback: Promise) {
+        callback.reject("carplay_unsupported", "Not supported")
     }
 
     // ----- Sleep timer API -----

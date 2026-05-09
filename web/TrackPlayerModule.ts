@@ -1,4 +1,6 @@
-// Modified 2026-05-08 for react-native-audio-player: stub Cast methods (C2) and presentAirPlayPicker no-op (B2).
+// Modified 2026-05-08 for react-native-audio-player: stub Cast methods (C2),
+// presentAirPlayPicker no-op (B2), and setCarPlayTabs no-op (D2a — CarPlay is
+// iOS-only, no equivalent on web).
 // Modified 2026-05-09 for react-native-audio-player: make `getPlayWhenReady` and
 // `getActiveTrackIndex` synchronous to match the TurboModule spec change in A.1.a.
 import { DeviceEventEmitter } from 'react-native';
@@ -238,4 +240,8 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   public async setBrowseTree(_rootId: string) {}
   public async clearBrowseTree() {}
   public provideBrowseChildren(_requestId: number, _children: unknown[]) {}
+
+  // CarPlay tabs (D2a) — CarPlay is iOS-only; on web this is a stored
+  // no-op so cross-platform call sites don't need to platform-branch.
+  public async setCarPlayTabs(_tabs: object[]) {}
 }
