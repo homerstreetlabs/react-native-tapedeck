@@ -1,4 +1,9 @@
-// Modified 2026-05-08 for react-native-audio-player: bridge sleep timer + preloadNext / cancelPreload (B3) + presentAirPlayPicker + AudioCache methods, add Cast (Chromecast) iOS stubs for feature C2, and rename Swift bridge header to react_native_audio_player-Swift.h to match the renamed pod.
+// Modified 2026-05-08 for react-native-audio-player: bridge sleep timer +
+// preloadNext / cancelPreload (B3) + presentAirPlayPicker (B2) + AudioCache (C1)
+// methods, add Cast (Chromecast) iOS stubs (C2), add D1a no-op stubs for
+// setBrowseTree / clearBrowseTree / provideBrowseChildren so the cross-platform
+// TS API compiles on iOS (CarPlay D2 will replace these stubs), and rename Swift
+// bridge header to react_native_audio_player-Swift.h to match the renamed pod.
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 
@@ -292,6 +297,22 @@ RCT_EXPORT_MODULE()
 }
 - (void)castDisconnect:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
   reject(@"cast_not_implemented", @"Cast not implemented on iOS yet — see C3", nil);
+}
+
+/*****************************************
+ * Browse-tree stubs — wired up natively in D2 (CarPlay).
+ * D1a only ships the Android implementation; on iOS the resolver still lives
+ * in JS, but the native side does nothing until CarPlay scenes are added.
+ *****************************************/
+- (void)setBrowseTree:(nonnull NSString *)rootId resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  // no-op for D1a; D2 will route this into a CarPlay scene-delegate cache.
+  resolve(nil);
+}
+- (void)clearBrowseTree:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  resolve(nil);
+}
+- (void)provideBrowseChildren:(double)requestId children:(nonnull NSArray *)children {
+  // no-op until D2 (CarPlay) consumes this on iOS.
 }
 
 @end

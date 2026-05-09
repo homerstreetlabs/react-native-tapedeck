@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Declares this app as a media-capable Android Auto app. Referenced from
+    AndroidManifest.xml via the `com.google.android.gms.car.application`
+    meta-data key. See:
+    https://developer.android.com/training/cars/media#manifest
+-->
+<automotiveApp>
+    <uses name="media" />
+</automotiveApp>

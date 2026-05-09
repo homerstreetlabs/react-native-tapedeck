@@ -1,10 +1,17 @@
-// Modified 2026-05-08 for react-native-audio-player: add sleep timer API (setSleepTimer, getSleepTimer), Cast API surface (C2), and presentAirPlayPicker imperative API.
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer API
+// (setSleepTimer, getSleepTimer), Cast API surface (C2), presentAirPlayPicker
+// imperative API (B2), and D1a setBrowseTree / clearBrowseTree (Android Auto /
+// CarPlay foundation) plus the JS-side resolver-wrapper around the
+// BrowseChildrenRequested event. See `src/interfaces/Browse.ts` for the data shape.
 import { AppRegistry, NativeEventEmitter, Platform } from 'react-native';
+import type { EmitterSubscription } from 'react-native';
 
 import { Event, RepeatMode } from './constants';
 import type {
   AddTrack,
   AudioCacheConfig,
+  BrowseNode,
+  BrowseResolver,
   CacheStats,
   CastDevice,
   CastState,
@@ -656,6 +663,90 @@ export async function abandonWakeLock() {
 export async function validateOnStartCommandIntent(): Promise<boolean> {
   if (!isAndroid) return true;
   return TrackPlayer.validateOnStartCommandIntent();
+}
+
+// MARK: - Browse Tree API (Android Auto D1a, iOS CarPlay D2)
+
+/**
+ * Internal: tracks the active resolver subscription so that subsequent calls
+ * to {@link setBrowseTree} replace any prior listener without leaking.
+ */
+let browseResolverSubscription: EmitterSubscription | null = null;
+
+/**
+ * Sanitize a `BrowseNode` for transport across the bridge. We strip
+ * `children` because it is rebuilt lazily from subsequent resolver calls;
+ * sending pre-populated children would cause the native side to also call
+ * back for them and double-emit.
+ */
+function browseNodeToWire(node: BrowseNode): Record<string, unknown> {
+  return {
+    id: node.id,
+    title: node.title,
+    subtitle: node.subtitle,
+    iconUrl: node.iconUrl,
+    playable: !!node.playable,
+    browsable: !!node.browsable,
+  };
+}
+
+/**
+ * Registers a browse tree for in-car media surfaces.
+ *
+ * On Android, this wires up the `MediaBrowserService` so Android Auto can
+ * browse and play content provided by your app. On iOS this stores the
+ * resolver in JS only — the iOS native side is a no-op until D2 (CarPlay)
+ * lands.
+ *
+ * The `resolver` is invoked in JS in response to native
+ * `BrowseChildrenRequested` events. It must return the children of the
+ * given parent id; the root call receives the `rootId` you passed in. Cache
+ * results in your resolver if computing them is expensive — the native
+ * layer also caches recent responses for ~30 seconds to keep dashboard
+ * scrolling snappy.
+ *
+ * @param rootId Identifier of the root node. Returned from the native
+ *               `onGetRoot()`.
+ * @param resolver Async function that yields the children of a given
+ *                 parent id. Throwing or rejecting yields an empty list.
+ */
+export async function setBrowseTree(
+  rootId: string,
+  resolver: BrowseResolver
+): Promise<void> {
+  // Tear down any prior subscription so we don't accumulate listeners.
+  browseResolverSubscription?.remove();
+  browseResolverSubscription = emitter.addListener(
+    Event.BrowseChildrenRequested,
+    async (payload: { parentId: string; requestId: number }) => {
+      const { parentId, requestId } = payload;
+      let children: BrowseNode[] = [];
+      try {
+        children = (await resolver(parentId)) ?? [];
+      } catch {
+        // Swallow resolver errors — return an empty list so the dashboard
+        // shows a graceful empty state instead of hanging.
+        children = [];
+      }
+      // Always reply (even with []) so the native pending-result detaches.
+      TrackPlayer.provideBrowseChildren(
+        requestId,
+        children.map(browseNodeToWire)
+      );
+    }
+  );
+  return TrackPlayer.setBrowseTree(rootId);
+}
+
+/**
+ * Removes the browse tree. After this returns, the Android Auto dashboard
+ * will see an empty/unbrowsable surface for this app. Existing playback is
+ * unaffected.
+ */
+export async function clearBrowseTree(): Promise<void> {
+  browseResolverSubscription?.remove();
+  browseResolverSubscription = null;
+  return TrackPlayer.clearBrowseTree();
 }
 
 // MARK: - Cast (Chromecast / Google Cast) API

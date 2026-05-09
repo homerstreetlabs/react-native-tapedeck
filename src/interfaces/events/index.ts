@@ -1,4 +1,5 @@
 export * from './AudioMetadataReceivedEvent';
+export * from './BrowseChildrenRequestedEvent';
 export * from './ControllerConnectedEvent';
 export * from './EventPayloadByEvent';
 export * from './PlaybackActiveTrackChangedEvent';

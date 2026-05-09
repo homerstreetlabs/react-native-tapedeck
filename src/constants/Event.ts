@@ -1,4 +1,5 @@
-// Modified 2026-05-07 for react-native-audio-player: add Cast events for feature C2
+// Modified 2026-05-08 for react-native-audio-player: add Cast events (C2) and
+// BrowseChildrenRequested event for the Android Auto / CarPlay browse-tree IPC pattern (D1a).
 export enum Event {
   PlayerError = 'player-error',
 
@@ -184,4 +185,14 @@ export enum Event {
    * Payload: {@link CastDeviceDisconnectedEvent}
    */
   CastDeviceDisconnected = 'cast-device-disconnected',
+  /**
+   * Fired when a connected media browse client (e.g. Android Auto, or
+   * CarPlay in a future release) requests the children of a browse-tree
+   * node. Most apps consume this indirectly via `TrackPlayer.setBrowseTree`
+   * which installs a resolver-wrapper listener; advanced apps can listen
+   * directly and reply via the internal `provideBrowseChildren` IPC method.
+   *
+   * Payload: `{ parentId: string; requestId: number }`.
+   **/
+  BrowseChildrenRequested = 'browse-children-requested',
 }

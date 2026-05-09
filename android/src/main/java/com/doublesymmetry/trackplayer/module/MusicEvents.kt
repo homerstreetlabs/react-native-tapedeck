@@ -68,6 +68,10 @@ class MusicEvents(private val reactContext: ReactContext) : BroadcastReceiver() 
         const val CAST_DEVICE_CONNECTED = "cast-device-connected"
         const val CAST_DEVICE_DISCONNECTED = "cast-device-disconnected"
 
+        // Browse tree (Android Auto, D1a) — see
+        // `src/constants/Event.ts` and `src/interfaces/Browse.ts`.
+        const val BROWSE_CHILDREN_REQUESTED = "browse-children-requested"
+
         const val EVENT_INTENT = "com.doublesymmetry.trackplayer.event"
     }
 }

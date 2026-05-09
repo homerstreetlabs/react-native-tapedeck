@@ -1,6 +1,11 @@
-// Modified 2026-05-07 for pod-track-player: add presentAirPlayPicker bridge method (B2).
 // TrackPlayer.swift
-// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade and Preloading API (B3) — cellularPreload option, preloadNext/cancelPreload methods, Preloader integration.
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade,
+// Preloading API (B3) — cellularPreload option, preloadNext/cancelPreload methods, Preloader integration,
+// presentAirPlayPicker bridge method (B2), and D1a browse-tree TurboModule methods
+// (setBrowseTree / clearBrowseTree / provideBrowseChildren) shipping as no-ops on iOS.
+// The iOS consumer is CarPlay (D2), which will reuse the same BrowseNode type from
+// src/interfaces/Browse.ts to populate CPListItems and bind to the existing
+// MPNowPlayingInfoCenter integration.
 import Foundation
 import MediaPlayer
 import SwiftAudioEx

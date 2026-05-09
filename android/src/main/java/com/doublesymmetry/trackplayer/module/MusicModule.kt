@@ -1,4 +1,9 @@
-// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade, bridge preloadNext / cancelPreload (B3), audio cache (C1) bridge methods, wire Cast bridge for feature C2, and presentAirPlayPicker stub that rejects (B2 — iOS-only feature).
+// Modified 2026-05-08 for react-native-audio-player: add sleep timer
+// (duration + endOfTrack) with x² fade, bridge preloadNext / cancelPreload (B3),
+// audio cache (C1) bridge methods, wire Cast bridge for feature C2,
+// presentAirPlayPicker stub that rejects (B2 — iOS-only feature), and D1a
+// setBrowseTree / clearBrowseTree / provideBrowseChildren TurboModule methods
+// that bridge JS to RNAudioPlayerBrowserService.
 package com.doublesymmetry.trackplayer.module
 
 import com.doublesymmetry.trackplayer.cast.CastBridge
@@ -717,6 +722,40 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         } catch (t: Throwable) {
             callback.resolve(null)
         }
+    }
+
+    // ----------------------------------------------------------------------
+    // Browse-tree bridge (D1a — Android Auto foundation).
+    //
+    // The resolver function lives in JS. These methods only carry messages
+    // between JS and `RNAudioPlayerBrowserService`. See the IPC contract in
+    // `src/NativeTrackPlayer.ts`.
+    // ----------------------------------------------------------------------
+
+    override fun setBrowseTree(rootId: String, callback: Promise) = launchInScope {
+        com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService.setRootId(rootId)
+        callback.resolve(null)
+    }
+
+    override fun clearBrowseTree(callback: Promise) = launchInScope {
+        com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService.setRootId(null)
+        callback.resolve(null)
+    }
+
+    override fun provideBrowseChildren(requestId: Double, children: ReadableArray) {
+        // `requestId` arrives as a double because the RN bridge marshals
+        // all numbers as doubles.
+        val bundles = ArrayList<Bundle>()
+        val list = Arguments.toList(children)
+        if (list != null) {
+            for (item in list) {
+                if (item is Bundle) bundles.add(item)
+            }
+        }
+        val items = com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService
+            .nodesToMediaItems(bundles)
+        com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService
+            .deliverChildren(requestId.toInt(), items)
     }
 
     // ----- Sleep timer API -----

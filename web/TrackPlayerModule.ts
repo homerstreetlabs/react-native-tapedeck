@@ -230,4 +230,10 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   public async castDisconnect(): Promise<void> {
     /* no-op */
   }
+
+  // Browse-tree IPC — web has no in-car surface, so these are no-ops kept
+  // for cross-platform API parity.
+  public async setBrowseTree(_rootId: string) {}
+  public async clearBrowseTree() {}
+  public provideBrowseChildren(_requestId: number, _children: unknown[]) {}
 }
