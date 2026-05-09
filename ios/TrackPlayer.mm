@@ -1,11 +1,14 @@
 // Modified 2026-05-08 for react-native-audio-player: bridge sleep timer +
 // preloadNext / cancelPreload (B3) + presentAirPlayPicker (B2) + AudioCache (C1)
-// methods, add Cast (Chromecast) iOS stubs (C2), add D1a no-op stubs for
-// setBrowseTree / clearBrowseTree / provideBrowseChildren so the cross-platform
-// TS API compiles on iOS (CarPlay D2 will replace these stubs), and rename Swift
-// bridge header to react_native_audio_player-Swift.h to match the renamed pod.
+// methods, wire Cast (Chromecast) iOS bridge for feature C3 with runtime class
+// lookup so SDK absence is a graceful no-op (replacing the C2-era stubs), add
+// D1a no-op stubs for setBrowseTree / clearBrowseTree / provideBrowseChildren
+// so the cross-platform TS API compiles on iOS (CarPlay D2 will replace these
+// stubs), and rename Swift bridge header to react_native_audio_player-Swift.h
+// to match the renamed pod.
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
+#import <objc/message.h>
 
 #if __has_include("react_native_audio_player-Swift.h")
 #import "react_native_audio_player-Swift.h"
@@ -13,11 +16,19 @@
 #import "react_native_audio_player/react_native_audio_player-Swift.h"
 #endif
 
-@interface TrackPlayer () <NativeTrackPlayerImplDelegate>
+// `RNTPCastBridgeProtocol.h` declares both the Cast bridge dispatch
+// surface (`RNTPCastBridgeProtocol`) and the inverse event-emitter
+// callback protocol (`RNTPCastEventEmitter`). It deliberately does
+// NOT import any Google Cast SDK headers, so this always-compiled
+// module links cleanly without the Cast SDK.
+#import "RNTPCastBridgeProtocol.h"
+
+@interface TrackPlayer () <NativeTrackPlayerImplDelegate, RNTPCastEventEmitter>
 @end
 
 @implementation TrackPlayer {
   NativeTrackPlayerImpl *nativeTrackPlayer;
+  __weak id<RNTPCastBridgeProtocol> _castBridge; // strong ref held by +sharedInstance; we hold weak.
 }
 
 RCT_EXPORT_MODULE()
@@ -28,8 +39,27 @@ RCT_EXPORT_MODULE()
     nativeTrackPlayer = [NativeTrackPlayerImpl new];
     // Critical: Register ourselves as the Objective-C bridge's event emitter
     nativeTrackPlayer.delegate = self;
+    // Wire Cast bridge if the Cast subspec is linked. We use runtime class
+    // lookup so the default subspec doesn't need the Cast SDK headers.
+    _castBridge = [self castBridgeOrNil];
+    if (_castBridge && [_castBridge respondsToSelector:@selector(setEventEmitter:)]) {
+      [_castBridge setEventEmitter:self];
+    }
   }
   return self;
+}
+
+/**
+ * Returns the +[RNTPCastBridge sharedInstance] when the Cast subspec is
+ * linked into the host app, or nil. Looking up the class at runtime
+ * (rather than `#import`-ing it) keeps the default subspec free of the
+ * Cast SDK dependency.
+ */
+- (nullable id<RNTPCastBridgeProtocol>)castBridgeOrNil {
+  Class cls = NSClassFromString(@"RNTPCastBridge");
+  if (cls == nil) return nil;
+  if (![cls respondsToSelector:@selector(sharedInstance)]) return nil;
+  return ((id (*)(Class, SEL))objc_msgSend)(cls, @selector(sharedInstance));
 }
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
@@ -281,22 +311,57 @@ RCT_EXPORT_MODULE()
 }
 
 /*****************************************
- * Cast (Chromecast) — iOS stubs.
+ * Cast (Chromecast / Google Cast) — iOS dispatch.
  *
- * Real implementation arrives in feature C3. Until then we report the
- * SDK-absent state so apps can mount the cross-platform UI safely.
+ * The actual SDK integration lives in `RNTPCastBridge` under the `Cast`
+ * subspec (see react-native-audio-player.podspec). When the subspec is
+ * not included, `castBridgeOrNil` returns nil and we report the
+ * SDK-absent fallback (`'no-devices'`, empty device list, reject
+ * connect/disconnect with `cast_unavailable`). This matches the
+ * Android-side fallback when the Gradle flag is off.
  *****************************************/
 - (void)castGetState:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  id<RNTPCastBridgeProtocol> bridge = [self castBridgeOrNil];
+  if (bridge && [bridge respondsToSelector:@selector(getState)]) {
+    NSString *state = [bridge getState];
+    resolve(state ?: @"no-devices");
+    return;
+  }
   resolve(@"no-devices");
 }
 - (void)castGetDevices:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  id<RNTPCastBridgeProtocol> bridge = [self castBridgeOrNil];
+  if (bridge && [bridge respondsToSelector:@selector(getDevices)]) {
+    NSArray *devices = [bridge getDevices];
+    resolve(devices ?: @[]);
+    return;
+  }
   resolve(@[]);
 }
 - (void)castConnect:(nonnull NSString *)deviceId resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  reject(@"cast_not_implemented", @"Cast not implemented on iOS yet — see C3", nil);
+  id<RNTPCastBridgeProtocol> bridge = [self castBridgeOrNil];
+  if (bridge && [bridge respondsToSelector:@selector(connectToDeviceId:)]) {
+    BOOL ok = [bridge connectToDeviceId:(deviceId ?: @"")];
+    if (ok) {
+      resolve(nil);
+      return;
+    }
+    reject(@"cast_unavailable",
+           @"Programmatic Cast connect is not supported on iOS — use <CastButton/> to open the system picker",
+           nil);
+    return;
+  }
+  reject(@"cast_unavailable", @"Cast SDK is not available on this build", nil);
 }
 - (void)castDisconnect:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  reject(@"cast_not_implemented", @"Cast not implemented on iOS yet — see C3", nil);
+  id<RNTPCastBridgeProtocol> bridge = [self castBridgeOrNil];
+  if (bridge && [bridge respondsToSelector:@selector(disconnect)]) {
+    [bridge disconnect];
+    resolve(nil);
+    return;
+  }
+  // Symmetric with Android: if there's nothing to disconnect, resolve quietly.
+  resolve(nil);
 }
 
 /*****************************************

@@ -1,10 +1,11 @@
 /**
  * Public type surface for the Chromecast (Google Cast) integration.
  *
- * The native side implements only Android in feature C2 (this PR). iOS is
- * stubbed and will be filled in by feature C3. On any platform where the
- * Cast SDK is not present at build- or runtime, the implementation must
- * gracefully report `'no-devices'` rather than crash.
+ * The native side implements Android (feature C2) and iOS (feature C3).
+ * On any platform where the Cast SDK is not present at build- or
+ * runtime — Android with the Gradle flag off, iOS without the `Cast` Pod
+ * subspec, or web — the implementation gracefully reports `'no-devices'`
+ * rather than crash.
  */
 
 /**

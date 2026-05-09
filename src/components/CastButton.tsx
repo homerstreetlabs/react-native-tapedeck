@@ -4,14 +4,15 @@ import { StyleSheet, View, type ViewProps } from 'react-native';
 /**
  * Props for {@link CastButton}.
  *
- * On Android the underlying `MediaRouteButton` is tinted via
- * `tintColor`. iOS / web ignore color props until feature C3 wires up the
- * iOS implementation.
+ * On Android the underlying `MediaRouteButton` is tinted via `tintColor`.
+ * On iOS the underlying `GCKUICastButton` is tinted via `tintColor` when
+ * the `Cast` Pod subspec is included; otherwise the component renders an
+ * invisible placeholder. Web is always a no-op.
  */
 export interface CastButtonProps extends ViewProps {
-  /** Tint applied to the cast icon (Android). */
+  /** Tint applied to the cast icon (Android + iOS). */
   tintColor?: string;
-  /** Pixel size of the cast icon (Android, default 24). */
+  /** Size of the cast icon in points/dp (default 24). */
   size?: number;
 }
 

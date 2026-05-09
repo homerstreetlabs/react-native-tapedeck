@@ -1,8 +1,9 @@
 // Modified 2026-05-08 for react-native-audio-player: add sleep timer API
-// (setSleepTimer, getSleepTimer), Cast API surface (C2), presentAirPlayPicker
-// imperative API (B2), and D1a setBrowseTree / clearBrowseTree (Android Auto /
-// CarPlay foundation) plus the JS-side resolver-wrapper around the
-// BrowseChildrenRequested event. See `src/interfaces/Browse.ts` for the data shape.
+// (setSleepTimer, getSleepTimer), Cast API surface (C2) with iOS implementation
+// landing in C3, presentAirPlayPicker imperative API (B2), and D1a
+// setBrowseTree / clearBrowseTree (Android Auto / CarPlay foundation) plus the
+// JS-side resolver-wrapper around the BrowseChildrenRequested event. See
+// `src/interfaces/Browse.ts` for the browse data shape.
 import { AppRegistry, NativeEventEmitter, Platform } from 'react-native';
 import type { EmitterSubscription } from 'react-native';
 
@@ -771,7 +772,9 @@ function normalizeCastState(value: unknown): CastState {
  *   the bundled `CastOptionsProviderImpl`, this reflects the live state.
  * - On Android with the SDK absent at runtime (Gradle flag off, ProGuard
  *   stripping, etc.) this resolves to `'no-devices'`.
- * - On iOS this currently resolves to `'no-devices'` until feature C3 ships.
+ * - On iOS with the `Cast` Pod subspec included, this reflects the live
+ *   `GCKCastContext.castState`. Without the subspec it resolves to
+ *   `'no-devices'`.
  * - On web this resolves to `'no-devices'`.
  */
 export async function castGetState(): Promise<CastState> {
