@@ -654,18 +654,19 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
      * completed (matching the historical async behaviour, which resolved
      * `null` for an empty queue).
      */
-    override fun getActiveTrackIndex(): Int? {
+    override fun getActiveTrackIndex(): Double? {
         if (!isServiceBound) {
             throw IllegalStateException(
                 "The player is not initialized. Call setupPlayer first."
             )
         }
-        // `mirroredQueueSize == 0` is the empty-queue case; return null to
-        // match the iOS / web shape (`number | null`).
+        // Codegen maps `number | undefined` to `Double?` on Android (RN's
+        // bridge uses `double` for all numeric scalars). The internal mirror
+        // stays Int; we widen at the API boundary.
         return if (mirroredQueueSize == 0 || mirroredActiveTrackIndex < 0) {
             null
         } else {
-            mirroredActiveTrackIndex
+            mirroredActiveTrackIndex.toDouble()
         }
     }
 
