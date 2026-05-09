@@ -1,13 +1,24 @@
+// Modified 2026-05-09 for react-native-audio-player: switch from
+// `requireNativeComponent` (Paper) to `codegenNativeComponent` (Fabric)
+// for the Android `<CastButton/>` view (A.1.b). The Fabric `ViewManager`
+// (`CastButtonViewManager`) is registered conditionally based on the
+// `BuildConfig.ENABLE_CAST` flag (set by the Gradle property
+// `react_native_audio_player_enable_cast=true`) so when Cast is disabled
+// the native side is absent entirely and we fall back to a hidden
+// `<View/>`.
 import React from 'react';
 import {
   Platform,
   StyleSheet,
   UIManager,
   View,
-  requireNativeComponent,
+  type HostComponent,
 } from 'react-native';
 
 import type { CastButtonProps } from './CastButton';
+import NativeCastButtonComponent, {
+  type NativeProps as CastButtonNativeProps,
+} from './CastButtonNativeComponent';
 
 const styles = StyleSheet.create({
   hidden: { display: 'none' },
@@ -17,14 +28,16 @@ export type { CastButtonProps } from './CastButton';
 
 const VIEW_NAME = 'RNTPCastButton';
 
-// requireNativeComponent throws if the view manager isn't registered. That
-// happens when Cast support is gated off (Gradle prop `react_native_audio_
-// player_enable_cast` is false) or stripped at build time. We probe
-// UIManager first and fall back to a no-op <View/> so apps keep working.
+// `codegenNativeComponent` always returns a usable `HostComponent`, but
+// rendering it without a corresponding native registration produces an
+// `UnimplementedComponentView` warning in dev. We probe `UIManager`
+// first — the bridgeless impl forwards `hasViewManagerConfig` to the
+// Fabric component registry (`unstable_hasComponent`), so this check is
+// correct under both old and new arch — and fall back to an invisible
+// `<View/>` when Cast is disabled at build time or the SDK fails to
+// load at runtime.
 const hasNativeView =
   Platform.OS === 'android' &&
-  // hasViewManagerConfig only exists on RN >= 0.66; guard defensively
-  // (UIManager itself is always present on native).
   typeof (
     UIManager as unknown as {
       hasViewManagerConfig?: (name: string) => boolean;
@@ -36,12 +49,8 @@ const hasNativeView =
     }
   ).hasViewManagerConfig(VIEW_NAME);
 
-const NativeCastButton: React.ComponentType<CastButtonProps> | null =
-  hasNativeView
-    ? (requireNativeComponent<CastButtonProps>(
-        VIEW_NAME
-      ) as React.ComponentType<CastButtonProps> | null)
-    : null;
+const NativeCastButton: HostComponent<CastButtonNativeProps> | null =
+  hasNativeView ? NativeCastButtonComponent : null;
 
 /**
  * Wraps the Cast framework's `MediaRouteButton` on Android. When Cast is

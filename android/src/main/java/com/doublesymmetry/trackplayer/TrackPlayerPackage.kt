@@ -1,4 +1,10 @@
 // Modified 2026-05-07 for react-native-audio-player: register CastButton view manager for feature C2
+// Modified 2026-05-09 for react-native-audio-player: only register the
+// `CastButtonViewManager` when `BuildConfig.ENABLE_CAST` is set, so the
+// component name is absent from the Fabric component registry on builds
+// without Cast — the JS-side `CastButton.android.tsx` then probes
+// `UIManager.hasViewManagerConfig` and falls back to a hidden `<View/>`
+// (A.1.b — Fabric-native view components).
 package com.doublesymmetry.trackplayer
 
 import com.doublesymmetry.trackplayer.cast.CastButtonViewManager
@@ -23,6 +29,9 @@ class TrackPlayerPackage : BaseReactPackage() {
   override fun createViewManagers(
     reactContext: ReactApplicationContext
   ): List<ViewManager<in Nothing, in Nothing>> {
+    if (!BuildConfig.ENABLE_CAST) {
+      return emptyList()
+    }
     @Suppress("UNCHECKED_CAST")
     return listOf(CastButtonViewManager() as ViewManager<in Nothing, in Nothing>)
   }
