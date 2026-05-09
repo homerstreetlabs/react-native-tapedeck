@@ -1,4 +1,10 @@
+// Modified 2026-05-07 for react-native-audio-player: register Cast event payloads for feature C2
 import { Event } from '../../constants';
+import type {
+  CastDeviceConnectedEvent,
+  CastDeviceDisconnectedEvent,
+  CastStateChangedEvent,
+} from '../Cast';
 import type { PlaybackState } from '../PlaybackState';
 import type {
   AudioCommonMetadataReceivedEvent,
@@ -16,6 +22,11 @@ import type { PlaybackProgressUpdatedEvent } from './PlaybackProgressUpdatedEven
 import type { PlaybackQueueEndedEvent } from './PlaybackQueueEndedEvent';
 import type { PlaybackResumeEvent } from './PlaybackResumeEvent';
 import type { PlayerErrorEvent } from './PlayerErrorEvent';
+import type {
+  PreloadCompletedEvent,
+  PreloadFailedEvent,
+  PreloadProgressEvent,
+} from './PreloadEvent';
 import type { RemoteDuckEvent } from './RemoteDuckEvent';
 import type { RemoteJumpBackwardEvent } from './RemoteJumpBackwardEvent';
 import type { RemoteJumpForwardEvent } from './RemoteJumpForwardEvent';
@@ -62,6 +73,12 @@ export type EventPayloadByEvent = {
   [Event.AndroidConnectorDisconnected]: AndroidControllerDisconnectedEvent;
   [Event.SleepTimerExpired]: SleepTimerExpiredEvent;
   [Event.SleepTimerTick]: SleepTimerTickEvent;
+  [Event.PreloadProgress]: PreloadProgressEvent;
+  [Event.PreloadCompleted]: PreloadCompletedEvent;
+  [Event.PreloadFailed]: PreloadFailedEvent;
+  [Event.CastStateChanged]: CastStateChangedEvent;
+  [Event.CastDeviceConnected]: CastDeviceConnectedEvent;
+  [Event.CastDeviceDisconnected]: CastDeviceDisconnectedEvent;
   [Event.BrowseChildrenRequested]: BrowseChildrenRequestedEvent;
 };
 

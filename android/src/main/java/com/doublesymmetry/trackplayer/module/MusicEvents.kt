@@ -1,3 +1,4 @@
+// Modified 2026-05-08 for react-native-audio-player: add Preload* event constants (B3) and Cast event names (C2).
 package com.doublesymmetry.trackplayer.module
 
 import android.content.BroadcastReceiver
@@ -52,10 +53,20 @@ class MusicEvents(private val reactContext: ReactContext) : BroadcastReceiver() 
         const val METADATA_COMMON_RECEIVED = "metadata-common-received"
         const val METADATA_PAYLOAD_KEY = "metadata"
 
+        // Preloading (B3)
+        const val PRELOAD_PROGRESS = "preload-progress"
+        const val PRELOAD_COMPLETED = "preload-completed"
+        const val PRELOAD_FAILED = "preload-failed"
+
         // Other
         const val PLAYER_ERROR = "player-error"
         const val CONNECTOR_CONNECTED = "android-controller-connected"
         const val CONNECTOR_DISCONNECTED = "android-controller-disconnected"
+
+        // Cast (Chromecast / Google Cast) — feature C2
+        const val CAST_STATE_CHANGED = "cast-state-changed"
+        const val CAST_DEVICE_CONNECTED = "cast-device-connected"
+        const val CAST_DEVICE_DISCONNECTED = "cast-device-disconnected"
 
         // Browse tree (Android Auto, D1a) — see
         // `src/constants/Event.ts` and `src/interfaces/Browse.ts`.

@@ -18,6 +18,10 @@ export const SetupService = async () => {
   try {
     await setupPlayer({
       autoHandleInterruptions: true,
+      // B3: opt out of cellular preload for the demo (the default). Apps that
+      // explicitly want to preload over metered networks can flip this to
+      // true after surfacing user-facing disclosure copy.
+      cellularPreload: false,
     });
     await TrackPlayer.updateOptions({
       android: {

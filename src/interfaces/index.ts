@@ -1,5 +1,8 @@
+// Modified 2026-05-07 for react-native-audio-player: export Cast types for feature C2
 export * from './AndroidOptions';
+export * from './AudioCache';
 export * from './Browse';
+export * from './Cast';
 export * from './events';
 export * from './FeedbackOptions';
 export * from './MediaItem';

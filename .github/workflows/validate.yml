@@ -13,7 +13,7 @@ permissions:
   pull-requests: read
 jobs:
   check-changes:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, ARM64]
     outputs:
       should-build-docs: ${{ steps.filter.outputs.docs || steps.filter.outputs.workflow }}
       should-build-ios: ${{ steps.filter.outputs.ios || steps.filter.outputs.workflow || steps.filter.outputs.js }}
@@ -47,16 +47,17 @@ jobs:
             docs:
               - 'docs/**'
   check-typescript:
-    runs-on: ubuntu-latest
+    if: ${{ needs.check-changes.outputs.should-check-types }}
+    # Self-hosted Linux runner. See docs/self-hosted-runners.md for setup.
+    runs-on: [self-hosted, Linux, ARM64]
     needs: check-changes
     steps:
       - name: Checkout Repo
         if: ${{ needs.check-changes.outputs.should-check-types }}
         uses: actions/checkout@v4
-      - name: Setup Environment
-        uses: pkgxdev/setup@v2
-        with:
-          +: classic.yarnpkg.com
+      # Self-hosted runners have Node + Yarn 3.6.x baked into the image
+      # (see docker/linux-runner/Dockerfile / docs/self-hosted-runners.md).
+      # No setup step needed.
       - name: Install Dependencies
         if: ${{ needs.check-changes.outputs.should-check-types }}
         run: |-
@@ -78,17 +79,17 @@ jobs:
           yarn example format
           yarn example typecheck
   build-ios:
-    runs-on: macos-14
+    if: ${{ needs.check-changes.outputs.should-build-ios }}
+    # Self-hosted macOS runner (your Mac). Apple Silicon assumed.
+    # See docs/self-hosted-runners.md for setup.
+    runs-on: [self-hosted, macOS, ARM64]
     needs: check-changes
     steps:
       - name: Checkout Repo
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         uses: actions/checkout@v4
-      - name: Setup Environment
-        uses: pkgxdev/setup@v2
-        with:
-          +: classic.yarnpkg.com
-            tuist.io/xcbeautify
+      # Self-hosted runner has Node 24 (nvm) + Yarn 3.6.x (corepack)
+      # + xcbeautify (brew) preinstalled. See docs/self-hosted-runners.md.
       - name: Setup Ruby
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         uses: ruby/setup-ruby@v1
@@ -133,18 +134,17 @@ jobs:
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         run: |-
           cd example/ios
-          set -o pipefail && xcodebuild build -workspace TrackPlayerExample.xcworkspace -scheme TrackPlayerExample -destination 'platform=iOS Simulator,name=iPhone 15 Pro' | xcbeautify --renderer github-actions
+          set -o pipefail && xcodebuild build -workspace TrackPlayerExample.xcworkspace -scheme TrackPlayerExample -destination 'platform=iOS Simulator,name=iPhone 17 Pro' | xcbeautify --renderer github-actions
   build-android:
-    runs-on: ubuntu-latest
+    if: ${{ needs.check-changes.outputs.should-build-android }}
+    runs-on: [self-hosted, Linux, ARM64]
     needs: check-changes
     steps:
       - name: Checkout Repo
         if: ${{ needs.check-changes.outputs.should-build-android }}
         uses: actions/checkout@v4
-      - name: Setup Environment
-        uses: pkgxdev/setup@v2
-        with:
-          +: classic.yarnpkg.com
+      # Self-hosted runners have Node + Yarn 3.6.x + JDK 17 + Android SDK
+      # baked into the image (see docker/linux-runner/Dockerfile).
       - name: Install Library Dependencies
         if: ${{ needs.check-changes.outputs.should-build-android }}
         run: yarn install --frozen-lockfile
@@ -176,7 +176,8 @@ jobs:
           cd example/android
           ./gradlew assembleDebug --no-daemon
   build-docs:
-    runs-on: ubuntu-latest
+    if: ${{ needs.check-changes.outputs.should-build-docs }}
+    runs-on: [self-hosted, Linux, ARM64]
     needs: check-changes
     defaults:
       run:
@@ -185,10 +186,7 @@ jobs:
       - name: Checkout Repo
         if: ${{ needs.check-changes.outputs.should-build-docs }}
         uses: actions/checkout@v4
-      - name: Setup Environment
-        uses: pkgxdev/setup@v2
-        with:
-          +: classic.yarnpkg.com
+      # Self-hosted runner has Node + Yarn 3.6.x baked in.
       - name: Install Dependencies
         if: ${{ needs.check-changes.outputs.should-build-docs }}
         run: |-

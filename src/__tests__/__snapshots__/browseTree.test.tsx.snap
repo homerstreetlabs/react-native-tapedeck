@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`BrowseNode wire-shape snapshot matches expected MediaItem-flag mapping inputs 1`] = `
 [

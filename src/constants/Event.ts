@@ -1,6 +1,5 @@
-// Modified 2026-05-07 for react-native-audio-player: D1a — add
-// BrowseChildrenRequested event for the Android Auto / CarPlay
-// browse-tree IPC pattern.
+// Modified 2026-05-08 for react-native-audio-player: add Cast events (C2) and
+// BrowseChildrenRequested event for the Android Auto / CarPlay browse-tree IPC pattern (D1a).
 export enum Event {
   PlayerError = 'player-error',
 
@@ -130,6 +129,22 @@ export enum Event {
    **/
   MetadataCommonReceived = 'metadata-common-received',
   /**
+   * Fired periodically while a preload requested via `preloadNext()` is in
+   * progress. Payload: `{ trackIndex, bytesLoaded, bytesTotal? }`.
+   * Debounced at the native layer to roughly 10Hz per track.
+   **/
+  PreloadProgress = 'preload-progress',
+  /**
+   * Fired when an individual track requested via `preloadNext()` has finished
+   * preloading. Payload: `{ trackIndex }`.
+   **/
+  PreloadCompleted = 'preload-completed',
+  /**
+   * Fired when an individual track requested via `preloadNext()` failed or
+   * was skipped. Payload: `{ trackIndex, reason, error? }`.
+   **/
+  PreloadFailed = 'preload-failed',
+  /**
    * Fired when an android connector connects to MusicService.
    * typical controllers are media notification and Android Auto.
    **/
@@ -149,6 +164,27 @@ export enum Event {
    * approximate remaining milliseconds and the timer mode.
    **/
   SleepTimerTick = 'sleep-timer-tick',
+  /**
+   * Fired when the {@link CastState} of the Cast subsystem changes — for
+   * example when a receiver becomes available, when a connection completes,
+   * or when the user disconnects.
+   *
+   * Payload: {@link CastStateChangedEvent}
+   */
+  CastStateChanged = 'cast-state-changed',
+  /**
+   * Fired after a successful connection to a Cast receiver.
+   *
+   * Payload: {@link CastDeviceConnectedEvent}
+   */
+  CastDeviceConnected = 'cast-device-connected',
+  /**
+   * Fired after disconnecting from a Cast receiver (user-initiated or
+   * network-loss).
+   *
+   * Payload: {@link CastDeviceDisconnectedEvent}
+   */
+  CastDeviceDisconnected = 'cast-device-disconnected',
   /**
    * Fired when a connected media browse client (e.g. Android Auto, or
    * CarPlay in a future release) requests the children of a browse-tree

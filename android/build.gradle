@@ -1,3 +1,4 @@
+// Modified 2026-05-07 for react-native-audio-player: opt-in Cast (Chromecast) dependency for feature C2
 buildscript {
   ext.getExtOrDefault = {name ->
     return rootProject.ext.has(name) ? rootProject.ext.get(name) : project.properties['TrackPlayer_' + name]
@@ -37,6 +38,14 @@ android {
 
   buildFeatures {
     buildConfig true
+  }
+
+  // Surface the Cast opt-in flag to native Kotlin so MusicModule/CastBridge
+  // can short-circuit cleanly without reflection lookups when disabled.
+  defaultConfig {
+    def castEnabled = project.hasProperty('react_native_audio_player_enable_cast') &&
+      project.property('react_native_audio_player_enable_cast').toString() == 'true'
+    buildConfigField "boolean", "ENABLE_CAST", "${castEnabled}"
   }
 
   buildTypes {
@@ -103,6 +112,20 @@ dependencies {
 
   implementation 'androidx.test:rules:1.6.1'
   implementation 'jp.wasabeef.transformers:coil:1.0.6'
+
+  // Cast (Chromecast) — opt-in to keep APK size and runtime cost off the
+  // default integration. Enabled by adding
+  //   `react_native_audio_player_enable_cast=true`
+  // to gradle.properties, the host app's gradle.properties, or by passing
+  //   `-Preact_native_audio_player_enable_cast=true`
+  // on the command line. License: Google Cast SDK Terms of Service —
+  // not Apache-2.0. See PR description.
+  if (project.hasProperty('react_native_audio_player_enable_cast') &&
+      project.property('react_native_audio_player_enable_cast').toString() == 'true') {
+    // Pinned to 21.4.0 — the latest stable line at fork time. The Cast SDK
+    // has a known upgrade treadmill; bumping should be a deliberate PR.
+    implementation 'com.google.android.gms:play-services-cast-framework:21.4.0'
+  }
 }
 
 react {

@@ -7,6 +7,7 @@ export * from './PlaybackErrorEvent';
 export * from './PlaybackPlayWhenReadyChangedEvent';
 export * from './PlaybackProgressUpdatedEvent';
 export * from './PlaybackQueueEndedEvent';
+export * from './PreloadEvent';
 export * from './RemoteDuckEvent';
 export * from './RemoteJumpBackwardEvent';
 export * from './RemoteJumpForwardEvent';
