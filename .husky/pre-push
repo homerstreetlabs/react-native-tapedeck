@@ -16,6 +16,9 @@ call_lefthook()
   elif lefthook -h >/dev/null 2>&1
   then
     lefthook "$@"
+  elif /home/user/react-native-audio-player/node_modules/@evilmartians/lefthook/bin/lefthook-linux-x64/lefthook -h >/dev/null 2>&1
+  then
+    /home/user/react-native-audio-player/node_modules/@evilmartians/lefthook/bin/lefthook-linux-x64/lefthook "$@"
   else
     dir="$(git rev-parse --show-toplevel)"
     osArch=$(uname | tr '[:upper:]' '[:lower:]')
@@ -32,7 +35,6 @@ call_lefthook()
     elif test -f "$dir/node_modules/lefthook/bin/index.js"
     then
       "$dir/node_modules/lefthook/bin/index.js" "$@"
-    
     elif go tool lefthook -h >/dev/null 2>&1
     then
       go tool lefthook "$@"
