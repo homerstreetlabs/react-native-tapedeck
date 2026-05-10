@@ -63,3 +63,76 @@ the place to reference GitHub issues that this commit **Closes**.
 or two newlines. The rest of the commit message is then used for this.
 
 A detailed explanation can be found in this [document](#commit-message-format).
+
+## Bridgeless smoke test (A.1.c)
+
+After the typed-events migration in section A.1.c of the implementation plan,
+event delivery routes through `DeviceEventEmitter` (the bridgeless-clean
+primitive) rather than `NativeEventEmitter`. This unlocks running the
+example app under bridgeless React Native, where the legacy bridge wrapper
+is absent.
+
+In React Native 0.85+, **bridgeless is enabled implicitly** when the New
+Architecture is on. The example app already sets `newArchEnabled=true`
+(`example/android/gradle.properties`) and `RCT_NEW_ARCH_ENABLED=1`
+(`example/ios/Podfile`), so no extra `bridgelessEnabled` flag is required —
+the default boot path is bridgeless.
+
+### Running the smoke test locally
+
+A dedicated entry point is shipped at `example/bridgelessSmoke.tsx` that
+boots a single-screen app whose only function is to drive the
+typed-events path.
+
+iOS:
+
+```bash
+yarn example ios
+# Then either temporarily edit example/index.js to import from
+# './bridgelessSmoke' instead of './src/App', or invoke Metro with
+# `--entry-file bridgelessSmoke.tsx` for a one-shot run.
+```
+
+Android:
+
+```bash
+yarn example android
+# Same entry-point swap as iOS.
+```
+
+In the smoke screen, tap **Run smoke test**. The on-screen log should show
+seven green check marks covering the sequence:
+
+1. `setupPlayer` resolves
+2. queued smoke track
+3. `play()` resolves
+4. `pause()` resolves
+5. `seekTo(5)` resolves
+6. `addEventListener` delivered payload (typed)
+7. cleanup: subscription removed
+
+### What to watch for
+
+- **No "legacy bridge fallback" warnings** in logcat (`adb logcat | grep -i
+  bridge`) or the Xcode console while the test runs. These warnings would
+  indicate a code path still requiring the bridge — treat as a failure.
+- **No red lines in the on-screen log.** Any exception bubbles up as
+  `EXCEPTION: <message>` and signals a bridgeless regression.
+- **Third-party deps** in the example app
+  (`@gorhom/bottom-sheet`, `react-native-reanimated`,
+  `react-native-worklets`, etc.) are mostly bridgeless-clean as of the
+  versions pinned in `example/package.json`. If a future bump regresses
+  one of them, the smoke screen still works (it doesn't import the
+  affected components) but the main app may not boot. Document the failing
+  dep + version in the PR rather than working around it upstream.
+
+### CI
+
+The full bridgeless smoke run requires a simulator/emulator and is not
+currently part of the GitHub Actions matrix. The library-side unit test
+`src/__tests__/typedEvents.test.ts` covers the JS contract (no
+`NativeEventEmitter` constructor at module load, ref-count parity,
+typed-payload delivery) and runs on every PR via `yarn test`. Adding a
+detox / maestro pass for the smoke screen is tracked as a follow-up — the
+self-hosted iOS runner can host it once we have appetite for the
+maintenance cost.

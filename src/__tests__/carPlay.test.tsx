@@ -20,20 +20,22 @@ const mockNativeCalls: { name: string; args: unknown[] }[] = [];
 
 jest.mock('react-native', () => {
   const listeners = new Map<string, Set<Listener>>();
+  const addListener = (event: string, listener: Listener) => {
+    if (!listeners.has(event)) listeners.set(event, new Set());
+    listeners.get(event)!.add(listener);
+    return {
+      remove: () => listeners.get(event)?.delete(listener),
+    };
+  };
   const mod = {
     AppRegistry: { registerHeadlessTask: jest.fn() },
     Platform: { OS: 'ios' as 'ios' | 'android' | 'web' },
-    NativeEventEmitter: jest.fn().mockImplementation(() => ({
-      addListener: (event: string, listener: Listener) => {
-        if (!listeners.has(event)) listeners.set(event, new Set());
-        listeners.get(event)!.add(listener);
-        return {
-          remove: () => listeners.get(event)?.delete(listener),
-        };
-      },
-    })),
+    // Public surface migrated to `DeviceEventEmitter` in A.1.c.
+    DeviceEventEmitter: { addListener },
+    // Kept for any indirect imports; the test no longer subscribes through it.
+    NativeEventEmitter: jest.fn().mockImplementation(() => ({ addListener })),
     // Expose the listener map for tests to fire events into without
-    // having to mock NativeEventEmitter from outside.
+    // having to mock the emitter from outside.
     __getMockListeners: () => listeners,
   };
   return mod;

@@ -9,7 +9,19 @@
 // `getPlayWhenReady` and `getActiveTrackIndex` wrappers — they now return
 // synchronously through JSI (A.1.a). Breaking change: consumers that `await`
 // these getters will see a TS compile error and should drop the `await`.
-import { AppRegistry, NativeEventEmitter, Platform } from 'react-native';
+// Modified 2026-05-10 for react-native-audio-player: replace
+// `new NativeEventEmitter(NativeTrackPlayer)` with a thin typed wrapper
+// around `DeviceEventEmitter` (A.1.c). `DeviceEventEmitter` is the
+// bridgeless-clean primitive that both `NativeEventEmitter` and codegen
+// `EventEmitter<T>` declarations route through; using it directly removes
+// the legacy bridge fallback warning under `bridgelessEnabled: true` while
+// keeping the existing native emit path (`sendEventWithName` on iOS,
+// `MusicEvents` broadcasts on Android) and the public
+// `addEventListener(event, handler)` signature unchanged. We continue to
+// call `addListener` / `removeListeners` on the TurboModule for ref-count
+// parity with the previous behavior (no-op on most platforms but required
+// by some legacy paths).
+import { AppRegistry, DeviceEventEmitter, Platform } from 'react-native';
 import type { EmitterSubscription } from 'react-native';
 
 import { Event, RepeatMode } from './constants';
@@ -43,7 +55,56 @@ import TrackPlayer from './NativeTrackPlayer';
 import resolveAssetSource from './resolveAssetSource';
 
 const isAndroid = Platform.OS === 'android';
-const emitter = new NativeEventEmitter(TrackPlayer);
+
+/**
+ * Tracks whether the TurboModule's ref-count `addListener` /
+ * `removeListeners` hooks should be invoked. `NativeEventEmitter` did this
+ * implicitly; doing it manually keeps the contract the native module expects
+ * without resurrecting the legacy bridge wrapper. Some test-mock environments
+ * stub the module without these methods — guard accordingly.
+ */
+const supportsListenerRefCount =
+  typeof TrackPlayer?.addListener === 'function' &&
+  typeof TrackPlayer?.removeListeners === 'function';
+
+/**
+ * Subscribes `listener` to the named native event via `DeviceEventEmitter`
+ * (the bridgeless-clean primitive that backs both legacy `NativeEventEmitter`
+ * and codegen-typed `EventEmitter<T>` declarations) and returns an
+ * `EmitterSubscription`-shaped handle whose `.remove()` also decrements the
+ * native side's listener count. Internal — `addEventListener` is the public
+ * surface.
+ */
+function subscribeNative(
+  eventName: string,
+  listener: (...args: unknown[]) => void
+): EmitterSubscription {
+  if (supportsListenerRefCount) {
+    TrackPlayer.addListener(eventName);
+  }
+  const sub = DeviceEventEmitter.addListener(
+    eventName,
+    listener
+  ) as EmitterSubscription;
+  // Wrap `.remove` so we also decrement the native ref count exactly once,
+  // matching `NativeEventEmitter`'s historical behavior. `remove()` may be
+  // called multiple times safely (idempotent at the DeviceEventEmitter layer);
+  // we mirror that by guarding the ref-count decrement.
+  const originalRemove = sub.remove.bind(sub);
+  let removed = false;
+  sub.remove = () => {
+    if (removed) return;
+    removed = true;
+    try {
+      originalRemove();
+    } finally {
+      if (supportsListenerRefCount) {
+        TrackPlayer.removeListeners(1);
+      }
+    }
+  };
+  return sub;
+}
 
 // MARK: - Helpers
 
@@ -96,13 +157,25 @@ export function registerPlaybackService(factory: () => ServiceHandler) {
   }
 }
 
+/**
+ * Subscribe to a native player event with a fully-typed payload.
+ *
+ * The returned subscription has an `EmitterSubscription`-shaped `.remove()`
+ * for back-compat with prior versions; calling it detaches the listener and
+ * decrements the native module's listener ref count.
+ *
+ * Behind the scenes this routes through `DeviceEventEmitter` rather than
+ * `NativeEventEmitter` (A.1.c) — the public signature is unchanged. The
+ * payload type is resolved from `EventPayloadByEvent` so call sites get
+ * compile-time type-checking on `event.<field>` without an explicit cast.
+ */
 export function addEventListener<T extends Event>(
   event: T,
   listener: EventPayloadByEvent[T] extends never
     ? () => void
     : (event: EventPayloadByEvent[T]) => void
-) {
-  return emitter.addListener(event, listener);
+): EmitterSubscription {
+  return subscribeNative(event, listener as (...args: unknown[]) => void);
 }
 
 // MARK: - Queue API
@@ -736,9 +809,10 @@ export async function setBrowseTree(
 ): Promise<void> {
   // Tear down any prior subscription so we don't accumulate listeners.
   browseResolverSubscription?.remove();
-  browseResolverSubscription = emitter.addListener(
+  browseResolverSubscription = subscribeNative(
     Event.BrowseChildrenRequested,
-    async (payload: { parentId: string; requestId: number }) => {
+    async (...args: unknown[]) => {
+      const payload = args[0] as { parentId: string; requestId: number };
       const { parentId, requestId } = payload;
       let children: BrowseNode[] = [];
       try {
