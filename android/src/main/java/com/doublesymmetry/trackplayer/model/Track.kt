@@ -1,3 +1,8 @@
+// Modified 2026-05-10 for react-native-audio-player: read optional
+// `cacheKey` from the JS-side track Bundle so the playback-path cache
+// can use the stable `cacheKeyTransform` output instead of the
+// (potentially rotating) URL (C1 follow-up).
+
 package com.doublesymmetry.trackplayer.model
 
 import android.content.ContentResolver
@@ -25,6 +30,11 @@ class Track
     var originalItem: Bundle
     var headers: HashMap<String, String>? = null
     val queueId: Long
+    // C1 follow-up: optional stable cache key shipped from JS when a
+    // `cacheKeyTransform` is configured. Threaded into `DataSpec.key`
+    // by `MediaFactory` so the playback path keys the cache the same
+    // way prefetch does. Null falls back to URI-based keying.
+    var cacheKey: String? = null
 
     override fun setMetadata(context: Context, bundle: Bundle?, ratingType: Int) {
         super.setMetadata(context, bundle, ratingType)
@@ -41,7 +51,7 @@ class Track
             albumTitle = album,
             artwork = artwork.toString(),
             duration = duration,
-            options = AudioItemOptions(headers, userAgent, resourceId),
+            options = AudioItemOptions(headers, userAgent, resourceId, cacheKey),
             mediaId = mediaId
         )
     }
@@ -67,6 +77,7 @@ class Track
         }
         contentType = bundle.getString("contentType")
         userAgent = bundle.getString("userAgent")
+        cacheKey = bundle.getString("cacheKey")
         val httpHeaders = bundle.getBundle("headers")
         if (httpHeaders != null) {
             headers = HashMap()

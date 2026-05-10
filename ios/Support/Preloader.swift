@@ -1,6 +1,10 @@
 // Preloader.swift
 // Modified 2026-05-10 for react-native-audio-player: add `evictWarmItem(forURL:)` so the
 // queued player can take ownership of a warm `AVPlayerItem` on swap-in (B3 follow-up).
+// Modified 2026-05-10 for react-native-audio-player: route preloaded `AVURLAsset` through
+// `AudioCache.shared.makeCachingURL(from:)` and install a `CachingResourceLoaderDelegate`
+// when the cache is enabled, so warmed bytes are written into the on-disk cache and a
+// subsequent playback swap-in serves from disk (C1 follow-up).
 //
 // Implements the iOS side of Section 4.B3 (Preloading API).
 //
@@ -39,6 +43,11 @@ import Network
         var observation: NSKeyValueObservation?
         var lastEmittedAt: TimeInterval = 0
         var completed: Bool = false
+        // C1 follow-up: when the cache is enabled the asset is built
+        // against a custom-scheme URL and a `CachingResourceLoaderDelegate`
+        // services its byte-range requests. The delegate must outlive
+        // the asset, so we strong-ref it here.
+        var loaderDelegate: AnyObject?
 
         init(trackIndex: Int, url: URL, asset: AVURLAsset, item: AVPlayerItem) {
             self.trackIndex = trackIndex
@@ -128,9 +137,34 @@ import Network
             return
         }
 
-        let asset = AVURLAsset(url: url)
+        // C1 follow-up: if the cache is enabled and this URL is not an
+        // HLS/DASH manifest, build the asset against the custom-scheme
+        // cache URL and install a `CachingResourceLoaderDelegate`. The
+        // delegate writes warmed bytes to disk so the same URL re-played
+        // later hits the cache. When the cache is disabled,
+        // `makeCachingURL(from:)` returns nil and we fall back to a
+        // plain `AVURLAsset(url:)`.
+        let asset: AVURLAsset
+        var loaderDelegate: AnyObject?
+        if let cachingURL = AudioCache.shared.makeCachingURL(from: url) {
+            asset = AVURLAsset(url: cachingURL)
+            let key = url.absoluteString
+            let delegate = CachingResourceLoaderDelegate(
+                cacheKey: key,
+                upstreamURL: url,
+                cache: AudioCache.shared
+            )
+            asset.resourceLoader.setDelegate(
+                delegate,
+                queue: DispatchQueue(label: "com.rnap.audiocache.preloader.\(AudioCache.hash(key))")
+            )
+            loaderDelegate = delegate
+        } else {
+            asset = AVURLAsset(url: url)
+        }
         let item = AVPlayerItem(asset: asset)
         let slot = Slot(trackIndex: trackIndex, url: url, asset: asset, item: item)
+        slot.loaderDelegate = loaderDelegate
 
         // Drive PreloadProgress from loadedTimeRanges.
         slot.observation = item.observe(\.loadedTimeRanges, options: [.new]) { [weak self, weak slot] observed, _ in

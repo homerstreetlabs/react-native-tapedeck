@@ -1,3 +1,13 @@
+// Modified 2026-05-10 for react-native-audio-player: expose the
+// underlying `SimpleCache` to kotlin-audio's `MediaFactory` (Android
+// double-cache reconciliation, C1 follow-up). `AudioCacheManager` is
+// now the single source of truth for the on-disk audio cache. The
+// legacy `com.doublesymmetry.kotlinaudio.players.components.Cache`
+// shim delegates here so consumers calling
+// `setupPlayer({ cacheConfig: { maxCacheSize } })` and
+// `configureAudioCache({ maxBytes })` end up sharing one
+// `SimpleCache` instance.
+
 package com.doublesymmetry.trackplayer.cache
 
 import android.content.Context
@@ -5,6 +15,7 @@ import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
@@ -39,6 +50,29 @@ object AudioCacheManager {
     private var hasLoggedHlsWarning = false
 
     val isEnabled: Boolean get() = simpleCache != null
+
+    /**
+     * Underlying [SimpleCache] used for both prefetch and playback-path
+     * caching, or `null` when the cache is disabled. Exposed so
+     * kotlin-audio's `MediaFactory` can share the same cache instance
+     * (Android double-cache reconciliation — C1 follow-up).
+     */
+    fun getSimpleCache(): SimpleCache? = simpleCache
+
+    /**
+     * Build a [DataSource.Factory] backed by a [CacheDataSource] when
+     * the cache is enabled; returns `upstreamFactory` unchanged
+     * otherwise. Used by `MediaFactory.enableCaching` to route playback
+     * bytes through the cache. Sibling of [cacheDataSourceFactory] which
+     * takes an explicit `DefaultHttpDataSource.Factory`.
+     */
+    fun wrap(upstreamFactory: DataSource.Factory): DataSource.Factory {
+        val cache = simpleCache ?: return upstreamFactory
+        return CacheDataSource.Factory()
+            .setCache(cache)
+            .setUpstreamDataSourceFactory(upstreamFactory)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
 
     /**
      * Configure (or reconfigure) the cache. Pass `maxBytes <= 0` to disable.

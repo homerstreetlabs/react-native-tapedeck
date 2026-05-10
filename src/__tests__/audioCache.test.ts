@@ -18,6 +18,9 @@ const mockNative = {
     hits: 0,
     misses: 0,
   })),
+  // Used by the playback-path cacheKey threading tests (C1 follow-up).
+  add: jest.fn(async (_tracks: unknown[], _index: number) => 0),
+  load: jest.fn(async (_track: unknown) => 0),
   // unused but required for module loading
   addListener: jest.fn(),
   removeListeners: jest.fn(),
@@ -185,6 +188,108 @@ describe('Audio cache JS layer', () => {
     it('is a noop when no transform is configured', async () => {
       await trackPlayer.configureAudioCache(null);
       expect(trackPlayer.resolveCacheKey('https://x/y')).toBe('https://x/y');
+    });
+  });
+
+  // C1 follow-up: playback-path cache-key threading. When a transform
+  // is configured, `add()` / `load()` ship the resolved key on each
+  // track so the native cache uses the same key as `prefetch()`.
+  describe('playback-path cacheKey threading', () => {
+    it('does not attach cacheKey when no transform is configured', async () => {
+      await trackPlayer.configureAudioCache({ maxBytes: 1024 });
+      await trackPlayer.add({ url: 'https://cdn.example.com/track-1.mp3' });
+      const sentTracks = mockNative.add.mock.calls[0]![0] as Array<
+        Record<string, unknown>
+      >;
+      expect(sentTracks[0]).not.toHaveProperty('cacheKey');
+      // URL is preserved.
+      expect(sentTracks[0]!.url).toBe('https://cdn.example.com/track-1.mp3');
+    });
+
+    it('attaches the transform output as cacheKey on add()', async () => {
+      const transform = jest.fn((url: string) => new URL(url).pathname);
+      await trackPlayer.configureAudioCache({
+        maxBytes: 1024,
+        cacheKeyTransform: transform,
+      });
+      await trackPlayer.add([
+        { url: 'https://cdn.example.com/track-1.mp3?Sig=abc' },
+        { url: 'https://cdn.example.com/track-2.mp3?Sig=def' },
+      ]);
+      const sentTracks = mockNative.add.mock.calls[0]![0] as Array<
+        Record<string, unknown>
+      >;
+      expect(sentTracks[0]!.cacheKey).toBe('/track-1.mp3');
+      expect(sentTracks[1]!.cacheKey).toBe('/track-2.mp3');
+      // URLs are preserved so native can still issue the network fetch.
+      expect(sentTracks[0]!.url).toBe(
+        'https://cdn.example.com/track-1.mp3?Sig=abc'
+      );
+    });
+
+    it('attaches the transform output as cacheKey on load()', async () => {
+      const transform = (url: string) => new URL(url).pathname;
+      await trackPlayer.configureAudioCache({
+        maxBytes: 1024,
+        cacheKeyTransform: transform,
+      });
+      await trackPlayer.load({
+        url: 'https://cdn.example.com/track-9.mp3?Sig=xyz',
+      });
+      const sentTrack = mockNative.load.mock.calls[0]![0] as Record<
+        string,
+        unknown
+      >;
+      expect(sentTrack.cacheKey).toBe('/track-9.mp3');
+      expect(sentTrack.url).toBe('https://cdn.example.com/track-9.mp3?Sig=xyz');
+    });
+
+    it('does not attach cacheKey for local (non-http) URLs', async () => {
+      const transform = jest.fn((u: string) => `key:${u}`);
+      await trackPlayer.configureAudioCache({
+        maxBytes: 1024,
+        cacheKeyTransform: transform,
+      });
+      await trackPlayer.add({ url: 'file:///tmp/local.mp3' });
+      const sentTracks = mockNative.add.mock.calls[0]![0] as Array<
+        Record<string, unknown>
+      >;
+      expect(sentTracks[0]).not.toHaveProperty('cacheKey');
+      expect(transform).not.toHaveBeenCalled();
+    });
+
+    it('drops cacheKey silently when the transform throws', async () => {
+      const transform = () => ''; // empty string -> throws inside resolveCacheKey
+      await trackPlayer.configureAudioCache({
+        maxBytes: 1024,
+        cacheKeyTransform: transform,
+      });
+      await trackPlayer.add({ url: 'https://cdn.example.com/track.mp3' });
+      const sentTracks = mockNative.add.mock.calls[0]![0] as Array<
+        Record<string, unknown>
+      >;
+      // The playback path degrades gracefully — no cacheKey shipped,
+      // but the track still makes it to native so playback proceeds.
+      expect(sentTracks[0]).not.toHaveProperty('cacheKey');
+      expect(sentTracks[0]!.url).toBe('https://cdn.example.com/track.mp3');
+    });
+
+    it('stops attaching cacheKey after configureAudioCache(null)', async () => {
+      const transform = (u: string) => `key:${u}`;
+      await trackPlayer.configureAudioCache({
+        maxBytes: 1024,
+        cacheKeyTransform: transform,
+      });
+      await trackPlayer.add({ url: 'https://x/a.mp3' });
+      let sent = mockNative.add.mock.calls[0]![0] as Array<
+        Record<string, unknown>
+      >;
+      expect(sent[0]!.cacheKey).toBe('key:https://x/a.mp3');
+
+      await trackPlayer.configureAudioCache(null);
+      await trackPlayer.add({ url: 'https://x/b.mp3' });
+      sent = mockNative.add.mock.calls[1]![0] as Array<Record<string, unknown>>;
+      expect(sent[0]).not.toHaveProperty('cacheKey');
     });
   });
 });

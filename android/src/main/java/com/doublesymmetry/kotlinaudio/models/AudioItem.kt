@@ -1,3 +1,9 @@
+// Modified 2026-05-10 for react-native-audio-player: add optional
+// `cacheKey` on `AudioItemOptions` and drive it into Media3's
+// `setCustomCacheKey` on the produced `MediaItem` so the playback
+// path's `CacheDataSource` keys cache spans by the stable JS-side
+// `cacheKeyTransform` output (C1 follow-up).
+
 package com.doublesymmetry.kotlinaudio.models
 
 import android.net.Uri
@@ -27,6 +33,9 @@ open class AudioItem(
             options?.resourceId?.let {
                 putInt("resource-id", it)
             }
+            options?.cacheKey?.let {
+                putString("cache-key", it)
+            }
             putString("type", type.toString())
             putString("uri", audioUrl)
         }
@@ -36,12 +45,18 @@ open class AudioItem(
             .setArtworkUri(Uri.parse(artwork))
             .setExtras(extras)
             .build()
-        return MediaItem.Builder()
+        val builder = MediaItem.Builder()
             .setMediaId(mediaId ?: audioUrl)
             .setUri(audioUrl)
             .setMediaMetadata(mediaMetadata)
             .setTag(this)
-            .build()
+        // C1 follow-up: when a stable cache key is supplied, drive
+        // it into Media3's `customCacheKey` so the `CacheDataSource`
+        // looks up cached spans under the stable key rather than the
+        // (potentially rotating) URL. Falls back to URI-based keying
+        // when null.
+        options?.cacheKey?.let { builder.setCustomCacheKey(it) }
+        return builder.build()
     }
 
     companion object {
@@ -54,7 +69,12 @@ open class AudioItem(
 data class AudioItemOptions(
     val headers: MutableMap<String, String>? = null,
     val userAgent: String? = null,
-    val resourceId: Int? = null
+    val resourceId: Int? = null,
+    // C1 follow-up: optional stable cache key (Option B from
+    // docs/design/audio-cache.md § 3). Threaded into the playback
+    // `DataSpec.key` so prefetch and playback share one cache key
+    // when the host app configures `cacheKeyTransform` JS-side.
+    val cacheKey: String? = null,
 )
 
 enum class MediaType(val value: String) {

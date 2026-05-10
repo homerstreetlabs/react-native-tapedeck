@@ -7,6 +7,11 @@
 // reflect the bumped DefaultLoadControl forward-buffer (B3 follow-up) — the
 // LoadControl is now what makes preloadNext actually warm bytes for the next
 // queued items, since the queue is already given to ExoPlayer via setMediaItems.
+// Modified 2026-05-10 for react-native-audio-player: document the precedence
+// between `setupPlayer({ cacheConfig: { maxCacheSize } })` (legacy) and
+// `configureAudioCache({ maxBytes })` (modern API). Reconciliation lives in
+// `kotlinaudio.players.components.Cache` which now delegates to
+// `AudioCacheManager`. C1 follow-up.
 package com.doublesymmetry.trackplayer.service
 
 import android.annotation.SuppressLint
@@ -234,6 +239,16 @@ class MusicService : HeadlessJsMediaService() {
                 playerOptions?.getDouble(PLAY_BUFFER_KEY)?.toMilliseconds()?.toInt(),
                 playerOptions?.getDouble(BACK_BUFFER_KEY)?.toMilliseconds()?.toInt(),
             ),
+            // Cache size: kotlin-audio's `cacheSizeKb` flows into
+            // `Cache.initCache(...)`, which is now a shim over
+            // `AudioCacheManager`. Precedence (C1 follow-up):
+            //   1. `configureAudioCache({ maxBytes })` — modern API,
+            //      authoritative when both are set.
+            //   2. `setupPlayer({ cacheConfig: { maxCacheSize } })` —
+            //      legacy API; honoured only when (1) hasn't run.
+            // Reconciliation lives in `Cache.initCache`. We still pass
+            // the legacy value through so reconciliation has the
+            // information it needs.
             cacheSizeKb = playerOptions?.getDouble(MAX_CACHE_SIZE_KEY)?.toLong() ?: 0,
             // cellularPreload propagates to the preload helpers below. We do
             // NOT pass it down to kotlin-audio's PlayerOptions to avoid binary

@@ -12,6 +12,11 @@
 // preloader's warm `AVPlayerItem`s swap in on queue advance (B3
 // follow-up). Composition rather than subclass — `QueuedAudioPlayer` is
 // not `open`. No public API change.
+// Modified 2026-05-10 for react-native-audio-player: install
+// `CachePlaybackController` so `AudioCache` is actually consulted on
+// playback (C1 follow-up). The controller is a no-op when the cache is
+// disabled, preserving identical behaviour for apps that never call
+// `configureAudioCache`.
 import Foundation
 import MediaPlayer
 import SwiftAudioEx
@@ -71,6 +76,11 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     // Behaves as a no-op for apps that don't call `preloadNext`.
     private var preloadSwapInController: PreloadSwapInController? = nil
 
+    // C1 follow-up: composition controller that wires `AudioCache.shared`
+    // into the playback path by swapping in a cache-fronted
+    // `AVPlayerItem` on track change. No-op when the cache is disabled.
+    private var cachePlaybackController: CachePlaybackController? = nil
+
     // MARK: - Lifecycle Methods
 
     public override init() {
@@ -85,6 +95,12 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         // the underlying `AVPlayer.currentItem` with a warm
         // `AVPlayerItem` from the preloader when one exists.
         preloadSwapInController = PreloadSwapInController(player: player, preloader: preloader)
+        // C1 follow-up: install the cache-playback controller after the
+        // preload swap-in so they layer correctly when both fire on the
+        // same currentItem change (preload swap-in runs first; cache
+        // controller sees the warm item is already cache-fronted and
+        // bails).
+        cachePlaybackController = CachePlaybackController(player: player, cache: AudioCache.shared)
         player.playWhenReady = false;
         player.event.receiveChapterMetadata.addListener(self, handleAudioPlayerChapterMetadataReceived)
         player.event.receiveTimedMetadata.addListener(self, handleAudioPlayerTimedMetadataReceived)
