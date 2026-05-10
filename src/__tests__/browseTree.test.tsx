@@ -22,19 +22,23 @@ type Listener = (payload: unknown) => void;
 const mockListeners = new Map<string, Set<Listener>>();
 const mockNativeCalls: { name: string; args: unknown[] }[] = [];
 
+// `addEventListener` (and the browse-tree wrapper) routes through
+// `DeviceEventEmitter` after A.1.c — keep `NativeEventEmitter` mocked too so
+// any incidental imports (e.g. test fixtures) don't blow up, but the listener
+// store the test asserts against now lives on `DeviceEventEmitter`.
 jest.mock('react-native', () => {
+  const addListener = (event: string, listener: Listener) => {
+    if (!mockListeners.has(event)) mockListeners.set(event, new Set());
+    mockListeners.get(event)!.add(listener);
+    return {
+      remove: () => mockListeners.get(event)?.delete(listener),
+    };
+  };
   return {
     AppRegistry: { registerHeadlessTask: jest.fn() },
     Platform: { OS: 'ios' },
-    NativeEventEmitter: jest.fn().mockImplementation(() => ({
-      addListener: (event: string, listener: Listener) => {
-        if (!mockListeners.has(event)) mockListeners.set(event, new Set());
-        mockListeners.get(event)!.add(listener);
-        return {
-          remove: () => mockListeners.get(event)?.delete(listener),
-        };
-      },
-    })),
+    DeviceEventEmitter: { addListener },
+    NativeEventEmitter: jest.fn().mockImplementation(() => ({ addListener })),
   };
 });
 

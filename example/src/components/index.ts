@@ -11,3 +11,4 @@ export * from './CacheSheet';
 export * from './SleepTimerDemo';
 export * from './Spacer';
 export * from './AirPlayDemo';
+export * from './BridgelessSmokeTest';

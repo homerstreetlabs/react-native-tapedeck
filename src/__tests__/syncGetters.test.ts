@@ -37,6 +37,10 @@ jest.mock('react-native', () => {
       addListener: jest.fn(() => ({ remove: jest.fn() })),
       removeAllListeners: jest.fn(),
     })),
+    // A.1.c: `addEventListener` now subscribes via `DeviceEventEmitter`.
+    DeviceEventEmitter: {
+      addListener: jest.fn(() => ({ remove: jest.fn() })),
+    },
     Platform: { OS: 'ios', select: (objs: any) => objs.ios },
     AppRegistry: { registerHeadlessTask: jest.fn() },
     Image: { resolveAssetSource: jest.fn(() => null) },

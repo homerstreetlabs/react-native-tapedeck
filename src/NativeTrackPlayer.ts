@@ -4,6 +4,12 @@
 // and setCarPlayTabs for the CarPlay tab-bar root template (D2a).
 // Modified 2026-05-09 for react-native-audio-player: convert `getPlayWhenReady` and
 // `getActiveTrackIndex` to synchronous TurboModule methods (A.1.a).
+// Modified 2026-05-10 for react-native-audio-player: re-export a typed
+// `EventPayloadByEvent` map alongside the spec so JS callers (including the
+// `addEventListener` wrapper in `trackPlayer.ts`) get fully-typed event
+// payloads at the call site without going through `NativeEventEmitter`. Keeps
+// the codegen Spec interface untouched — codegen only consumes the `Spec`
+// interface, not adjacent re-exports — so this is purely additive (A.1.c).
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
 // `UnsafeObject` lives at this codegen-specific path in RN 0.81; the top-level
 // react-native module doesn't re-export it. Linting allows deep imports
@@ -182,3 +188,28 @@ export interface Spec extends TurboModule {
 const module = TurboModuleRegistry.getEnforcing<Spec>('TrackPlayer');
 export const Constants = module?.getConstants();
 export default module;
+
+// Re-export the canonical event-payload schema next to the Spec so JS-side
+// consumers (notably `addEventListener` in `trackPlayer.ts`) can resolve a
+// payload type from an Event name without an explicit cast (A.1.c). The map
+// itself lives in `src/interfaces/events/EventPayloadByEvent.ts` to avoid
+// duplication.
+export type { EventPayloadByEvent } from './interfaces/events/EventPayloadByEvent';
+
+/**
+ * Typed listener signature for a given native event. Resolves to a no-arg
+ * handler when the event has no payload (`never` in `EventPayloadByEvent`).
+ *
+ * Exposed so the JS-side `addEventListener` wrapper and any advanced consumers
+ * that subscribe through `DeviceEventEmitter` directly (rare — public API is
+ * `addEventListener`) get the same typing. (A.1.c)
+ */
+export type TypedEventListener<
+  T extends
+    keyof import('./interfaces/events/EventPayloadByEvent').EventPayloadByEvent,
+> =
+  import('./interfaces/events/EventPayloadByEvent').EventPayloadByEvent[T] extends never
+    ? () => void
+    : (
+        event: import('./interfaces/events/EventPayloadByEvent').EventPayloadByEvent[T]
+      ) => void;
