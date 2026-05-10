@@ -75,7 +75,7 @@ import Network
     }
 
     /// Returns the warmed `AVPlayerItem` for a given URL, if any. Used by
-    /// `PreloadingQueuedAudioPlayer` to hand the warm item to the underlying
+    /// `PreloadSwapInController` to hand the warm item to the underlying
     /// `AVPlayer` on queue advance instead of letting SwiftAudioEx create a
     /// cold one.
     @objc public func warmItem(forURL url: URL) -> AVPlayerItem? {

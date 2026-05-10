@@ -7,9 +7,11 @@
 // Modified 2026-05-09 for react-native-audio-player: add synchronous variants of
 // `getPlayWhenReady` and `getActiveTrackIndex` (A.1.a). Both answer from the
 // QueuedAudioPlayer Swift property held on this module; no AVPlayer dispatch.
-// Modified 2026-05-10 for react-native-audio-player: swap the `QueuedAudioPlayer`
-// for `PreloadingQueuedAudioPlayer` and wire its `preloader` reference (B3 follow-up
-// — warm-item swap-in on queue advance). No public API change.
+// Modified 2026-05-10 for react-native-audio-player: install
+// `PreloadSwapInController` alongside the `QueuedAudioPlayer` so the
+// preloader's warm `AVPlayerItem`s swap in on queue advance (B3
+// follow-up). Composition rather than subclass — `QueuedAudioPlayer` is
+// not `open`. No public API change.
 import Foundation
 import MediaPlayer
 import SwiftAudioEx
@@ -28,12 +30,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     // MARK: - Attributes
 
     private var hasInitialized = false
-    // B3 follow-up: a `QueuedAudioPlayer` subclass that consults the
-    // preloader on queue advance and swaps the warm `AVPlayerItem` into the
-    // underlying `AVPlayer` instead of paying the cold-start cost.
-    // Behaves identically to `QueuedAudioPlayer` for apps that don't call
-    // `preloadNext` (warm lookups simply return nil).
-    private let player = PreloadingQueuedAudioPlayer()
+    private let player = QueuedAudioPlayer()
     private let audioSessionController = AudioSessionController.shared
     private var shouldEmitProgressEvent: Bool = false
     private var shouldResumePlaybackAfterInterruptionEnds: Bool = false
@@ -67,6 +64,12 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
 
     // MARK: - Preloading (B3)
     private let preloader = Preloader()
+    // B3 follow-up: composition controller that listens to the queued
+    // player's `event.currentItem` and swaps a warm `AVPlayerItem` from
+    // the preloader into the underlying `AVPlayer` on queue advance.
+    // Held here so its listener registration outlives any single load.
+    // Behaves as a no-op for apps that don't call `preloadNext`.
+    private var preloadSwapInController: PreloadSwapInController? = nil
 
     // MARK: - Lifecycle Methods
 
@@ -77,10 +80,11 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         preloader.emitter = { [weak self] event, body in
             self?.delegate?.sendEvent(name: event, body: body)
         }
-        // B3 follow-up: hand the preloader to the queued player so it can
-        // swap warm `AVPlayerItem`s into the underlying `AVPlayer` on queue
-        // advance. The reference is weak on the player side.
-        player.preloader = preloader
+        // B3 follow-up: install the swap-in controller on the queued
+        // player. The controller listens for queue advances and replaces
+        // the underlying `AVPlayer.currentItem` with a warm
+        // `AVPlayerItem` from the preloader when one exists.
+        preloadSwapInController = PreloadSwapInController(player: player, preloader: preloader)
         player.playWhenReady = false;
         player.event.receiveChapterMetadata.addListener(self, handleAudioPlayerChapterMetadataReceived)
         player.event.receiveTimedMetadata.addListener(self, handleAudioPlayerTimedMetadataReceived)
