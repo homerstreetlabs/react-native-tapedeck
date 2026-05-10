@@ -1,3 +1,11 @@
+// Modified 2026-05-09 for react-native-audio-player: convert from a
+// Paper-style `SimpleViewManager` to a Fabric-aware view manager
+// implementing the codegen-generated `RNTPCastButtonManagerInterface`
+// and dispatching prop updates through `RNTPCastButtonManagerDelegate`
+// (A.1.b — Fabric-native view components). The view shape, prop
+// surface, and Cast-disabled fallback (`BuildConfig.ENABLE_CAST` +
+// reflective `MediaRouteButton` lookup) are unchanged so consumer apps
+// see the same behavior.
 package com.doublesymmetry.trackplayer.cast
 
 import android.content.Context
@@ -8,18 +16,35 @@ import com.doublesymmetry.trackplayer.BuildConfig
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.uimanager.SimpleViewManager
 import com.facebook.react.uimanager.ThemedReactContext
+import com.facebook.react.uimanager.ViewManagerDelegate
 import com.facebook.react.uimanager.annotations.ReactProp
+import com.facebook.react.viewmanagers.RNTPCastButtonManagerDelegate
+import com.facebook.react.viewmanagers.RNTPCastButtonManagerInterface
 import timber.log.Timber
 
 /**
  * View manager for `<CastButton/>`. Wraps the Cast SDK's `MediaRouteButton`
  * via reflection so that builds without Cast still link cleanly.
  *
+ * On the New Architecture, the codegen-generated
+ * [RNTPCastButtonManagerDelegate] forwards typed prop sets here through
+ * [RNTPCastButtonManagerInterface]; on the legacy architecture the
+ * `@ReactProp` annotations on the interface methods continue to be the
+ * dispatch path. Same view manager class serves both paths.
+ *
  * When Cast is disabled (Gradle flag off, SDK absent) we render an empty
  * [FrameLayout] with `visibility = GONE` to match the JS-side fallback.
  */
 @ReactModule(name = CastButtonViewManager.REACT_CLASS)
-class CastButtonViewManager : SimpleViewManager<FrameLayout>() {
+class CastButtonViewManager :
+    SimpleViewManager<FrameLayout>(),
+    RNTPCastButtonManagerInterface<FrameLayout> {
+
+    private val delegate: ViewManagerDelegate<FrameLayout> =
+        RNTPCastButtonManagerDelegate(this)
+
+    override fun getDelegate(): ViewManagerDelegate<FrameLayout> = delegate
+
     override fun getName(): String = REACT_CLASS
 
     override fun createViewInstance(reactContext: ThemedReactContext): FrameLayout {
@@ -59,7 +84,7 @@ class CastButtonViewManager : SimpleViewManager<FrameLayout>() {
     }
 
     @ReactProp(name = "tintColor", customType = "Color")
-    fun setTintColor(view: FrameLayout, color: Int?) {
+    override fun setTintColor(view: FrameLayout, color: Int?) {
         if (view.childCount == 0) return
         val tint = color ?: Color.WHITE
         try {
@@ -76,10 +101,11 @@ class CastButtonViewManager : SimpleViewManager<FrameLayout>() {
         }
     }
 
-    @ReactProp(name = "size")
-    fun setSize(view: FrameLayout, size: Int?) {
+    @ReactProp(name = "size", defaultInt = 24)
+    override fun setSize(view: FrameLayout, size: Int) {
         if (view.childCount == 0) return
-        val px = ((size ?: 24) * view.resources.displayMetrics.density).toInt()
+        val resolved = if (size > 0) size else 24
+        val px = (resolved * view.resources.displayMetrics.density).toInt()
         val lp = view.getChildAt(0).layoutParams as FrameLayout.LayoutParams
         lp.width = px
         lp.height = px

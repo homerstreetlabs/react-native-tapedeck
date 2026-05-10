@@ -8,8 +8,13 @@
 // (RNAP_CAST_ENABLED defined). When the subspec is absent, the JS-side
 // `CastButton.ios.tsx` falls back to an invisible `<View/>` after
 // detecting the missing view manager via `UIManager.hasViewManagerConfig`.
+//
+// Modified 2026-05-09 for react-native-audio-player: gate behind
+// `!RCT_NEW_ARCH_ENABLED` so the Fabric `RCTViewComponentView`
+// subclass at `RNTPCastButtonComponentView` owns the component name
+// on the new architecture (A.1.b).
 
-#if RNAP_CAST_ENABLED
+#if RNAP_CAST_ENABLED && !defined(RCT_NEW_ARCH_ENABLED)
 
 #import <React/RCTViewManager.h>
 

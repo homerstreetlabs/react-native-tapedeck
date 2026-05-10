@@ -1,28 +1,16 @@
+// Modified 2026-05-09 for react-native-audio-player: switch from
+// `requireNativeComponent` (Paper) to `codegenNativeComponent` (Fabric)
+// for the iOS `<AirPlayRoutePicker/>` view (A.1.b). The native side
+// registers an `RCTViewComponentView` subclass under new arch and keeps
+// the legacy `RCTViewManager` subclass for old-arch fallback; the two
+// share the component name `RNAudioPlayerAirPlayRoutePicker` so this JS
+// shim works on both architectures.
 import { type FC } from 'react';
-import {
-  processColor,
-  requireNativeComponent,
-  type ProcessedColorValue,
-  type ViewProps,
-} from 'react-native';
 
 import type { AirPlayRoutePickerProps } from './AirPlayRoutePicker';
+import NativeAirPlayRoutePicker from './AirPlayRoutePickerNativeComponent';
 
 export type { AirPlayRoutePickerProps } from './AirPlayRoutePicker';
-
-interface NativeAirPlayRoutePickerProps extends ViewProps {
-  tintColor?: ProcessedColorValue | null;
-  activeTintColor?: ProcessedColorValue | null;
-  prioritizesVideoDevices?: boolean;
-}
-
-// `requireNativeComponent` works for both Paper and the legacy interop layer
-// in the New Architecture. The native side registers the view with the same
-// name in `AirPlayRoutePickerViewManager`.
-const NativeAirPlayRoutePicker =
-  requireNativeComponent<NativeAirPlayRoutePickerProps>(
-    'RNAudioPlayerAirPlayRoutePicker'
-  );
 
 /**
  * iOS-only implementation of `AirPlayRoutePicker`.
@@ -40,13 +28,15 @@ export const AirPlayRoutePicker: FC<AirPlayRoutePickerProps> = ({
   prioritizesVideoDevices,
   ...rest
 }) => {
+  // Fabric handles `ColorValue` (string/number/processed object) at the
+  // native side via the codegen-emitted `Props` struct, so the JS-side
+  // `processColor` shim that the Paper version needed is gone — Fabric
+  // accepts the raw `string` and converts it to `UIColor` internally.
   return (
     <NativeAirPlayRoutePicker
       {...rest}
-      tintColor={tintColor != null ? processColor(tintColor) : undefined}
-      activeTintColor={
-        activeTintColor != null ? processColor(activeTintColor) : undefined
-      }
+      tintColor={tintColor}
+      activeTintColor={activeTintColor}
       prioritizesVideoDevices={prioritizesVideoDevices}
     />
   );
