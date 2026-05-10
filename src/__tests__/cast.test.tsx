@@ -136,3 +136,25 @@ describe('Cast — Event payload typing', () => {
     expect(Event.CastDeviceDisconnected).toBe('cast-device-disconnected');
   });
 });
+
+describe('Cast — C2 handoff: public TS surface is unchanged', () => {
+  // The C2 follow-up (Android playback handoff) deliberately adds NO new
+  // public TS API. Local commands (play/pause/seek/skip/setPlayWhenReady)
+  // are routed to the receiver natively when a Cast session is active —
+  // JS callers don't have to opt in. This test pins that contract so a
+  // future PR doesn't accidentally add a new public method without
+  // updating the spec.
+  const trackPlayerExports = jest.requireActual('../trackPlayer');
+
+  it('has not added a new top-level cast* function beyond the four C2 spec methods', () => {
+    const castFnNames = Object.keys(trackPlayerExports)
+      .filter((name) => name.startsWith('cast'))
+      .sort();
+    expect(castFnNames).toEqual([
+      'castConnect',
+      'castDisconnect',
+      'castGetDevices',
+      'castGetState',
+    ]);
+  });
+});
