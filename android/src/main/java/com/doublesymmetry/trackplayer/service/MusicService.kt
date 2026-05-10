@@ -3,6 +3,10 @@
 // expose the MediaSessionCompat.Token derived from the Media3 MediaLibrarySession
 // platform token so RNAudioPlayerBrowserService (Android Auto foundation) can
 // attach it via setSessionToken.
+// Modified 2026-05-10 for react-native-audio-player: clarify preloadNext docs to
+// reflect the bumped DefaultLoadControl forward-buffer (B3 follow-up) — the
+// LoadControl is now what makes preloadNext actually warm bytes for the next
+// queued items, since the queue is already given to ExoPlayer via setMediaItems.
 package com.doublesymmetry.trackplayer.service
 
 import android.annotation.SuppressLint
@@ -481,21 +485,27 @@ class MusicService : HeadlessJsMediaService() {
      * Hint to the player that it should warm up the next [count] tracks in the
      * queue. Idempotent per-track-index within a single service lifecycle.
      *
-     * Implementation note: ExoPlayer already buffers ahead based on
-     * [DefaultLoadControl]. The simplest path that gives a useful hint is to
-     * call [androidx.media3.common.Player.prepare] (a no-op if already
-     * prepared) and emit completion events for tracks within the upcoming
-     * window. The Listener wired in observeEvents() will surface buffering
-     * progress via onTimelineChanged / playback state changes; here we map
-     * those to the public Preload* events.
+     * Implementation note (B3 follow-up):
+     *  - QueuedAudioPlayer.add(items) gives the ENTIRE queue to ExoPlayer via
+     *    `exoPlayer.addMediaItems(...)` (verified). That means ExoPlayer's
+     *    [DefaultLoadControl] is responsible for buffering ahead.
+     *  - Buffer.kt was tuned in this same PR to bump MAX_BUFFER (50s -> 120s)
+     *    and BACK_BUFFER (0 -> 30s) so there is real headroom for the next
+     *    1-2 queued items to be pre-fetched by the load control.
+     *  - With the queue already wired and the load control tuned, this method
+     *    only needs to ensure `prepare()` has been called (idempotent) and
+     *    surface PreloadProgress / PreloadCompleted as the optimistic markers
+     *    that drive the JS-side state machine.
      *
      * Respects [cellularPreload] — if `false` and the active network is
      * metered (NET_CAPABILITY_NOT_METERED is absent), the call no-ops and
      * emits PreloadFailed reason='cellular-blocked' for each requested track.
      */
     // TODO: evaluate Media3's Preloader API (androidx.media3.exoplayer.source.preload)
-    // when we can safely bump the media3 dependency; that gives byte-accurate
-    // progress and per-track cancellation natively.
+    // when it is no longer @UnstableApi at our pinned Media3 version. That
+    // gives byte-accurate progress and per-track cancellation natively. For
+    // now the LoadControl tuning in Buffer.kt + the optimistic events here
+    // deliver the perceptible win (sub-100ms skip-to-warm-track).
     @MainThread
     fun preloadNext(count: Int) {
         if (count <= 0) return

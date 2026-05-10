@@ -1,4 +1,6 @@
 // Preloader.swift
+// Modified 2026-05-10 for react-native-audio-player: add `evictWarmItem(forURL:)` so the
+// queued player can take ownership of a warm `AVPlayerItem` on swap-in (B3 follow-up).
 //
 // Implements the iOS side of Section 4.B3 (Preloading API).
 //
@@ -72,11 +74,24 @@ import Network
         cancelAllInternal()
     }
 
-    /// Returns the warmed `AVPlayerItem` for a given URL, if any. Useful for
-    /// future integration where the queued player swaps in the warm item
-    /// instead of creating a cold one.
+    /// Returns the warmed `AVPlayerItem` for a given URL, if any. Used by
+    /// `PreloadSwapInController` to hand the warm item to the underlying
+    /// `AVPlayer` on queue advance instead of letting SwiftAudioEx create a
+    /// cold one.
     @objc public func warmItem(forURL url: URL) -> AVPlayerItem? {
         return slots.values.first(where: { $0.url == url })?.item
+    }
+
+    /// Drop the warm slot for a URL after the queued player has adopted the
+    /// `AVPlayerItem`. Once the AVPlayer owns the item, the preloader has
+    /// no further reason to keep a reference and holding one would leak.
+    /// Note: this does NOT call `cancelLoading` on the asset because the
+    /// AVPlayer is now actively using it.
+    @objc public func evictWarmItem(forURL url: URL) {
+        guard let slot = slots.values.first(where: { $0.url == url }) else { return }
+        slot.observation?.invalidate()
+        slot.observation = nil
+        slots.removeValue(forKey: slot.trackIndex)
     }
 
     /// Begin preloading `tracks` (each entry: index + URL string). Idempotent

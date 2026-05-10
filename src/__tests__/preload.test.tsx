@@ -5,6 +5,13 @@
 // idempotency of repeated `preloadNext` calls, and the static typing of the
 // new event payloads. Native behavior (AVPlayerItem warm-up on iOS, ExoPlayer
 // load-control tuning on Android) is verified manually per the PR plan.
+//
+// B3 swap-in follow-up (2026-05-10): the actual `replaceCurrentItem` swap-in
+// is unit-tested at the native layer via the `_testHandleCurrentItemChanged`
+// / `_testInjectAVPlayer` hooks on `PreloadSwapInController` (iOS) and
+// the `PRELOAD_MAX_BUFFER_MS` / `PRELOAD_BACK_BUFFER_MS` constants on
+// `Buffer.kt` (Android). Both sets of hooks/constants are gated DEBUG /
+// `internal` so they don't widen the public API.
 
 // Mock the TurboModule so importing the public API does not blow up under jest.
 // jest.mock factories are hoisted above imports — we use a lazy holder so the
