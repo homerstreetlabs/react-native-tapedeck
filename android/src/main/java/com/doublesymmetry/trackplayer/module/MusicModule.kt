@@ -13,9 +13,19 @@
 // `skip*` write paths so the sync read never crosses the @MainThread
 // boundary into ExoPlayer. Staleness window: one main-thread → flow
 // collector hop (typically <1ms).
+// Modified 2026-05-10 for react-native-audio-player: wire the C2 Android
+// playback handoff. After a Cast session connects, the play / pause /
+// seek / skip / setPlayWhenReady JS-bridge methods fan out to
+// `CastBridge` instead of (or in addition to) `MusicService`, so user
+// controls drive the receiver. A `CastPlaybackController` adapter is
+// installed onto the bridge once the foreground service is bound; the
+// adapter snapshots the local player at session-CONNECTED so the bridge
+// can `loadMedia()` the active track on the receiver, and resumes local
+// playback at session-DISCONNECTED.
 package com.doublesymmetry.trackplayer.module
 
 import com.doublesymmetry.trackplayer.cast.CastBridge
+import com.doublesymmetry.trackplayer.cast.CastPlaybackController
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.annotations.ReactModule
 import android.annotation.SuppressLint
@@ -158,7 +168,73 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             mirroredQueueSize = musicService.tracks.size
             mirroredActiveTrackIndex = if (mirroredQueueSize == 0) -1 else musicService.getCurrentTrackIndex()
             startSyncGetterMirrors()
+
+            // Wire the Cast bridge's local-player adapter (C2). The bridge
+            // calls back into this adapter on session-CONNECTED (snapshot
+            // & pause local) and session-DISCONNECTED (seek & resume local).
+            // We install it eagerly so a session that's already live before
+            // setupPlayer completes still gets a clean handoff once the
+            // service binds.
+            installCastPlaybackController()
         }
+    }
+
+    /**
+     * Construct and install the [CastPlaybackController] adapter that
+     * `CastBridge` uses to coordinate the local <-> remote handoff.
+     *
+     * Snapshot reads (`snapshotActiveTrack`, `snapshotPositionMs`,
+     * `snapshotPlayWhenReady`) and the resume path (`resumeLocalAfterCast`)
+     * are all called on the main thread (the Cast SDK invokes its
+     * listeners on the main looper, and the bridge hops via its
+     * `runOnMainSync` helper before invoking us). That's the same thread
+     * `MusicService`'s `@MainThread` accessors require.
+     */
+    private fun installCastPlaybackController() {
+        val controller = object : CastPlaybackController {
+            override fun snapshotActiveTrack(): Bundle? {
+                if (!::musicService.isInitialized) return null
+                return musicService.currentTrack?.originalItem
+            }
+
+            override fun snapshotPositionMs(): Long {
+                if (!::musicService.isInitialized) return 0L
+                val seconds = musicService.getPositionInSeconds()
+                if (seconds.isNaN() || seconds < 0) return 0L
+                return (seconds * 1000.0).toLong()
+            }
+
+            override fun snapshotPlayWhenReady(): Boolean {
+                if (!::musicService.isInitialized) return false
+                return musicService.playWhenReady
+            }
+
+            override fun pauseLocalForCast() {
+                if (!::musicService.isInitialized) return
+                // Don't clear the queue — we need it intact for resume on
+                // disconnect. Just pause; the receiver takes over audio.
+                musicService.pause()
+                mirroredPlayWhenReady = false
+            }
+
+            override fun resumeLocalAfterCast(
+                resumePositionMs: Long,
+                shouldResumePlaying: Boolean,
+            ) {
+                if (!::musicService.isInitialized) return
+                if (resumePositionMs > 0L) {
+                    musicService.seekTo((resumePositionMs / 1000.0).toFloat())
+                }
+                if (shouldResumePlaying) {
+                    musicService.play()
+                    mirroredPlayWhenReady = true
+                } else {
+                    musicService.pause()
+                    mirroredPlayWhenReady = false
+                }
+            }
+        }
+        castBridge.setLocalController(controller)
     }
 
     /**
@@ -202,6 +278,12 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     override fun onServiceDisconnected(name: ComponentName) {
         launchInScope {
             isServiceBound = false
+            // Detach the cast bridge from the (now stale) local player.
+            // A subsequent rebind reinstalls a fresh adapter via
+            // `installCastPlaybackController()`.
+            try {
+                castBridge.setLocalController(null)
+            } catch (_: Throwable) { /* best-effort */ }
         }
     }
 
@@ -463,10 +545,20 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         // audioItemTransition collector will reconcile, but this keeps
         // a synchronous read immediately consistent with the just-issued skip.
         mirroredActiveTrackIndex = index.toInt()
+        // Update the local player's index *and* the local position so a
+        // subsequent disconnect resumes at the new track.
         musicService.skip(index.toInt())
 
         if (initialTime != null && initialTime >= 0) {
             musicService.seekTo(initialTime.toFloat())
+        }
+
+        if (castBridge.isConnected()) {
+            // Re-load the new active track on the receiver. We pause
+            // local first so the briefly-paused-then-skipped state doesn't
+            // resume audio locally before the receiver picks up.
+            musicService.pause()
+            sendActiveTrackToReceiver(initialTime)
         }
 
         callback.resolve(null)
@@ -481,6 +573,11 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             musicService.seekTo(initialTime.toFloat())
         }
 
+        if (castBridge.isConnected()) {
+            musicService.pause()
+            sendActiveTrackToReceiver(initialTime)
+        }
+
         callback.resolve(null)
     }
 
@@ -493,7 +590,24 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             musicService.seekTo(initialTime.toFloat())
         }
 
+        if (castBridge.isConnected()) {
+            musicService.pause()
+            sendActiveTrackToReceiver(initialTime)
+        }
+
         callback.resolve(null)
+    }
+
+    /**
+     * Helper: re-load the local player's active track on the receiver.
+     * Used by `skip*` while casting so the receiver follows the queue
+     * cursor. `initialTime` is honored if provided, else 0.
+     */
+    private fun sendActiveTrackToReceiver(initialTimeSeconds: Double?) {
+        val track = musicService.currentTrack?.originalItem ?: return
+        val positionMs = (((initialTimeSeconds ?: 0.0) * 1000.0).toLong()).coerceAtLeast(0L)
+        // Auto-play on receiver if user was playing locally (mirror == true).
+        castBridge.loadMedia(track, positionMs, mirroredPlayWhenReady)
     }
 
     override fun reset(callback: Promise) = launchInScope {
@@ -515,14 +629,25 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     override fun play(callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
-        musicService.play()
+        if (castBridge.isConnected()) {
+            // Casting: the local player is paused and the receiver owns
+            // playback. Forward the command to the receiver instead of
+            // double-driving local Exo.
+            castBridge.play()
+        } else {
+            musicService.play()
+        }
         callback.resolve(null)
     }
 
     override fun pause(callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
-        musicService.pause()
+        if (castBridge.isConnected()) {
+            castBridge.pause()
+        } else {
+            musicService.pause()
+        }
         callback.resolve(null)
     }
 
@@ -536,14 +661,26 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     override fun seekTo(seconds: Double, callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
-        musicService.seekTo(seconds.toFloat())
+        if (castBridge.isConnected()) {
+            castBridge.seekToMs((seconds * 1000.0).toLong())
+        } else {
+            musicService.seekTo(seconds.toFloat())
+        }
         callback.resolve(null)
     }
 
     override fun seekBy(offset: Double, callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
-        musicService.seekBy(offset.toFloat())
+        if (castBridge.isConnected()) {
+            // The receiver doesn't expose a relative seek; compute from
+            // its own approximate position. Falls through to a no-op if
+            // the receiver hasn't reported a position yet.
+            val currentMs = castBridge.getApproximateStreamPositionMs()
+            castBridge.seekToMs((currentMs + (offset * 1000.0).toLong()).coerceAtLeast(0L))
+        } else {
+            musicService.seekBy(offset.toFloat())
+        }
         callback.resolve(null)
     }
 
@@ -599,7 +736,13 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         // Write-through the mirror so a synchronous `getPlayWhenReady()`
         // immediately after this call returns the just-set value (A.1.a).
         mirroredPlayWhenReady = playWhenReady
-        musicService.playWhenReady = playWhenReady
+        if (castBridge.isConnected()) {
+            // Local Exo stays paused while casting (the bridge already
+            // paused it at session-CONNECTED). Drive the receiver only.
+            castBridge.setPlayWhenReady(playWhenReady)
+        } else {
+            musicService.playWhenReady = playWhenReady
+        }
         callback.resolve(null)
     }
 
