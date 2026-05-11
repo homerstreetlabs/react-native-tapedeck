@@ -9,6 +9,13 @@
 // `getPlayWhenReady` and `getActiveTrackIndex` wrappers — they now return
 // synchronously through JSI (A.1.a). Breaking change: consumers that `await`
 // these getters will see a TS compile error and should drop the `await`.
+// Modified 2026-05-10 for react-native-audio-player: thread the
+// optional `cacheKey` field through `resolveTrackAssets` so the
+// playback path can key the on-disk audio cache by the
+// `cacheKeyTransform` output (Option B from
+// `docs/design/audio-cache.md` § 3 — C1 follow-up). No public API
+// change: `cacheKey` is computed transparently from the existing
+// `AudioCacheConfig.cacheKeyTransform` and shipped alongside the URL.
 // Modified 2026-05-10 for react-native-audio-player: replace
 // `new NativeEventEmitter(NativeTrackPlayer)` with a thin typed wrapper
 // around `DeviceEventEmitter` (A.1.c). `DeviceEventEmitter` is the
@@ -123,10 +130,37 @@ function resolveImportedAsset(id?: number) {
 }
 
 function resolveTrackAssets(track: AddTrack) {
+  const resolvedUrl = resolveImportedAssetOrPath(track.url);
+  // C1 follow-up: when the host app has configured a `cacheKeyTransform`,
+  // compute the stable cache key at `add()`/`load()` time and ship it
+  // alongside the URL. Native uses this to key cache entries — see
+  // `Track.cacheKey` in iOS and the cache key handling in
+  // `MediaFactory` on Android. This implements Option B from
+  // `docs/design/audio-cache.md` § 3, so prefetch keys and playback
+  // keys agree under signed-URL rotation. When no transform is
+  // configured, the field is omitted and native falls back to the
+  // URL string as the key (unchanged behaviour).
+  let cacheKey: string | undefined;
+  if (
+    activeCacheKeyTransform &&
+    typeof resolvedUrl === 'string' &&
+    resolvedUrl.toLowerCase().startsWith('http')
+  ) {
+    try {
+      cacheKey = resolveCacheKey(resolvedUrl);
+    } catch {
+      // If the transform throws (e.g. returns an empty string),
+      // ship the track without a cacheKey rather than failing
+      // playback. Prefetch with the same URL would surface the
+      // same error explicitly to the caller.
+      cacheKey = undefined;
+    }
+  }
   return {
     ...track,
-    url: resolveImportedAssetOrPath(track.url),
+    url: resolvedUrl,
     artwork: resolveImportedAssetOrPath(track.artwork),
+    ...(cacheKey !== undefined ? { cacheKey } : {}),
   };
 }
 

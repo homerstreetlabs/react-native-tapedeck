@@ -110,6 +110,42 @@ change the public API surface of this PR. Reviewers: please confirm Option B
 is the right direction; if not we can pivot to Option A in a follow-up
 without touching the API shipped here.
 
+**Update (C1 follow-up, 2026-05-10).** The playback-path wiring has now
+landed. `resolveTrackAssets` in `trackPlayer.ts` computes the stable
+cache key alongside the URL whenever a `cacheKeyTransform` is configured
+and ships it as a `cacheKey` field on the track. Both natives consume
+it:
+
+- **iOS:** `Track.cacheKey` is read by `CachePlaybackController`, which
+  installs an `AVAssetResourceLoaderDelegate` keyed by `cacheKey`
+  (falling back to the URL when absent).
+- **Android:** `Track.cacheKey` is threaded through
+  `AudioItemOptions.cacheKey` into Media3's
+  `MediaItem.Builder.setCustomCacheKey`, so the shared
+  `CacheDataSource` keys spans by `cacheKey` regardless of URL rotation.
+
+Default URL keying is unchanged when no transform is configured.
+
+### Android double-cache reconciliation (C1 follow-up)
+
+Two SimpleCache surfaces existed in this repo at C1 landing time:
+
+1. `com.doublesymmetry.kotlinaudio.players.components.Cache` — the
+   vendored kotlin-audio cache, configured via
+   `setupPlayer({ cacheConfig: { maxCacheSize } })`. Lived at
+   `cacheDir/RNTP`.
+2. `com.doublesymmetry.trackplayer.cache.AudioCacheManager` — the
+   modern audio-cache backing the public `configureAudioCache(...)` API.
+   Lives at `cacheDir/react-native-audio-player/audio`.
+
+The follow-up reconciles them: `Cache.initCache(context, sizeKb)` is now
+a thin shim over `AudioCacheManager`. Consumers calling
+`setupPlayer({ cacheConfig })` keep working but their bytes land in the
+shared `AudioCacheManager` directory. Precedence when both APIs are
+called: `audioCacheConfig` wins; a one-shot warning is logged so the
+host app can clean up. **No on-disk migration is performed.** Existing
+apps see a clean cache after upgrade and re-fill on first play.
+
 ## 4. HLS / DASH (out of scope for v1)
 
 HLS (`.m3u8`) and DASH (`.mpd`) are chunk-based: a manifest references many

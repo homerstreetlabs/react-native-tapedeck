@@ -1,3 +1,11 @@
+// Modified 2026-05-10 for react-native-audio-player: when the cache
+// argument is null, fall back to the shared `AudioCacheManager`
+// SimpleCache so the playback path actually consults the audio cache
+// (C1 follow-up). This is what closes the
+// "second play has no network activity" acceptance criterion on
+// Android. No behavioural change when both the cache arg is null and
+// `AudioCacheManager` is disabled.
+
 package com.doublesymmetry.kotlinaudio.players.components
 
 import android.content.Context
@@ -26,6 +34,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import com.doublesymmetry.kotlinaudio.utils.isUriLocalFile
+import com.doublesymmetry.trackplayer.cache.AudioCacheManager
 
 
 @OptIn(UnstableApi::class)
@@ -122,13 +131,19 @@ class MediaFactory (
     }
 
     private fun enableCaching(factory: DataSource.Factory): DataSource.Factory {
-        if (cache == null) {
-            return factory
-        } else {
-            return CacheDataSource.Factory()
-                .setCache(cache)
-                .setUpstreamDataSourceFactory(factory)
-                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        }
+        val effectiveCache: SimpleCache = cache
+            // C1 follow-up: when kotlin-audio wasn't seeded with a
+            // cache (modern path — host app called
+            // `configureAudioCache(...)` without
+            // `setupPlayer({ cacheConfig })`), consult the shared
+            // `AudioCacheManager` SimpleCache so the playback path is
+            // still routed through the cache. When that's also null
+            // (cache disabled), skip wrapping entirely.
+            ?: AudioCacheManager.getSimpleCache()
+            ?: return factory
+        return CacheDataSource.Factory()
+            .setCache(effectiveCache)
+            .setUpstreamDataSourceFactory(factory)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 }

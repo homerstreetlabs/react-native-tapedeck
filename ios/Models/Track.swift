@@ -5,6 +5,11 @@
 //  Created by David Chavez on 12.08.17.
 //  Copyright © 2017 David Chavez. All rights reserved.
 //
+// Modified 2026-05-10 for react-native-audio-player: add optional
+// `cacheKey` carried from JS so the audio-cache playback path (C1
+// follow-up) can key cache entries by something other than the URL
+// (e.g. an opaque content hash for rotating signed URLs). See
+// docs/design/audio-cache.md § 3 — Option B.
 
 import Foundation
 import MediaPlayer
@@ -27,6 +32,13 @@ class Track: AudioItem, TimePitching, AssetOptionsProviding {
     let pitchAlgorithm: String?
     var isLiveStream: Bool?
 
+    /// Optional stable cache key (C1 follow-up). When the JS layer has
+    /// a `cacheKeyTransform` configured, it computes the resolved key
+    /// at `add()` / `load()` time and ships it alongside the URL so
+    /// the playback-path cache uses the same key as `prefetch`. When
+    /// absent, the cache keys by the URL string.
+    var cacheKey: String?
+
     var album: String?
     var artwork: MPMediaItemArtwork?
 
@@ -38,6 +50,7 @@ class Track: AudioItem, TimePitching, AssetOptionsProviding {
         self.headers = dictionary["headers"] as? [String: Any]
         self.userAgent = dictionary["userAgent"] as? String
         self.pitchAlgorithm = dictionary["pitchAlgorithm"] as? String
+        self.cacheKey = dictionary["cacheKey"] as? String
 
         updateMetadata(dictionary: dictionary);
     }
