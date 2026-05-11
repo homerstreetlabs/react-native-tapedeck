@@ -1,9 +1,15 @@
+// Modified 2026-05-11 for react-native-audio-player: D1b — handle
+// `"search:"`-prefixed parentIds and return matching demo nodes so Android
+// Auto's voice-search UI renders results in the dashboard.
 import { Platform } from 'react-native';
-import TrackPlayer, { type BrowseNode } from 'react-native-audio-player';
+import TrackPlayer, {
+  BROWSE_SEARCH_PARENT_ID_PREFIX,
+  type BrowseNode,
+} from 'react-native-audio-player';
 
 /**
  * Demo browse tree for D1a (Android Auto foundation) + D2a (CarPlay
- * foundation).
+ * foundation) + D1b (Android Auto voice-search results).
  *
  * Tree shape:
  *   root
@@ -12,6 +18,10 @@ import TrackPlayer, { type BrowseNode } from 'react-native-audio-player';
  *     │     └── ep-2    (playable)
  *     └── cat-music     (browsable)
  *           └── trk-1   (playable)
+ *
+ * Search:
+ *   parentId = "search:<query>" → case-insensitive substring match
+ *   against the demo `title` + `subtitle` fields. Returns up to 25 hits.
  *
  * The same resolver feeds Android Auto's `MediaBrowserService` and
  * CarPlay's `CPListTemplate`/`CPTabBarTemplate`. On iOS we additionally
@@ -52,7 +62,23 @@ export const RegisterBrowseTreeDemo = async (): Promise<void> => {
     },
   ];
 
-  await TrackPlayer.setBrowseTree('root', async (parentId) => {
+  // Pool of every playable demo node, used to power voice-search.
+  const allPlayables: BrowseNode[] = [...news, ...music];
+
+  await TrackPlayer.setBrowseTree('root', async (parentId, query) => {
+    if (parentId.startsWith(BROWSE_SEARCH_PARENT_ID_PREFIX)) {
+      // Prefer the explicit `query` arg (D1b); fall back to slicing the
+      // prefix for forward-compat with older builds.
+      const raw =
+        query ?? parentId.slice(BROWSE_SEARCH_PARENT_ID_PREFIX.length);
+      const needle = raw.trim().toLowerCase();
+      if (needle.length === 0) return [];
+      const hits = allPlayables.filter((node) => {
+        const hay = `${node.title} ${node.subtitle ?? ''}`.toLowerCase();
+        return hay.includes(needle);
+      });
+      return hits.slice(0, 25);
+    }
     switch (parentId) {
       case 'root':
         return [
