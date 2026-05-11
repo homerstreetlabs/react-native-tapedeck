@@ -22,9 +22,9 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.exoplayer.source.preload.BasePreloadManager
 import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
 import androidx.media3.exoplayer.source.preload.PreloadException
+import androidx.media3.exoplayer.source.preload.PreloadManagerListener
 import androidx.media3.exoplayer.source.preload.TargetPreloadStatusControl
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import timber.log.Timber
@@ -188,7 +188,7 @@ class Media3PreloadController(
         val loadControl: LoadControl = DefaultLoadControl.Builder()
             .setAllocator(DefaultAllocator(true, C_DEFAULT_ALLOCATION_BYTES))
             .build()
-        val listener = object : BasePreloadManager.Listener {
+        val listener = object : PreloadManagerListener {
             override fun onCompleted(mediaItem: MediaItem) {
                 val index = findIndex(mediaItem) ?: return
                 val entry = active[index] ?: return
@@ -207,18 +207,19 @@ class Media3PreloadController(
                 callbacks.onFailed(index, exception.message ?: exception.javaClass.simpleName)
             }
         }
-        val statusControl = TargetPreloadStatusControl<Int> { rank ->
-            // Same target for every rank: prepare the source up through the
-            // 30-second mark. Media3 will skip work for ranks already past
-            // the target on every `invalidate()`. We use the
-            // STAGE_LOADED_FOR_DURATION_MS stage which is the documented
-            // 1.8.0 surface for "have N ms of media ready to play".
-            DefaultPreloadManager.Status(
-                DefaultPreloadManager.Status.STAGE_LOADED_FOR_DURATION_MS,
-                PRELOAD_DURATION_MS,
-            )
-        }
-        val manager = DefaultPreloadManager.Builder<Int>(context, statusControl)
+        val statusControl =
+            TargetPreloadStatusControl<Int, DefaultPreloadManager.PreloadStatus> { _ ->
+                // Same target for every rank: prepare the source up through
+                // the 30-second mark. Media3 will skip work for ranks
+                // already past the target on every `invalidate()`. We use
+                // the STAGE_LOADED_FOR_DURATION_MS stage — the documented
+                // 1.8.0 surface for "have N ms of media ready to play".
+                DefaultPreloadManager.PreloadStatus(
+                    DefaultPreloadManager.PreloadStatus.STAGE_LOADED_FOR_DURATION_MS,
+                    PRELOAD_DURATION_MS,
+                )
+            }
+        val manager = DefaultPreloadManager.Builder(context, statusControl)
             .setMediaSourceFactory(mediaSourceFactory)
             .setRenderersFactory(renderersFactory)
             .setLoadControl(loadControl)

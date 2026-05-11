@@ -565,7 +565,8 @@ class MusicService : HeadlessJsMediaService() {
         for (i in startIndex until endIndex) {
             // Idempotency: skip if we've already requested preload for this index.
             if (!preloadedIndices.add(i)) continue
-            val mediaItem = mediaItemForTrack(i) ?: run {
+            val mediaItem = mediaItemForTrack(i)
+            if (mediaItem == null) {
                 // No URI we can hand to Media3 (raw resource, malformed, …).
                 // Roll back the dedupe entry and surface a failure so JS
                 // can react instead of waiting indefinitely.
