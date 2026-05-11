@@ -16,13 +16,19 @@
 // `docs/design/audio-cache.md` § 3 — C1 follow-up). No public API
 // change: `cacheKey` is computed transparently from the existing
 // `AudioCacheConfig.cacheKeyTransform` and shipped alongside the URL.
+// Modified 2026-05-11 for react-native-audio-player: D1b — extend the
+// `setBrowseTree` resolver wrapper to surface the optional `query` payload
+// field on `BrowseChildrenRequested` and to decode it from a
+// `"search:"`-prefixed `parentId`, so resolvers can return search results
+// for Android Auto's `MediaBrowserService.onSearch` hand-off. Pure JS
+// change: no new TS API surface — the existing `setBrowseTree(...)` /
+// `provideBrowseChildren(...)` plumbing carries search lookups.
 // Modified 2026-05-11 for react-native-audio-player: D2b CarPlay polish —
 // thread the optional `searchTemplate` boolean through `setCarPlayTabs`
 // validation so consumer apps can opt into a `CPSearchTemplate` on a
 // per-tab basis. The native side reads the flag; the search results are
-// routed through the existing `BrowseChildrenRequested` plumbing with a
-// `parentId = "search:<query>"` convention shared with Android Auto's
-// D1b path — see `src/interfaces/Browse.ts` for the full doc.
+// routed through the same `BrowseChildrenRequested` plumbing with a
+// `parentId = "search:<query>"` convention shared with Android Auto.
 // Modified 2026-05-10 for react-native-audio-player: replace
 // `new NativeEventEmitter(NativeTrackPlayer)` with a thin typed wrapper
 // around `DeviceEventEmitter` (A.1.c). `DeviceEventEmitter` is the
@@ -39,6 +45,7 @@ import { AppRegistry, DeviceEventEmitter, Platform } from 'react-native';
 import type { EmitterSubscription } from 'react-native';
 
 import { Event, RepeatMode } from './constants';
+import { BROWSE_SEARCH_PARENT_ID_PREFIX } from './interfaces/Browse';
 import type {
   AddTrack,
   AudioCacheConfig,
@@ -853,11 +860,28 @@ export async function setBrowseTree(
   browseResolverSubscription = subscribeNative(
     Event.BrowseChildrenRequested,
     async (...args: unknown[]) => {
-      const payload = args[0] as { parentId: string; requestId: number };
+      const payload = args[0] as {
+        parentId: string;
+        requestId: number;
+        query?: string;
+      };
       const { parentId, requestId } = payload;
+      // D1b: Android Auto's voice-search hand-off is encoded as a
+      // `"search:"`-prefixed parentId. The native side also ships the raw
+      // query in the event payload so resolvers don't have to re-parse it;
+      // fall back to slicing the prefix off the parentId for forward-compat
+      // with older native builds (or future hosts that emit only one of
+      // the two).
+      let query: string | undefined = payload.query;
+      if (
+        query === undefined &&
+        parentId.startsWith(BROWSE_SEARCH_PARENT_ID_PREFIX)
+      ) {
+        query = parentId.slice(BROWSE_SEARCH_PARENT_ID_PREFIX.length);
+      }
       let children: BrowseNode[] = [];
       try {
-        children = (await resolver(parentId)) ?? [];
+        children = (await resolver(parentId, query)) ?? [];
       } catch {
         // Swallow resolver errors — return an empty list so the dashboard
         // shows a graceful empty state instead of hanging.

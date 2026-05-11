@@ -1,3 +1,7 @@
+// Modified 2026-05-11 for react-native-audio-player: D1b — the
+// `BrowseResolver` signature gained an optional second `query` argument,
+// so the D2a regression test's expectation now asserts both positional
+// args explicitly.
 /**
  * Tests for the JS-side `setCarPlayTabs` API (D2a — CarPlay foundation)
  * and the D2b polish layer (per-tab search opt-in, `search:<query>`
@@ -230,7 +234,9 @@ describe('setBrowseTree round-trip on iOS (D2a regression)', () => {
     // the root; the resolver-wrapper should reply via provideBrowseChildren.
     for (const l of set!) l({ parentId: 'root', requestId: 7 });
     await new Promise((r) => setImmediate(r));
-    expect(resolver).toHaveBeenCalledWith('root');
+    // D1b: resolver signature is `(parentId, query?)` — non-search
+    // requests get `undefined` as the second arg.
+    expect(resolver).toHaveBeenCalledWith('root', undefined);
     const calls = findCall('provideBrowseChildren');
     expect(calls).toHaveLength(1);
     expect(calls[0]!.args[0]).toBe(7);
@@ -280,7 +286,8 @@ describe('CarPlay search parentId round-trip (D2b)', () => {
     expect(set?.size).toBe(1);
     for (const l of set!) l({ parentId: 'search:jazz', requestId: 42 });
     await new Promise((r) => setImmediate(r));
-    expect(resolver).toHaveBeenCalledWith('search:jazz');
+    // D1b: resolver also receives the decoded query as a second arg.
+    expect(resolver).toHaveBeenCalledWith('search:jazz', 'jazz');
     const calls = findCall('provideBrowseChildren');
     expect(calls).toHaveLength(1);
     expect(calls[0]!.args[0]).toBe(42);
@@ -305,7 +312,7 @@ describe('CarPlay search parentId round-trip (D2b)', () => {
     const set = getMockListeners().get(Event.BrowseChildrenRequested);
     for (const l of set!) l({ parentId: 'search:nothing', requestId: 99 });
     await new Promise((r) => setImmediate(r));
-    expect(resolver).toHaveBeenCalledWith('search:nothing');
+    expect(resolver).toHaveBeenCalledWith('search:nothing', 'nothing');
     const calls = findCall('provideBrowseChildren');
     expect(calls).toHaveLength(1);
     expect(calls[0]!.args[0]).toBe(99);

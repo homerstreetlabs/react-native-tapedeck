@@ -1,3 +1,6 @@
+// Modified 2026-05-11 for react-native-audio-player: document the
+// `"search:"` parentId convention used by D1b (Android Auto search-result
+// browse tree) and surface the optional `query` argument on `BrowseResolver`.
 /**
  * Browse tree types for in-car media surfaces (Android Auto, CarPlay).
  *
@@ -30,7 +33,9 @@
  *
  * Using `parentId.startsWith('search:')` rather than a separate event
  * gives both surfaces a single hand-off shape and avoids fanning out the
- * resolver signature.
+ * resolver signature. The reserved prefix `"search:"` should not be used
+ * as a static node id by host apps. Returning an empty list surfaces a
+ * "no results" state — the dashboard does not hang.
  */
 export interface BrowseNode {
   /** Stable identifier for this node. Used by Android Auto / CarPlay to
@@ -54,11 +59,27 @@ export interface BrowseNode {
 }
 
 /**
+ * Reserved prefix used to encode voice-search queries inside a `parentId`
+ * passed to a {@link BrowseResolver}. Exported so host apps can compare
+ * against it without hard-coding the literal. See the "Search (D1b)"
+ * section of this file's top-level doc comment.
+ */
+export const BROWSE_SEARCH_PARENT_ID_PREFIX = 'search:';
+
+/**
  * Lazy resolver invoked when the dashboard expands a parent node. The
  * resolver is called in JS in response to a native `BrowseChildrenRequested`
  * event and must return the children for the given parent id.
+ *
+ * For voice-search requests (Android Auto, D1b), `parentId` is the
+ * encoded form `"search:" + query`, and the same query is also passed as
+ * the optional second argument for convenience. The two are equivalent —
+ * use whichever feels more natural at the call site.
  */
-export type BrowseResolver = (parentId: string) => Promise<BrowseNode[]>;
+export type BrowseResolver = (
+  parentId: string,
+  query?: string
+) => Promise<BrowseNode[]>;
 
 /**
  * Top-level tab descriptor for the CarPlay root template (D2a).
