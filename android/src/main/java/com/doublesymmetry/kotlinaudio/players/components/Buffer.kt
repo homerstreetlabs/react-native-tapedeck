@@ -2,6 +2,11 @@
 // Modified 2026-05-10 for react-native-audio-player: bump default forward & back buffer
 // to give ExoPlayer headroom to prefetch the next 1-2 queued items (B3 follow-up). The
 // host's `bufferOptions` (PlayerOptions / setupPlayer) still wins when supplied.
+// Apache License 2.0 — Modified 2026-05-11 for react-native-audio-player: the
+// "evaluate Media3's Preloader API later" TODO is now resolved — the
+// `Media3PreloadController` adopts `DefaultPreloadManager` directly. The
+// LoadControl tuning here stays as the active-playback path's buffer
+// policy; the two systems are complementary (see kdoc below).
 package com.doublesymmetry.kotlinaudio.players.components
 
 import androidx.annotation.OptIn
@@ -49,20 +54,17 @@ import com.doublesymmetry.kotlinaudio.models.BufferOptions
  * The host can still override any of these via `playerOptions.minBuffer /
  * maxBuffer / playBuffer / backBuffer`, which is the public knob.
  *
- * Why not Media3's `Preloader` API? Per spec: "Pick simple-tune first;
- * document why." Media3's preload package
- * (`androidx.media3.exoplayer.source.preload.Preloader`) is marked
- * `@UnstableApi` and the version we're pinned to may not yet expose a
- * stable surface. Tuning the load control delivers the perceptible
- * win (preloaded next-track plays sub-100ms after skip on Wi-Fi) with
- * substantially less risk of dependency churn. The TODO below tracks
- * a future evaluation pass.
+ * Relationship to the Preloader. As of 2026-05-11 the B3 follow-up has
+ * adopted Media3 1.8.0's
+ * `androidx.media3.exoplayer.source.preload.DefaultPreloadManager` — see
+ * `com.doublesymmetry.trackplayer.cache.Media3PreloadController`. That
+ * preloader runs **alongside** the LoadControl below: the preloader warms
+ * the head (~30 s) of upcoming queued tracks into the shared on-disk
+ * cache; the LoadControl owns the steady-state in-RAM buffer window
+ * around the currently playing item. The two systems together deliver
+ * the "preload then skip is sub-100 ms" acceptance — the cache hit
+ * provides the bytes, the LoadControl provides the decoded frames.
  */
-// TODO(B3 follow-up): re-evaluate Media3's Preloader API
-// (androidx.media3.exoplayer.source.preload.Preloader) once we're on a
-// Media3 version where it ships with `@OptIn`-only stability. That gives
-// per-track byte-accurate progress and per-track cancellation. For now
-// the LoadControl-tuning approach below is sufficient and zero-risk.
 @OptIn(UnstableApi::class)
 fun setupBuffer(bufferConfig: BufferOptions): DefaultLoadControl {
     val multiplier = DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS / DEFAULT_BUFFER_FOR_PLAYBACK_MS

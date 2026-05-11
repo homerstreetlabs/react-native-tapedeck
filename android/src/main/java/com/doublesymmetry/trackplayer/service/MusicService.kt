@@ -12,6 +12,12 @@
 // `configureAudioCache({ maxBytes })` (modern API). Reconciliation lives in
 // `kotlinaudio.players.components.Cache` which now delegates to
 // `AudioCacheManager`. C1 follow-up.
+// Apache License 2.0 — Modified 2026-05-11 for react-native-audio-player:
+// adopt Media3 1.8.0's `DefaultPreloadManager` for the preloading API
+// (B3 follow-up). `preloadNext(count)` now wires each upcoming track
+// into a real per-track preload session with byte-accurate progress
+// (read from the shared `SimpleCache`) and `cancelPreload()` actually
+// aborts in-flight fetches. The optimistic-emission code path is gone.
 package com.doublesymmetry.trackplayer.service
 
 import android.annotation.SuppressLint
@@ -44,7 +50,10 @@ import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionResult
 import com.doublesymmetry.kotlinaudio.models.*
 import com.doublesymmetry.kotlinaudio.players.QueuedAudioPlayer
+import com.doublesymmetry.kotlinaudio.players.components.MediaFactory
 import com.doublesymmetry.trackplayer.HeadlessJsMediaService
+import com.doublesymmetry.trackplayer.cache.AudioCacheManager
+import com.doublesymmetry.trackplayer.cache.Media3PreloadController
 import com.doublesymmetry.trackplayer.extensions.NumberExt.Companion.toMilliseconds
 import com.doublesymmetry.trackplayer.extensions.NumberExt.Companion.toSeconds
 import com.doublesymmetry.trackplayer.extensions.asLibState
@@ -166,8 +175,15 @@ class MusicService : HeadlessJsMediaService() {
     var cellularPreload: Boolean = false
 
     // Indices of tracks for which a preload has been requested in this lifecycle.
-    // Used to dedupe repeated preloadNext() calls (idempotency).
+    // Used to dedupe repeated preloadNext() calls (idempotency). Mirrors the
+    // active-rank set in [preloadController]; we keep the local set so dedupe
+    // works even before [preloadController] is lazily created.
     private val preloadedIndices: MutableSet<Int> = mutableSetOf()
+
+    // Media3 1.8.0 preloader. Lazily created on the first non-blocked
+    // [preloadNext] call so apps that never preload pay no native cost.
+    // Lifecycle: released from [onDestroy]. See [Media3PreloadController].
+    private var preloadController: Media3PreloadController? = null
 
     val tracks: List<Track>
         get() = player.items.map { (it as TrackAudioItem).track }
@@ -500,27 +516,30 @@ class MusicService : HeadlessJsMediaService() {
      * Hint to the player that it should warm up the next [count] tracks in the
      * queue. Idempotent per-track-index within a single service lifecycle.
      *
-     * Implementation note (B3 follow-up):
-     *  - QueuedAudioPlayer.add(items) gives the ENTIRE queue to ExoPlayer via
-     *    `exoPlayer.addMediaItems(...)` (verified). That means ExoPlayer's
-     *    [DefaultLoadControl] is responsible for buffering ahead.
-     *  - Buffer.kt was tuned in this same PR to bump MAX_BUFFER (50s -> 120s)
-     *    and BACK_BUFFER (0 -> 30s) so there is real headroom for the next
-     *    1-2 queued items to be pre-fetched by the load control.
-     *  - With the queue already wired and the load control tuned, this method
-     *    only needs to ensure `prepare()` has been called (idempotent) and
-     *    surface PreloadProgress / PreloadCompleted as the optimistic markers
-     *    that drive the JS-side state machine.
+     * Implementation (B3 follow-up, 2026-05-11):
+     *  - Each upcoming track is registered with a [Media3PreloadController]
+     *    that wraps Media3 1.8.0's [androidx.media3.exoplayer.source.preload.DefaultPreloadManager].
+     *  - The preloader's `MediaSource.Factory` is the same `MediaFactory`
+     *    used by the live player, seeded with the shared
+     *    [AudioCacheManager] `SimpleCache` — so any bytes fetched land in
+     *    the on-disk cache and are consumed by playback without a second
+     *    round-trip (closes the C1 integration on the preload path).
+     *  - [PreloadProgress] is emitted at ~10 Hz from the active-rank
+     *    poll loop in the controller; `bytesLoaded` is read from the
+     *    cache directly (byte-accurate). [PreloadCompleted] fires once
+     *    the preloader hits its target status; [PreloadFailed] fires on
+     *    any preload error.
+     *
+     *  The [DefaultLoadControl] tuning in `Buffer.kt` is still active for
+     *  the live-playback path — the two systems are independent: the
+     *  load control owns the steady-state buffer window around the
+     *  current item, while the preloader warms the head of upcoming
+     *  items so a `skip()` resolves to a buffer hit.
      *
      * Respects [cellularPreload] — if `false` and the active network is
      * metered (NET_CAPABILITY_NOT_METERED is absent), the call no-ops and
      * emits PreloadFailed reason='cellular-blocked' for each requested track.
      */
-    // TODO: evaluate Media3's Preloader API (androidx.media3.exoplayer.source.preload)
-    // when it is no longer @UnstableApi at our pinned Media3 version. That
-    // gives byte-accurate progress and per-track cancellation natively. For
-    // now the LoadControl tuning in Buffer.kt + the optimistic events here
-    // deliver the perceptible win (sub-100ms skip-to-warm-track).
     @MainThread
     fun preloadNext(count: Int) {
         if (count <= 0) return
@@ -542,25 +561,30 @@ class MusicService : HeadlessJsMediaService() {
             return
         }
 
+        val controller = ensurePreloadController()
         for (i in startIndex until endIndex) {
             // Idempotency: skip if we've already requested preload for this index.
             if (!preloadedIndices.add(i)) continue
-            val progressBundle = Bundle().apply {
-                putInt("trackIndex", i)
-                putInt("bytesLoaded", 0)
+            val mediaItem = mediaItemForTrack(i) ?: run {
+                // No URI we can hand to Media3 (raw resource, malformed, …).
+                // Roll back the dedupe entry and surface a failure so JS
+                // can react instead of waiting indefinitely.
+                preloadedIndices.remove(i)
+                val bundle = Bundle().apply {
+                    putInt("trackIndex", i)
+                    putString("reason", "unknown")
+                    putString("error", "no preloadable media URI")
+                }
+                emit(MusicEvents.PRELOAD_FAILED, bundle)
+                continue
             }
-            emit(MusicEvents.PRELOAD_PROGRESS, progressBundle)
-            // ExoPlayer's load control will buffer the upcoming items as part
-            // of normal queue prefetch. We surface "completion" optimistically
-            // because granular byte progress is not exposed by the public
-            // Player API — see TODO above. Apps that need byte-accurate
-            // progress can listen for onIsLoadingChanged after Media3 upgrade.
-            val completedBundle = Bundle().apply { putInt("trackIndex", i) }
-            emit(MusicEvents.PRELOAD_COMPLETED, completedBundle)
+            controller.preload(i, mediaItem)
         }
 
-        // Make sure the player is prepared so the load control begins
-        // buffering the upcoming items eagerly.
+        // Make sure the player is prepared so the active-playback load
+        // control also begins buffering. The preloader runs independently
+        // but `prepare()` is required for the playback path to be ready
+        // when the user finally skips.
         if (player.exoPlayer.playbackState == Player.STATE_IDLE) {
             player.prepare()
         }
@@ -568,17 +592,101 @@ class MusicService : HeadlessJsMediaService() {
 
     /**
      * Cancel any in-flight preload work tracked via [preloadNext]. Already-
-     * buffered data is retained in the player's load control. Pending preloads
-     * we have not yet announced are forgotten so a subsequent [preloadNext]
-     * can re-issue them.
+     * buffered data is retained in the shared on-disk cache (Media3's
+     * `DefaultPreloadManager` does not evict on `remove`). Pending dedupe
+     * entries are cleared so a subsequent [preloadNext] can re-issue them.
      */
     @MainThread
     fun cancelPreload() {
         preloadedIndices.clear()
-        // Bytes already buffered by DefaultLoadControl remain. There is no
-        // public ExoPlayer call to "stop loading without stopping playback";
-        // for stronger cancellation, future work can move to Media3's
-        // Preloader API.
+        preloadController?.cancelAll()
+    }
+
+    /**
+     * Build a [MediaItem] for a queued track suitable for handing to the
+     * preload manager. Returns `null` for items that don't have a usable
+     * URI (e.g. raw resources, which are local already and don't benefit
+     * from preload). The `customCacheKey` is set from the track's
+     * `cacheKey` when present so the preloaded bytes are keyed the same
+     * way `MediaFactory` keys them on the playback path.
+     *
+     * Important: kotlin-audio's [MediaFactory] reads the URI / headers /
+     * user-agent / type from `mediaItem.mediaMetadata.extras` (the legacy
+     * shape used by `TrackAudioItem.toMediaItem()`), not from
+     * `localConfiguration`. We populate those keys here so that the same
+     * factory can serve both the live-playback path and this preloader.
+     */
+    private fun mediaItemForTrack(index: Int): MediaItem? {
+        val track = tracks.getOrNull(index) ?: return null
+        val uri = track.uri ?: return null
+        // Skip raw-resource and local URIs — they're already on-disk and
+        // routing them through the preload manager doesn't save anything.
+        val scheme = uri.scheme?.lowercase()
+        if (scheme == null || scheme == "android.resource" || scheme == "file" || scheme == "content") {
+            return null
+        }
+        val extras = Bundle().apply {
+            putString("uri", uri.toString())
+            track.userAgent?.let { putString("user-agent", it) }
+            track.headers?.let { putSerializable("headers", it) }
+            // type: "default" | "dash" | "hls" | "smoothstreaming" — matches
+            // MediaFactory.createMediaSource branching.
+            putString("type", track.type.name.lowercase())
+            // resource-id absent => MediaFactory treats it as 0 / non-raw.
+        }
+        val metadata = androidx.media3.common.MediaMetadata.Builder()
+            .setExtras(extras)
+            .build()
+        val builder = MediaItem.Builder()
+            .setUri(uri)
+            .setMediaMetadata(metadata)
+            // Stable id so the preload manager and the live player can
+            // route to the same source (and our [findIndex] lookup works
+            // across MediaItem instances that share the same id+uri).
+            .setMediaId("preload-${track.queueId}-$index")
+        track.cacheKey?.let { builder.setCustomCacheKey(it) }
+        return builder.build()
+    }
+
+    private fun ensurePreloadController(): Media3PreloadController {
+        preloadController?.let { return it }
+        // Share the same MediaSource.Factory the live player uses — same
+        // headers / user-agent / cache routing — by constructing a
+        // [MediaFactory] seeded with the shared on-disk cache. We don't
+        // reuse the player's instance directly because Media3 requires
+        // an unattached factory to build a `DefaultPreloadManager`.
+        val mediaSourceFactory = MediaFactory(this, AudioCacheManager.getSimpleCache())
+        val callbacks = object : Media3PreloadController.Callbacks {
+            override fun onProgress(trackIndex: Int, bytesLoaded: Long, bytesTotal: Long?) {
+                val bundle = Bundle().apply {
+                    putInt("trackIndex", trackIndex)
+                    putDouble("bytesLoaded", bytesLoaded.toDouble())
+                    if (bytesTotal != null && bytesTotal > 0L) {
+                        putDouble("bytesTotal", bytesTotal.toDouble())
+                    }
+                }
+                emit(MusicEvents.PRELOAD_PROGRESS, bundle)
+            }
+
+            override fun onCompleted(trackIndex: Int) {
+                val bundle = Bundle().apply { putInt("trackIndex", trackIndex) }
+                emit(MusicEvents.PRELOAD_COMPLETED, bundle)
+            }
+
+            override fun onFailed(trackIndex: Int, error: String?) {
+                // Drop the dedupe entry so the host can retry the same index.
+                preloadedIndices.remove(trackIndex)
+                val bundle = Bundle().apply {
+                    putInt("trackIndex", trackIndex)
+                    putString("reason", "network")
+                    if (error != null) putString("error", error)
+                }
+                emit(MusicEvents.PRELOAD_FAILED, bundle)
+            }
+        }
+        val controller = Media3PreloadController(this, mediaSourceFactory, callbacks)
+        preloadController = controller
+        return controller
     }
 
     private fun isActiveNetworkMetered(): Boolean {
@@ -952,6 +1060,13 @@ class MusicService : HeadlessJsMediaService() {
             mediaSession.release()
             player.destroy()
         }
+
+        // B3 follow-up: release the Media3 preload manager. Safe when
+        // [preloadController] was never created (cellularPreload-blocked
+        // or simply unused).
+        preloadController?.release()
+        preloadController = null
+        preloadedIndices.clear()
 
         progressUpdateJob?.cancel()
         super.onDestroy()
