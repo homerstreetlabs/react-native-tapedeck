@@ -1,5 +1,10 @@
 // RNAudioPlayerCarPlayBridge.m
 //
+// Modified 2026-05-11 for react-native-audio-player: D2b adds the
+// `notifyPlaybackStarted` hook which the TurboModule's `play:` method
+// calls so the scene delegate can push `CPNowPlayingTemplate` onto the
+// CarPlay navigation stack.
+//
 // See header for design notes. Key invariants:
 // - Singleton, lazily allocated via dispatch_once.
 // - All in-flight bookkeeping happens on the main queue (CarPlay UI is
@@ -111,6 +116,20 @@ static NSString *const kRNTPCarPlayBrowseChildrenRequestedEvent = @"browse-child
     strongSelf.pending[@(requestId)] = [completion copy];
     [emitter sendCarPlayEvent:kRNTPCarPlayBrowseChildrenRequestedEvent
                         body:@{ @"parentId": parentId, @"requestId": @(requestId) }];
+  });
+}
+
+#pragma mark - D2b — Now Playing template notification
+
+- (void)notifyPlaybackStarted {
+  __weak typeof(self) weakSelf = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    typeof(self) strongSelf = weakSelf;
+    if (!strongSelf) return;
+    id<RNAudioPlayerCarPlaySceneHandle> handle = strongSelf.sceneHandle;
+    if ([handle respondsToSelector:@selector(pushNowPlayingTemplate)]) {
+      [handle pushNowPlayingTemplate];
+    }
   });
 }
 

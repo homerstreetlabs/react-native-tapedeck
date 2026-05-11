@@ -1,8 +1,17 @@
 // RNAudioPlayerCarPlayBridge.h
 //
+// Modified 2026-05-11 for react-native-audio-player: D2b adds the
+// `pushNowPlayingTemplate` hook (so JS-initiated `play()` causes the
+// scene delegate to surface `CPNowPlayingTemplate`) and the
+// `searchTemplate` hint on the tab descriptor (so the scene delegate
+// can attach a `CPSearchTemplate` per-tab). The wire shape for search
+// reuses `BrowseChildrenRequested` with `parentId = "search:<query>"` —
+// the convention is shared with the Android Auto D1b path so a single
+// JS resolver branch can serve both surfaces.
+//
 // Process-wide bridge between the always-resident TurboModule
 // (`TrackPlayer.mm`) and the per-scene `RNAudioPlayerCarPlaySceneDelegate`
-// for CarPlay (D2a).
+// for CarPlay (D2a / D2b).
 //
 // Why a singleton: the CarPlay scene delegate is instantiated by UIKit when
 // CarPlay connects, which can happen at any time relative to the React
@@ -52,6 +61,13 @@ NS_ASSUME_NONNULL_BEGIN
 /// Called when JS clears the browse tree. The scene delegate should swap
 /// to an empty/inactive list.
 - (void)clearRootTemplate;
+/// D2b: surface `CPNowPlayingTemplate` on the interface controller
+/// stack. Called from the bridge when JS-initiated playback starts (the
+/// `RemotePlayId` tap-to-play path in the scene delegate calls the same
+/// method directly without going through the bridge). The scene
+/// delegate should push the singleton `CPNowPlayingTemplate.sharedTemplate`
+/// — but only if it isn't already the topmost template. Idempotent.
+- (void)pushNowPlayingTemplate;
 @end
 
 @interface RNAudioPlayerCarPlayBridge : NSObject
@@ -71,7 +87,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 /** Tab descriptors for the CarPlay tab bar. Empty array (the default)
  *  means use the single-list root template. Each dict has `id`,
- *  `title`, optional `iconAsset` keys. */
+ *  `title`, optional `iconAsset`, optional `searchTemplate` (BOOL, D2b)
+ *  keys. */
 @property (nonatomic, copy, readonly) NSArray<NSDictionary<NSString *, id> *> *tabs;
 
 /// Store the root id (called from `TrackPlayer.setBrowseTree`).
@@ -102,6 +119,13 @@ NS_ASSUME_NONNULL_BEGIN
 /// Resolves the matching in-flight request, if any.
 - (void)provideChildren:(NSArray<NSDictionary<NSString *, id> *> *)children
               requestId:(NSInteger)requestId;
+
+/// D2b: called from `TrackPlayer.mm` when JS-initiated playback begins
+/// (i.e. `RCT_EXPORT_METHOD(play:...)`). Forwards to the scene
+/// delegate's `pushNowPlayingTemplate`. If no scene delegate is
+/// connected, this is a no-op — the next CarPlay connection will rebuild
+/// templates from scratch.
+- (void)notifyPlaybackStarted;
 
 @end
 

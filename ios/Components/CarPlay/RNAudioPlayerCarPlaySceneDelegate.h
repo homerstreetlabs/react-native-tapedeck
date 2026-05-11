@@ -1,6 +1,11 @@
 // RNAudioPlayerCarPlaySceneDelegate.h
 //
-// CarPlay audio scene delegate (D2a). Conforms to
+// Modified 2026-05-11 for react-native-audio-player: D2b adds the
+// `pushNowPlayingTemplate` method to the scene-handle conformance and
+// attaches `CPSearchTemplate`-launching nav-bar buttons on a per-tab
+// basis when the tab descriptor opts in via `searchTemplate = YES`.
+//
+// CarPlay audio scene delegate (D2a / D2b). Conforms to
 // `CPTemplateApplicationSceneDelegate`. The host app references this class
 // by name in its Info.plist via the
 // `CPTemplateApplicationSceneSessionRoleApplication` scene

@@ -14,21 +14,28 @@
  * event; JS responds via the internal `provideBrowseChildren` IPC method.
  * See `setBrowseTree` in `trackPlayer.ts` for the wrapper around this dance.
  *
- * ## Search (D1b)
+ * Search convention (D1b Android Auto / D2b CarPlay):
+ * when the user types a query into the dashboard's search UI (Android
+ * Auto's voice/search or CarPlay's `CPSearchTemplate`), the native side
+ * emits the same `BrowseChildrenRequested` event with a synthetic
+ * `parentId` of the shape `"search:<query>"`. The JS resolver pattern
+ * is therefore:
  *
- * Voice-search hand-offs from Android Auto (`MediaBrowserService.onSearch`)
- * are routed through the same plumbing. The native side builds a parentId
- * of the form `"search:" + query` and emits `BrowseChildrenRequested` with
- * that parentId. Resolvers that want to surface search results check for
- * the `"search:"` prefix and return matching nodes. The dashboard renders
- * the returned list in the search-results UI. Returning an empty list
- * surfaces a "no results" state — the dashboard does not hang.
+ *   ```ts
+ *   await setBrowseTree(rootId, async (parentId) => {
+ *     if (parentId.startsWith('search:')) {
+ *       const query = parentId.slice('search:'.length);
+ *       return runSearch(query);
+ *     }
+ *     return resolveBrowse(parentId);
+ *   });
+ *   ```
  *
- * The convention is deliberately a string prefix rather than a separate
- * native method so that the same resolver function can handle both
- * static browse expansions and dynamic search queries without growing
- * the public TS API surface. The reserved prefix `"search:"` should not
- * be used as a static node id by host apps.
+ * Using `parentId.startsWith('search:')` rather than a separate event
+ * gives both surfaces a single hand-off shape and avoids fanning out the
+ * resolver signature. The reserved prefix `"search:"` should not be used
+ * as a static node id by host apps. Returning an empty list surfaces a
+ * "no results" state — the dashboard does not hang.
  */
 export interface BrowseNode {
   /** Stable identifier for this node. Used by Android Auto / CarPlay to
@@ -101,4 +108,15 @@ export interface CarPlayTab {
    * via `UIImage(named:)` and ignores the prop on resolution failure.
    */
   iconAsset?: string;
+  /**
+   * D2b: when `true`, the scene delegate adds a "Search" nav-bar button
+   * to this tab's list template. Tapping it pushes a `CPSearchTemplate`
+   * whose typed queries are forwarded to the JS resolver via the shared
+   * `parentId = "search:<query>"` convention (see the comment at the
+   * top of this file).
+   *
+   * Defaults to `false`. Omit on Android — the field is iOS-only and the
+   * Android side rejects `setCarPlayTabs` outright.
+   */
+  searchTemplate?: boolean;
 }
