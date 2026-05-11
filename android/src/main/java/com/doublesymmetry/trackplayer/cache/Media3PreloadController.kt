@@ -201,23 +201,26 @@ class Media3PreloadController(
                 // dedupe semantics across the service lifecycle).
             }
 
-            override fun onError(exception: PreloadException, mediaItem: MediaItem) {
-                val index = findIndex(mediaItem) ?: return
-                if (active.remove(index) == null) return
-                callbacks.onFailed(index, exception.message ?: exception.javaClass.simpleName)
+            override fun onError(exception: PreloadException) {
+                // Media3 1.8.0's listener doesn't pass the failing
+                // MediaItem to onError, so we can't pinpoint which rank
+                // crashed. The active set is typically 1-2 items deep;
+                // fail and clear every outstanding rank so subsequent
+                // preloadNext calls can re-issue.
+                val msg = exception.message ?: exception.javaClass.simpleName
+                val indices = active.keys.toList()
+                active.clear()
+                for (i in indices) callbacks.onFailed(i, msg)
             }
         }
         val statusControl =
             TargetPreloadStatusControl<Int, DefaultPreloadManager.PreloadStatus> { _ ->
                 // Same target for every rank: prepare the source up through
                 // the 30-second mark. Media3 will skip work for ranks
-                // already past the target on every `invalidate()`. We use
-                // the STAGE_LOADED_FOR_DURATION_MS stage — the documented
-                // 1.8.0 surface for "have N ms of media ready to play".
-                DefaultPreloadManager.PreloadStatus(
-                    DefaultPreloadManager.PreloadStatus.STAGE_LOADED_FOR_DURATION_MS,
-                    PRELOAD_DURATION_MS,
-                )
+                // already past the target on every `invalidate()`. The
+                // `PreloadStatus` constructor is package-private in 1.8.0;
+                // use the public factory `specifiedRangeLoaded(durationMs)`.
+                DefaultPreloadManager.PreloadStatus.specifiedRangeLoaded(PRELOAD_DURATION_MS)
             }
         val manager = DefaultPreloadManager.Builder(context, statusControl)
             .setMediaSourceFactory(mediaSourceFactory)
