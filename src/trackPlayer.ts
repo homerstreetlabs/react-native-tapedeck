@@ -16,6 +16,13 @@
 // `docs/design/audio-cache.md` § 3 — C1 follow-up). No public API
 // change: `cacheKey` is computed transparently from the existing
 // `AudioCacheConfig.cacheKeyTransform` and shipped alongside the URL.
+// Modified 2026-05-11 for react-native-audio-player: D2b CarPlay polish —
+// thread the optional `searchTemplate` boolean through `setCarPlayTabs`
+// validation so consumer apps can opt into a `CPSearchTemplate` on a
+// per-tab basis. The native side reads the flag; the search results are
+// routed through the existing `BrowseChildrenRequested` plumbing with a
+// `parentId = "search:<query>"` convention shared with Android Auto's
+// D1b path — see `src/interfaces/Browse.ts` for the full doc.
 // Modified 2026-05-10 for react-native-audio-player: replace
 // `new NativeEventEmitter(NativeTrackPlayer)` with a thin typed wrapper
 // around `DeviceEventEmitter` (A.1.c). `DeviceEventEmitter` is the
@@ -910,6 +917,17 @@ function validateCarPlayTabs(tabs: CarPlayTab[]): CarPlayTab[] {
         'setCarPlayTabs: `iconAsset`, when present, must be a non-empty string'
       );
     }
+    // D2b: `searchTemplate` is an iOS-only opt-in that toggles the
+    // per-tab `CPSearchTemplate` button. Surface bad input at the call
+    // site rather than letting native silently drop the bit.
+    if (
+      tab.searchTemplate !== undefined &&
+      typeof tab.searchTemplate !== 'boolean'
+    ) {
+      throw new Error(
+        'setCarPlayTabs: `searchTemplate`, when present, must be a boolean'
+      );
+    }
     if (seen.has(tab.id)) {
       throw new Error(
         `setCarPlayTabs: duplicate tab id ${JSON.stringify(tab.id)}`
@@ -921,17 +939,23 @@ function validateCarPlayTabs(tabs: CarPlayTab[]): CarPlayTab[] {
     id: tab.id,
     title: tab.title,
     iconAsset: tab.iconAsset,
+    searchTemplate: tab.searchTemplate,
   }));
 }
 
 /**
  * Configure the CarPlay root template's top-level tabs.
  *
- * Pass an array of `{ id, title, iconAsset? }` to render a
- * `CPTabBarTemplate` at the root, with one nested `CPListTemplate` per
+ * Pass an array of `{ id, title, iconAsset?, searchTemplate? }` to render
+ * a `CPTabBarTemplate` at the root, with one nested `CPListTemplate` per
  * tab. Each tab's items are resolved lazily via the same `BrowseResolver`
  * registered with `setBrowseTree(...)` — the tab's `id` is passed as the
  * `parentId`.
+ *
+ * D2b: when a tab sets `searchTemplate: true`, the scene delegate attaches
+ * a "Search" nav-bar button to its list template. Typed queries flow back
+ * through the same `BrowseResolver` with a synthetic `parentId` of
+ * `"search:<query>"` — see `src/interfaces/Browse.ts` for the convention.
  *
  * Pass `[]` (or never call this method) to fall back to the single
  * top-level `CPListTemplate` driven by the resolver's response to the

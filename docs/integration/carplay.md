@@ -1,10 +1,11 @@
 # CarPlay integration
 
-This page covers the **D2a foundation** for CarPlay in
-`react-native-audio-player`. Polish (search, custom sections, voice
-control) lives in a future PR (D2b). The CarPlay audio entitlement is
-**not** distributed by this library — consumer apps apply for it from
-Apple per their own developer account.
+This page covers the **D2a foundation** plus the **D2b polish layer**
+(`CPNowPlayingTemplate` integration and `CPSearchTemplate`) for CarPlay
+in `react-native-audio-player`. Custom `CPListSection` headers in the
+browse list remain deferred. The CarPlay audio entitlement is **not**
+distributed by this library — consumer apps apply for it from Apple per
+their own developer account.
 
 > The same browse-tree API (`TrackPlayer.setBrowseTree(rootId, resolver)`)
 > drives both CarPlay and Android Auto. See
@@ -25,7 +26,12 @@ Apple per their own developer account.
 - A new iOS-only public API:
 
   ```ts
-  TrackPlayer.setCarPlayTabs(tabs: { id: string; title: string; iconAsset?: string }[]): Promise<void>
+  TrackPlayer.setCarPlayTabs(tabs: {
+    id: string;
+    title: string;
+    iconAsset?: string;
+    searchTemplate?: boolean; // D2b — adds a per-tab CPSearchTemplate
+  }[]): Promise<void>
   ```
 
   Pass a non-empty array to render a `CPTabBarTemplate` at the CarPlay
@@ -36,6 +42,25 @@ Apple per their own developer account.
 - Tap-on-playable in CarPlay re-emits as the existing `RemotePlayId`
   event — the same hook Android Auto uses — so a single listener in
   the consumer app handles both surfaces.
+
+- **D2b — `CPNowPlayingTemplate`.** When playback begins (from any
+  surface: `TrackPlayer.play()`, the CarPlay tap-to-play hand-off, or
+  `setPlayWhenReady(true)`), the scene delegate pushes
+  `CPNowPlayingTemplate.sharedTemplate` onto the interface controller
+  stack. The template binds to `MPNowPlayingInfoCenter` automatically,
+  so the standard playback metadata you already publish via
+  `updateNowPlayingMetadata(...)` is what CarPlay renders. Play/pause /
+  skip / scrub buttons route through the existing
+  `MPRemoteCommandCenter` registrations — no extra wiring required.
+
+- **D2b — `CPSearchTemplate`.** When a tab descriptor sets
+  `searchTemplate: true`, the scene delegate adds a "Search" nav-bar
+  button to that tab's list. Tapping it pushes a `CPSearchTemplate`
+  whose typed queries are routed through the existing
+  `BrowseChildrenRequested` event with a synthetic
+  `parentId = "search:<query>"`. Your `setBrowseTree` resolver decides
+  what counts as a match — the same code path also serves Android
+  Auto's voice/search hand-off (D1b).
 
 ## Host-app integration
 
@@ -77,6 +102,11 @@ import TrackPlayer from 'react-native-audio-player';
 await TrackPlayer.setupPlayer();
 
 await TrackPlayer.setBrowseTree('root', async (parentId) => {
+  // D2b: dashboard search (CarPlay and Android Auto share this shape).
+  if (parentId.startsWith('search:')) {
+    const query = parentId.slice('search:'.length);
+    return await runSearch(query); // returns BrowseNode[]
+  }
   if (parentId === 'root') {
     return [
       { id: 'cat-news',  title: 'News',  playable: false, browsable: true },
@@ -91,11 +121,12 @@ await TrackPlayer.setBrowseTree('root', async (parentId) => {
   return [];
 });
 
-// Optional: surface top-level categories as CarPlay tabs.
+// Optional: surface top-level categories as CarPlay tabs. Opt into a
+// per-tab CPSearchTemplate by setting `searchTemplate: true` (D2b).
 if (Platform.OS === 'ios') {
   await TrackPlayer.setCarPlayTabs([
     { id: 'cat-news',  title: 'News' },
-    { id: 'cat-music', title: 'Music' },
+    { id: 'cat-music', title: 'Music', searchTemplate: true },
   ]);
 }
 ```
@@ -153,11 +184,42 @@ The library code path is guarded against missing entitlement:
 - `CarPlay.framework` is weak-linked from the Pod; non-entitled hosts
   link cleanly without ever touching the framework at runtime.
 
+## Manual test plan (D2b)
+
+The CarPlay simulator is the QA gate — these flows cannot be exercised
+from CI. Run through them on every D2-area change:
+
+1. **Now Playing surfaces on JS-initiated playback.** With the
+   simulator open and a tab visible, call `TrackPlayer.play()` from a
+   JS console / dev-menu button. Verify `CPNowPlayingTemplate` is
+   pushed on top of the tab list and shows the active track's title /
+   artwork (sourced from `MPNowPlayingInfoCenter`).
+2. **Now Playing surfaces on CarPlay tap-to-play.** From a tab,
+   navigate to a playable list item and tap it. Verify the play intent
+   reaches the consumer's `RemotePlayId` handler and the Now Playing
+   template is pushed automatically.
+3. **Now Playing buttons.** From the Now Playing screen tap
+   play/pause, next, previous, and the scrubber. Verify each routes
+   through the existing `MPRemoteCommandCenter` registrations — i.e.
+   the consumer's `RemotePlay` / `RemoteNext` / etc listeners fire and
+   playback state updates.
+4. **CPSearchTemplate.** Configure a tab with `searchTemplate: true`.
+   Tap the tab, then tap the "Search" nav-bar button. Type a query
+   and verify the keyboard-induced character stream surfaces in the
+   resolver as `parentId = "search:<typed-string>"`. The returned
+   children should render in the search results list.
+5. **Tap a search result.** Verify the tap fires the same
+   `RemotePlayId` event as a normal browse-tap and the Now Playing
+   template is pushed.
+
 ## What's out of scope here
 
-- **D2b polish:** sections, search, voice control (`Siri Intents`),
-  per-tab now-playing customisation, inline now-playing artwork
-  refresh, error/empty states.
+- **`CPListSection` grouping.** Deferred — `BrowseNode` does not yet
+  carry a `section` discriminator. Today every list renders as a single
+  unnamed section. Add a `section?: string` field on `BrowseNode` and
+  group by it in the scene delegate when this is needed; the wire
+  shape already allows extra keys.
+- **Voice control (`Siri Intents`).** Deferred.
 - **Entitlement application:** consumer-app responsibility, not this
   library's. Apply at the URL above.
 - **Real-device testing:** requires the entitlement.

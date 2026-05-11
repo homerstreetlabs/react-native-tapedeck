@@ -1,5 +1,7 @@
 /**
- * Tests for the JS-side `setCarPlayTabs` API (D2a — CarPlay foundation).
+ * Tests for the JS-side `setCarPlayTabs` API (D2a — CarPlay foundation)
+ * and the D2b polish layer (per-tab search opt-in, `search:<query>`
+ * resolver round-trip).
  *
  * The native side is mocked. Contract under test:
  *
@@ -8,7 +10,15 @@
  *   - On Android the method rejects with a clear error before reaching
  *     the bridge.
  *   - Argument validation rejects malformed input (non-array, missing
- *     `id`, missing `title`, non-string `iconAsset`, duplicate `id`).
+ *     `id`, missing `title`, non-string `iconAsset`, non-boolean
+ *     `searchTemplate`, duplicate `id`).
+ *   - D2b: `searchTemplate: true` survives serialization to the native
+ *     bridge alongside the existing `id` / `title` / `iconAsset` fields.
+ *   - D2b: when the native bridge fires `BrowseChildrenRequested` with
+ *     `parentId = "search:<query>"`, the resolver receives the
+ *     `"search:<query>"` shape verbatim (i.e. the JS layer does not
+ *     unwrap the prefix — the consumer's resolver does, sharing the
+ *     branch with Android Auto D1b).
  *   - Existing browse-tree round-trip still works after the iOS native
  *     stubs are replaced — re-uses the same harness as the D1a test
  *     to verify the iOS path doesn't break the resolver-wrapper.
@@ -104,8 +114,42 @@ describe('setCarPlayTabs', () => {
     const calls = findCall('setCarPlayTabs');
     expect(calls).toHaveLength(1);
     expect(calls[0]!.args[0]).toEqual([
-      { id: 'cat-news', title: 'News', iconAsset: undefined },
-      { id: 'cat-music', title: 'Music', iconAsset: 'tab_music' },
+      {
+        id: 'cat-news',
+        title: 'News',
+        iconAsset: undefined,
+        searchTemplate: undefined,
+      },
+      {
+        id: 'cat-music',
+        title: 'Music',
+        iconAsset: 'tab_music',
+        searchTemplate: undefined,
+      },
+    ]);
+  });
+
+  it('threads `searchTemplate: true` through to native (D2b)', async () => {
+    const tabs: CarPlayTab[] = [
+      { id: 'cat-search', title: 'Search', searchTemplate: true },
+      { id: 'cat-library', title: 'Library', searchTemplate: false },
+    ];
+    await setCarPlayTabs(tabs);
+    const calls = findCall('setCarPlayTabs');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.args[0]).toEqual([
+      {
+        id: 'cat-search',
+        title: 'Search',
+        iconAsset: undefined,
+        searchTemplate: true,
+      },
+      {
+        id: 'cat-library',
+        title: 'Library',
+        iconAsset: undefined,
+        searchTemplate: false,
+      },
     ]);
   });
 
@@ -135,6 +179,14 @@ describe('setCarPlayTabs', () => {
     [
       'non-string iconAsset',
       [{ id: 'a', title: 'A', iconAsset: 123 as unknown }],
+    ],
+    [
+      'non-boolean searchTemplate (D2b)',
+      [{ id: 'a', title: 'A', searchTemplate: 'yes' as unknown }],
+    ],
+    [
+      'non-boolean searchTemplate — number (D2b)',
+      [{ id: 'a', title: 'A', searchTemplate: 1 as unknown }],
     ],
     [
       'duplicate id',
@@ -192,5 +244,71 @@ describe('setBrowseTree round-trip on iOS (D2a regression)', () => {
         browsable: false,
       },
     ]);
+  });
+});
+
+// -----------------------------------------------------------------------
+// D2b — search parentId round-trip. The native CarPlay scene delegate
+// pumps typed search queries through the existing
+// `BrowseChildrenRequested` event with `parentId = "search:<query>"`.
+// The JS-side resolver-wrapper should pass that synthetic parentId
+// through to the consumer-supplied resolver verbatim — the consumer
+// decides whether to strip the prefix and run a search, sharing the
+// branch with Android Auto's D1b path.
+// -----------------------------------------------------------------------
+describe('CarPlay search parentId round-trip (D2b)', () => {
+  it('passes "search:<query>" through to the resolver unchanged', async () => {
+    setPlatformOS('ios');
+    const resolver = jest.fn(
+      async (parentId: string): Promise<BrowseNode[]> => {
+        if (parentId.startsWith('search:')) {
+          const query = parentId.slice('search:'.length);
+          return [
+            {
+              id: `result:${query}`,
+              title: `Result for ${query}`,
+              playable: true,
+              browsable: false,
+            },
+          ];
+        }
+        return [];
+      }
+    );
+    await setBrowseTree('root', resolver);
+    const set = getMockListeners().get(Event.BrowseChildrenRequested);
+    expect(set?.size).toBe(1);
+    for (const l of set!) l({ parentId: 'search:jazz', requestId: 42 });
+    await new Promise((r) => setImmediate(r));
+    expect(resolver).toHaveBeenCalledWith('search:jazz');
+    const calls = findCall('provideBrowseChildren');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.args[0]).toBe(42);
+    expect(calls[0]!.args[1]).toEqual([
+      {
+        id: 'result:jazz',
+        title: 'Result for jazz',
+        subtitle: undefined,
+        iconUrl: undefined,
+        playable: true,
+        browsable: false,
+      },
+    ]);
+  });
+
+  it('handles an empty search-result list without hanging', async () => {
+    setPlatformOS('ios');
+    const resolver = jest.fn(
+      async (_parentId: string): Promise<BrowseNode[]> => []
+    );
+    await setBrowseTree('root', resolver);
+    const set = getMockListeners().get(Event.BrowseChildrenRequested);
+    for (const l of set!) l({ parentId: 'search:nothing', requestId: 99 });
+    await new Promise((r) => setImmediate(r));
+    expect(resolver).toHaveBeenCalledWith('search:nothing');
+    const calls = findCall('provideBrowseChildren');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.args[0]).toBe(99);
+    expect(calls[0]!.args[1]).toEqual([]);
   });
 });

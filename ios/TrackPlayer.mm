@@ -11,6 +11,12 @@
 // Modified 2026-05-09 for react-native-audio-player: switch the codegen
 // bridges for `getPlayWhenReady` and `getActiveTrackIndex` to synchronous
 // variants — the TurboModule spec now declares them as sync methods (A.1.a).
+// Modified 2026-05-11 for react-native-audio-player: D2b CarPlay polish —
+// the `play:` method now also fires `notifyPlaybackStarted` on the
+// CarPlay bridge so the scene delegate can push `CPNowPlayingTemplate`
+// onto its interface controller. `setPlayWhenReady:` does the same when
+// the new value is `YES`, so JS callers that prefer the playWhenReady
+// setter also surface the Now Playing UI in CarPlay.
 #import "TrackPlayer.h"
 #import <React/RCTEventEmitter.h>
 #import <objc/message.h>
@@ -191,6 +197,11 @@ RCT_EXPORT_MODULE()
 
 - (void)play:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
   [nativeTrackPlayer playWithResolve:resolve reject:reject];
+  // D2b: notify the CarPlay bridge so a connected scene delegate pushes
+  // `CPNowPlayingTemplate` onto its interface controller. Safe to fire
+  // unconditionally — the bridge no-ops when no scene is connected and
+  // the scene delegate's push is idempotent.
+  [[RNAudioPlayerCarPlayBridge sharedInstance] notifyPlaybackStarted];
 }
 
 - (void)remove:(nonnull NSArray *)indexes resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
@@ -219,6 +230,11 @@ RCT_EXPORT_MODULE()
 
 - (void)setPlayWhenReady:(BOOL)playWhenReady resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
   [nativeTrackPlayer setPlayWhenReadyWithPlayWhenReady:playWhenReady resolve:resolve reject:reject];
+  // D2b: when the consumer flips `playWhenReady` to YES (the imperative
+  // alternative to `play()`), surface the Now Playing template too.
+  if (playWhenReady) {
+    [[RNAudioPlayerCarPlayBridge sharedInstance] notifyPlaybackStarted];
+  }
 }
 
 - (void)setQueue:(nonnull NSArray *)tracks resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {

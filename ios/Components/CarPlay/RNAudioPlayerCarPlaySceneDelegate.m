@@ -1,5 +1,14 @@
 // RNAudioPlayerCarPlaySceneDelegate.m
 //
+// Modified 2026-05-11 for react-native-audio-player: D2b adds the
+// `pushNowPlayingTemplate` method (push `CPNowPlayingTemplate.sharedTemplate`
+// onto the interface controller, idempotently — no-op if already topmost)
+// and the `CPSearchTemplate` integration (a search nav-bar button on each
+// tab whose descriptor sets `searchTemplate = YES`, plus a
+// `CPSearchTemplateDelegate` that funnels typed queries through the
+// existing `BrowseChildrenRequested` plumbing with the shared
+// `parentId = "search:<query>"` convention).
+//
 // See header for design notes. Implementation outline:
 //
 // `templateApplicationScene:didConnectInterfaceController:`
@@ -32,7 +41,7 @@
 NSString * const RNAudioPlayerCarPlayPlayItemNotification = @"RNAudioPlayerCarPlayPlayItem";
 
 API_AVAILABLE(ios(13.0))
-@interface RNAudioPlayerCarPlaySceneDelegate ()
+@interface RNAudioPlayerCarPlaySceneDelegate () <CPSearchTemplateDelegate>
 @property (nonatomic, strong, nullable) CPInterfaceController *interfaceController;
 @property (nonatomic, strong) NSURLSession *imageSession;
 @end
@@ -85,6 +94,37 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
   }
 }
 
+#pragma mark - D2b — Now Playing template
+
+/// Push `CPNowPlayingTemplate.sharedTemplate` onto the interface controller
+/// stack. Idempotent: if it's already the topmost template, we leave it
+/// in place to avoid stacking duplicates on rapid play() calls.
+///
+/// The template binds to `MPNowPlayingInfoCenter` automatically, which the
+/// base library already populates via `NowPlayingInfoController` — so this
+/// method does not have to push metadata itself. Apple's
+/// `CPNowPlayingButton`s (play/pause, skip forward/back, scrubber) also
+/// route through the existing `MPRemoteCommandCenter` registrations that
+/// the library wires up in `setupPlayer`, so the buttons "just work"
+/// without per-template wiring.
+- (void)pushNowPlayingTemplate {
+  if (self.interfaceController == nil) return;
+  CPNowPlayingTemplate *nowPlaying = [CPNowPlayingTemplate sharedTemplate];
+  // Avoid re-pushing if already on top — CarPlay disallows pushing the
+  // same template instance twice in a row, and silently no-op'ing here
+  // makes the bridge `notifyPlaybackStarted` call safe to fire on every
+  // `RCT_EXPORT_METHOD(play:...)` invocation.
+  CPTemplate *top = self.interfaceController.topTemplate;
+  if (top == nowPlaying) {
+    return;
+  }
+  if (@available(iOS 14.0, *)) {
+    [self.interfaceController pushTemplate:nowPlaying animated:YES completion:nil];
+  } else {
+    [self.interfaceController pushTemplate:nowPlaying animated:YES];
+  }
+}
+
 #pragma mark - Root template
 
 - (void)installRootTemplate {
@@ -128,6 +168,7 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
     NSString *tabId = tab[@"id"];
     NSString *title = tab[@"title"] ?: @"";
     NSString *iconAsset = tab[@"iconAsset"];
+    BOOL searchEnabled = [tab[@"searchTemplate"] boolValue];
     if (![tabId isKindOfClass:[NSString class]]) continue;
     CPListTemplate *t = [self listTemplateWithTitle:title children:@[]];
     t.tabTitle = title;
@@ -136,6 +177,15 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
       if (image) {
         t.tabImage = image;
       }
+    }
+    // D2b: attach a per-tab search button when the descriptor opts in.
+    // Tapping the button pushes a `CPSearchTemplate` whose delegate is
+    // this scene delegate; queries land in `searchTemplate:updatedSearchText:`
+    // below and emerge on the JS side as `BrowseChildrenRequested` with
+    // `parentId = "search:<query>"` — the same convention Android Auto's
+    // D1b uses, so a single JS resolver branch can serve both surfaces.
+    if (searchEnabled) {
+      [self attachSearchButtonToTemplate:t];
     }
     [tabTemplates addObject:t];
     // Lazily populate each tab.
@@ -156,6 +206,95 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
   } else {
     [self.interfaceController setRootTemplate:tabBar animated:NO];
   }
+}
+
+#pragma mark - D2b — CPSearchTemplate integration
+
+/// Attach a trailing "Search" nav-bar button to the given list template.
+/// Tap handler pushes a CPSearchTemplate with us as the delegate.
+- (void)attachSearchButtonToTemplate:(CPListTemplate *)template {
+  __weak typeof(self) weakSelf = self;
+  __weak CPListTemplate *weakTemplate = template;
+  CPBarButton *button;
+  if (@available(iOS 14.0, *)) {
+    button = [[CPBarButton alloc] initWithTitle:@"Search"
+                                        handler:^(CPBarButton * _Nonnull __unused barButton) {
+      typeof(self) strongSelf = weakSelf;
+      if (!strongSelf) return;
+      CPSearchTemplate *search = [[CPSearchTemplate alloc] init];
+      search.delegate = strongSelf;
+      [strongSelf.interfaceController pushTemplate:search animated:YES completion:nil];
+    }];
+  } else {
+    // iOS 13 used CPBarButtonType + handler initializer.
+    button = [[CPBarButton alloc] initWithType:CPBarButtonTypeText
+                                       handler:^(CPBarButton * _Nonnull __unused barButton) {
+      typeof(self) strongSelf = weakSelf;
+      if (!strongSelf) return;
+      CPSearchTemplate *search = [[CPSearchTemplate alloc] init];
+      search.delegate = strongSelf;
+      [strongSelf.interfaceController pushTemplate:search animated:YES];
+    }];
+    button.title = @"Search";
+  }
+  (void)weakTemplate;
+  template.trailingNavigationBarButtons = @[button];
+}
+
+#pragma mark - CPSearchTemplateDelegate
+
+- (void)searchTemplate:(CPSearchTemplate *)searchTemplate
+    updatedSearchText:(NSString *)searchText
+       completionHandler:(void (^)(NSArray<CPListItem *> * _Nonnull))completionHandler {
+  // Empty queries surface as no results (mirrors typical car-dashboard UX).
+  // Non-empty queries are forwarded to JS as `BrowseChildrenRequested`
+  // with the shared `parentId = "search:<query>"` convention.
+  NSString *trimmed = [searchText stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if (trimmed.length == 0) {
+    completionHandler(@[]);
+    return;
+  }
+  NSString *parentId = [@"search:" stringByAppendingString:trimmed];
+  RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
+  __weak typeof(self) weakSelf = self;
+  [bridge requestChildrenForParentId:parentId
+                          completion:^(NSArray<NSDictionary *> *children) {
+    typeof(self) strongSelf = weakSelf;
+    if (!strongSelf) {
+      completionHandler(@[]);
+      return;
+    }
+    NSMutableArray<CPListItem *> *items = [NSMutableArray arrayWithCapacity:children.count];
+    for (NSDictionary *node in children) {
+      if (![node isKindOfClass:[NSDictionary class]]) continue;
+      CPListItem *item = [strongSelf listItemForNode:node];
+      if (item) [items addObject:item];
+    }
+    completionHandler(items);
+  }];
+}
+
+- (void)searchTemplate:(CPSearchTemplate *)searchTemplate
+    selectedResult:(CPListItem *)item
+    completionHandler:(void (^)(void))completionHandler {
+  // The list item's own handler (set in `listItemForNode:`) fires the
+  // play/browse intent — we just need to acknowledge to CarPlay.
+  if (item.handler) {
+    item.handler(item, completionHandler);
+  } else {
+    completionHandler();
+  }
+}
+
+- (void)searchTemplateSearchButtonPressed:(CPSearchTemplate *)searchTemplate {
+  // The "see all results" affordance. We don't have a dedicated full-list
+  // view distinct from the inline results — CarPlay already shows the
+  // current result list. No-op to keep behaviour predictable.
+}
+
+- (void)searchTemplateButtonPressed:(CPSearchTemplate *)searchTemplate {
+  // Pre-iOS 14 selector name; routes to the same no-op.
+  [self searchTemplateSearchButtonPressed:searchTemplate];
 }
 
 #pragma mark - BrowseNode -> CPListTemplate
@@ -252,6 +391,11 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
   [[NSNotificationCenter defaultCenter] postNotificationName:RNAudioPlayerCarPlayPlayItemNotification
                                                       object:nil
                                                     userInfo:@{ @"id": trackId }];
+  // D2b: surface the Now Playing template immediately on tap-to-play so
+  // the dashboard transitions out of the browse list rather than waiting
+  // for the JS handler to round-trip back through `notifyPlaybackStarted`.
+  // Idempotent — see `pushNowPlayingTemplate` for why.
+  [self pushNowPlayingTemplate];
 }
 
 - (void)loadIconForItem:(CPListItem *)item url:(NSString *)urlString {
