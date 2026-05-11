@@ -1,3 +1,6 @@
+// Modified 2026-05-11 for react-native-audio-player: D1b — exercise the
+// `"search:"`-prefixed parentId path, the new `query` payload field on the
+// `BrowseChildrenRequested` event, and the resolver's second-arg surface.
 /**
  * Tests for the JS-side browse-tree wrapper installed by
  * `TrackPlayer.setBrowseTree`.
@@ -69,10 +72,19 @@ import { Event } from '../constants/Event';
 import type { BrowseNode } from '../interfaces/Browse';
 import { setBrowseTree, clearBrowseTree } from '../trackPlayer';
 
-function fireBrowseRequest(parentId: string, requestId: number) {
+function fireBrowseRequest(
+  parentId: string,
+  requestId: number,
+  query?: string
+) {
   const set = mockListeners.get(Event.BrowseChildrenRequested);
   if (!set) throw new Error('no listener registered');
-  for (const l of set) l({ parentId, requestId });
+  for (const l of set)
+    l(
+      query === undefined
+        ? { parentId, requestId }
+        : { parentId, requestId, query }
+    );
 }
 
 function findCall(name: string) {
@@ -111,7 +123,9 @@ describe('setBrowseTree', () => {
     // Wait one microtask for the async resolver path.
     await new Promise((r) => setImmediate(r));
 
-    expect(resolver).toHaveBeenCalledWith('root');
+    // D1b: resolver signature is `(parentId, query?)` — non-search
+    // requests get `undefined` as the second arg.
+    expect(resolver).toHaveBeenCalledWith('root', undefined);
     const calls = findCall('provideBrowseChildren');
     expect(calls).toHaveLength(1);
     expect(calls[0]!.args[0]).toBe(42);
@@ -172,7 +186,8 @@ describe('setBrowseTree', () => {
     fireBrowseRequest('x', 1);
     await new Promise((r) => setImmediate(r));
     expect(resolverA).not.toHaveBeenCalled();
-    expect(resolverB).toHaveBeenCalledWith('x');
+    // D1b: second arg is the optional search query, undefined for static.
+    expect(resolverB).toHaveBeenCalledWith('x', undefined);
     expect(mockListeners.get(Event.BrowseChildrenRequested)?.size).toBe(1);
   });
 });
@@ -185,6 +200,103 @@ describe('clearBrowseTree', () => {
     await clearBrowseTree();
     expect(mockListeners.get(Event.BrowseChildrenRequested)?.size).toBe(0);
     expect(findCall('clearBrowseTree')).toHaveLength(1);
+  });
+});
+
+// -----------------------------------------------------------------------
+// D1b: Android Auto voice-search hand-off.
+//
+// The native side encodes a search query as a `"search:" + query` parentId
+// and (since D1b) additionally ships the raw query in the event payload.
+// The JS wrapper must:
+//   1. Forward the parentId + query to the resolver.
+//   2. Decode `query` from the parentId prefix when the native side does
+//      not include it (forward-compat with older Android builds).
+//   3. Reply via `provideBrowseChildren` exactly like the static path.
+// -----------------------------------------------------------------------
+describe('setBrowseTree (search)', () => {
+  it('passes the explicit `query` payload field through to the resolver', async () => {
+    const resolver = jest.fn(async (_parentId: string, _query?: string) => [
+      {
+        id: 'hit-1',
+        title: 'Hit One',
+        playable: true,
+        browsable: false,
+      } as BrowseNode,
+    ]);
+    await setBrowseTree('root', resolver);
+
+    fireBrowseRequest('search:jazz', 10, 'jazz');
+    await new Promise((r) => setImmediate(r));
+
+    expect(resolver).toHaveBeenCalledWith('search:jazz', 'jazz');
+    const calls = findCall('provideBrowseChildren');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.args[0]).toBe(10);
+    expect(calls[0]!.args[1]).toEqual([
+      {
+        id: 'hit-1',
+        title: 'Hit One',
+        subtitle: undefined,
+        iconUrl: undefined,
+        playable: true,
+        browsable: false,
+      },
+    ]);
+  });
+
+  it('decodes `query` from a `search:` parentId when not in the payload', async () => {
+    const resolver = jest.fn(async (_p: string, _q?: string) => []);
+    await setBrowseTree('root', resolver);
+
+    // No `query` field in the payload — wrapper must slice the prefix.
+    fireBrowseRequest('search:rock and roll', 11);
+    await new Promise((r) => setImmediate(r));
+
+    expect(resolver).toHaveBeenCalledWith(
+      'search:rock and roll',
+      'rock and roll'
+    );
+  });
+
+  it('leaves `query` undefined for non-search parentIds', async () => {
+    const resolver = jest.fn(async (_p: string, _q?: string) => []);
+    await setBrowseTree('root', resolver);
+
+    fireBrowseRequest('cat-news', 12);
+    await new Promise((r) => setImmediate(r));
+
+    expect(resolver).toHaveBeenCalledWith('cat-news', undefined);
+  });
+
+  it('handles empty-query search (parentId "search:") gracefully', async () => {
+    const resolver = jest.fn(async (_p: string, _q?: string) => []);
+    await setBrowseTree('root', resolver);
+
+    fireBrowseRequest('search:', 13);
+    await new Promise((r) => setImmediate(r));
+
+    // Slicing a bare prefix yields an empty string — exposed verbatim so
+    // the resolver can decide whether to short-circuit or do a wildcard.
+    expect(resolver).toHaveBeenCalledWith('search:', '');
+    // And we still reply with []), so the dashboard's pending result detaches.
+    expect(findCall('provideBrowseChildren')).toHaveLength(1);
+    expect(findCall('provideBrowseChildren')[0]!.args[1]).toEqual([]);
+  });
+
+  it('still replies with [] when a search resolver throws', async () => {
+    const resolver = jest.fn(async () => {
+      throw new Error('search backend down');
+    });
+    await setBrowseTree('root', resolver);
+
+    fireBrowseRequest('search:anything', 14, 'anything');
+    await new Promise((r) => setImmediate(r));
+
+    const calls = findCall('provideBrowseChildren');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.args[0]).toBe(14);
+    expect(calls[0]!.args[1]).toEqual([]);
   });
 });
 

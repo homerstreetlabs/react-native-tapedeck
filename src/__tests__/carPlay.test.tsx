@@ -1,3 +1,7 @@
+// Modified 2026-05-11 for react-native-audio-player: D1b — the
+// `BrowseResolver` signature gained an optional second `query` argument,
+// so the D2a regression test's expectation now asserts both positional
+// args explicitly.
 /**
  * Tests for the JS-side `setCarPlayTabs` API (D2a — CarPlay foundation).
  *
@@ -178,7 +182,9 @@ describe('setBrowseTree round-trip on iOS (D2a regression)', () => {
     // the root; the resolver-wrapper should reply via provideBrowseChildren.
     for (const l of set!) l({ parentId: 'root', requestId: 7 });
     await new Promise((r) => setImmediate(r));
-    expect(resolver).toHaveBeenCalledWith('root');
+    // D1b: resolver signature is `(parentId, query?)` — non-search
+    // requests get `undefined` as the second arg.
+    expect(resolver).toHaveBeenCalledWith('root', undefined);
     const calls = findCall('provideBrowseChildren');
     expect(calls).toHaveLength(1);
     expect(calls[0]!.args[0]).toBe(7);

@@ -1,8 +1,17 @@
+// Modified 2026-05-11 for react-native-audio-player: D1b — `onSearch` now
+// builds a `"search:" + query` parentId, emits `BrowseChildrenRequested`
+// with the raw query alongside the parentId, and `result.sendResult(...)`s
+// the JS-supplied search results so Android Auto's voice-search UI renders
+// them in the dashboard. Pending search requests time out after
+// `SEARCH_TIMEOUT_MS` with an empty list to avoid hung loading spinners.
+// The static `onLoadChildren` browse path is byte-for-byte unchanged.
 package com.doublesymmetry.trackplayer.auto
 
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaDescriptionCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -28,25 +37,39 @@ import java.util.concurrent.atomic.AtomicInteger
  *   3. Forwards its session token to the existing [MusicService]
  *      `MediaSessionCompat` token so that Auto's playback controls bind to
  *      the same player and queue.
+ *   4. Forwards voice-search hand-offs (`onSearch`) to JS, encoded as a
+ *      `"search:" + query` parentId, and ships the resolver's reply back
+ *      to Auto's search-results UI (D1b).
  *
  * Caching: child lists are cached for ~30 seconds keyed by parent id.
  * Auto users are intolerant of latency; without a cache, every scroll-back
  * would round-trip the JS bridge. The TTL is currently a constant; a future
  * PR (D1b) can expose this as a `setBrowseTree` option.
+ *
+ * Search results are also cached under the same `"search:" + query` key —
+ * a head-unit user typing/dictating the same query twice in quick
+ * succession hits the cache rather than re-roundtripping.
  */
 class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
 
     private data class PendingRequest(
         val parentId: String,
         val result: Result<List<MediaBrowserCompat.MediaItem>>,
+        /** Token used to cancel the timeout when JS replies in time. */
+        val timeoutToken: Runnable?,
     )
 
-    /** Pending `onLoadChildren` results keyed by request id, awaiting a
-     *  reply from JS via [provideChildren]. */
+    /** Pending `onLoadChildren` / `onSearch` results keyed by request id,
+     *  awaiting a reply from JS via [provideChildren]. */
     private val pendingResults = ConcurrentHashMap<Int, PendingRequest>()
 
     /** Simple TTL cache of resolved children, keyed by parent id. */
     private val childrenCache = ConcurrentHashMap<String, CacheEntry>()
+
+    /** Main-thread handler used to schedule the search-timeout fallback so
+     *  the dashboard never hangs when JS fails to reply. The static browse
+     *  path doesn't use this — it has its own cache + invalidation hook. */
+    private val timeoutHandler = Handler(Looper.getMainLooper())
 
     private data class CacheEntry(
         val items: List<MediaBrowserCompat.MediaItem>,
@@ -67,6 +90,10 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
     override fun onDestroy() {
         super.onDestroy()
         if (instance === this) instance = null
+        // Cancel any pending timeouts before clearing — otherwise a delayed
+        // Runnable could fire after the service is destroyed and try to send
+        // results on a stale Result instance.
+        pendingResults.values.forEach { it.timeoutToken?.let(timeoutHandler::removeCallbacks) }
         pendingResults.clear()
         childrenCache.clear()
     }
@@ -111,8 +138,12 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
         // Slow path: detach and ask JS.
         result.detach()
         val requestId = nextRequestId.incrementAndGet()
-        pendingResults[requestId] = PendingRequest(parentId, result)
-        emitBrowseChildrenRequested(parentId, requestId)
+        // No timeout for static browse — the resolver-wrapper in JS always
+        // replies (even on resolver error) so this path has a guaranteed
+        // response. `invalidateCache()` drains pending results on tree
+        // clear, which is the only documented way to abandon a request.
+        pendingResults[requestId] = PendingRequest(parentId, result, null)
+        emitBrowseChildrenRequested(parentId, requestId, query = null)
     }
 
     /**
@@ -121,6 +152,8 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
      */
     fun provideChildren(requestId: Int, items: List<MediaBrowserCompat.MediaItem>) {
         val pending = pendingResults.remove(requestId) ?: return
+        // Cancel the timeout (if any) so it doesn't fire after we've replied.
+        pending.timeoutToken?.let(timeoutHandler::removeCallbacks)
         childrenCache[pending.parentId] =
             CacheEntry(items, System.currentTimeMillis() + CACHE_TTL_MS)
         pending.result.sendResult(items)
@@ -137,7 +170,10 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
         // stuck loading spinners on the head unit.
         val drained = pendingResults.values.toList()
         pendingResults.clear()
-        drained.forEach { it.result.sendResult(emptyList()) }
+        drained.forEach {
+            it.timeoutToken?.let(timeoutHandler::removeCallbacks)
+            it.result.sendResult(emptyList())
+        }
     }
 
     /**
@@ -155,12 +191,17 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
         }
     }
 
-    private fun emitBrowseChildrenRequested(parentId: String, requestId: Int) {
+    private fun emitBrowseChildrenRequested(
+        parentId: String,
+        requestId: Int,
+        query: String?,
+    ) {
         val intent = Intent(MusicEvents.EVENT_INTENT)
         val data = Bundle().apply {
             putString("parentId", parentId)
             // RN bridge marshals numbers as doubles on the JS side anyway.
             putDouble("requestId", requestId.toDouble())
+            if (query != null) putString("query", query)
         }
         intent.putExtra("event", MusicEvents.BROWSE_CHILDREN_REQUESTED)
         intent.putExtra("data", data)
@@ -171,23 +212,78 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
     // ------------------------------------------------------------------
     // Voice-search / play-from-search routing.
     //
-    // D1a accepts the search hand-off and routes it to the existing
-    // `RemotePlaySearch` event so consumer apps can react. D1b will harden
-    // this with structured query extras and a no-results UX.
+    // D1a accepted the search hand-off and routed it to the existing
+    // `RemotePlaySearch` event so consumer apps could react with playback.
+    // D1b additionally builds a search-result browse tree: we encode the
+    // query in a `"search:" + query` parentId, emit `BrowseChildrenRequested`
+    // through the same plumbing as the static browse tree, and ship the
+    // resolver's reply back to Auto via `result.sendResult(...)`. The
+    // `RemotePlaySearch` event continues to fire in parallel so consumers
+    // that already handle search by triggering playback don't regress.
     // ------------------------------------------------------------------
     override fun onSearch(query: String, extras: Bundle?, result: Result<List<MediaBrowserCompat.MediaItem>>) {
-        // Forward as a remote-play-search event; we don't have results to
-        // return synchronously (TODO D1b: add a search-result browse tree).
-        val intent = Intent(MusicEvents.EVENT_INTENT)
-        intent.putExtra("event", MusicEvents.BUTTON_PLAY_FROM_SEARCH)
-        intent.putExtra("data", Bundle().apply { putString("query", query) })
-        intent.setPackage(applicationContext.packageName)
-        sendBroadcast(intent)
-        result.sendResult(emptyList())
+        // 1. Keep the existing `RemotePlaySearch` event firing — consumers
+        //    that already handle voice-search via that channel should keep
+        //    working unchanged.
+        val playSearchIntent = Intent(MusicEvents.EVENT_INTENT)
+        playSearchIntent.putExtra("event", MusicEvents.BUTTON_PLAY_FROM_SEARCH)
+        playSearchIntent.putExtra("data", Bundle().apply { putString("query", query) })
+        playSearchIntent.setPackage(applicationContext.packageName)
+        sendBroadcast(playSearchIntent)
+
+        // 2. If no browse tree is registered, we have no resolver to ask —
+        //    reply synchronously with an empty list so the dashboard shows
+        //    a "no results" state instead of hanging.
+        if (currentRootId == null) {
+            result.sendResult(emptyList())
+            return
+        }
+
+        val parentId = SEARCH_PARENT_ID_PREFIX + query
+
+        // 3. Cache hit: serve immediately. Same TTL as the static browse
+        //    cache — head-unit users who re-dictate the same query within
+        //    the TTL window pay no JS round-trip.
+        val now = System.currentTimeMillis()
+        val cached = childrenCache[parentId]
+        if (cached != null && cached.expiresAtMs > now) {
+            result.sendResult(cached.items)
+            return
+        }
+        if (cached != null) childrenCache.remove(parentId)
+
+        // 4. Slow path: detach, schedule a timeout fallback, and ask JS.
+        result.detach()
+        val requestId = nextRequestId.incrementAndGet()
+        val timeoutRunnable = Runnable {
+            val timedOut = pendingResults.remove(requestId) ?: return@Runnable
+            Timber.w(
+                "RNAudioPlayerBrowserService: search request %d timed out after %dms",
+                requestId,
+                SEARCH_TIMEOUT_MS,
+            )
+            // sendResult must be called or Auto will spin forever — an empty
+            // list surfaces a "no results" state.
+            timedOut.result.sendResult(emptyList())
+        }
+        pendingResults[requestId] = PendingRequest(parentId, result, timeoutRunnable)
+        timeoutHandler.postDelayed(timeoutRunnable, SEARCH_TIMEOUT_MS)
+        emitBrowseChildrenRequested(parentId, requestId, query)
     }
 
     companion object {
         private const val CACHE_TTL_MS = 30_000L
+
+        /** Default timeout for a pending search request. Auto users tolerate
+         *  ~3-5s; we give JS 10s to account for cold-start of the resolver
+         *  callback (network fetch, etc.) and then fall back to an empty
+         *  result rather than hang the dashboard. */
+        internal const val SEARCH_TIMEOUT_MS = 10_000L
+
+        /** Reserved prefix used to encode the voice-search query in a
+         *  parentId. Mirrors the JS-side `BROWSE_SEARCH_PARENT_ID_PREFIX`
+         *  constant in `src/interfaces/Browse.ts`. */
+        internal const val SEARCH_PARENT_ID_PREFIX = "search:"
 
         @Volatile
         private var instance: RNAudioPlayerBrowserService? = null
