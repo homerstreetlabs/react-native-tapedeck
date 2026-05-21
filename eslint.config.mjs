@@ -41,6 +41,15 @@ export default defineConfig([
     },
   },
   {
-    ignores: ['node_modules/', 'lib/', '.claude/'],
+    ignores: [
+      'node_modules/',
+      'lib/',
+      '.claude/',
+      'example-expo/',
+      'plugin/build/',
+      'app.plugin.js',
+      'babel.config.js',
+      'react-native.config.js',
+    ],
   },
 ]);

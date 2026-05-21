@@ -10,6 +10,7 @@
       "types": "./lib/typescript/src/index.d.ts",
       "default": "./lib/module/index.js"
     },
+    "./app.plugin.js": "./app.plugin.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -21,6 +22,8 @@
     "web/**/*",
     "*.podspec",
     "react-native.config.js",
+    "app.plugin.js",
+    "plugin/build/**/*",
     "!docs/**/*",
     "!ios/build",
     "!android/build",
@@ -51,13 +54,15 @@
   ],
   "scripts": {
     "example": "yarn workspace react-native-audio-player-example",
+    "example-expo": "yarn workspace react-native-audio-player-example-expo",
     "test": "jest",
     "typecheck": "tsc",
     "lint": "eslint src web --max-warnings=0",
     "format": "prettier --check src web",
     "format:fix": "prettier --write src web",
-    "clean": "del-cli android/build example/android/build example/android/app/build example/ios/build lib",
-    "build": "yarn prepare",
+    "clean": "del-cli android/build example/android/build example/android/app/build example/ios/build lib plugin/build",
+    "build": "yarn build:plugin && yarn prepare",
+    "build:plugin": "tsc -p plugin/tsconfig.json",
     "prepare": "bob build",
     "release": "release-it --only-version"
   },
@@ -84,11 +89,15 @@
   "homepage": "https://github.com/anojht/react-native-audio-player",
   "private": true,
   "peerDependencies": {
+    "@expo/config-plugins": ">=50.0.0",
     "react": "*",
     "react-native": "*",
     "shaka-player": "^4.7.9"
   },
   "peerDependenciesMeta": {
+    "@expo/config-plugins": {
+      "optional": true
+    },
     "shaka-player": {
       "optional": true
     }
@@ -99,14 +108,15 @@
     "@eslint/eslintrc": "3.3.5",
     "@eslint/js": "10.0.1",
     "@evilmartians/lefthook": "2.1.6",
+    "@expo/config-plugins": "^55.0.0",
     "@react-native-community/cli": "20.1.3",
-    "@react-native/babel-preset": "0.85.3",
-    "@react-native/eslint-config": "0.85.3",
+    "@react-native/babel-preset": "0.83.6",
+    "@react-native/eslint-config": "0.83.6",
     "@react-native/jest-preset": "0.85.3",
     "@release-it/conventional-changelog": "11.0.0",
     "@types/jest": "30.0.0",
     "@types/node": "25.6.2",
-    "@types/react": "19.2.14",
+    "@types/react": "19.2.0",
     "commitlint": "21.0.0",
     "del-cli": "7.0.0",
     "eslint": "10.3.0",
@@ -115,8 +125,8 @@
     "eslint-plugin-prettier": "5.5.5",
     "jest": "30.4.1",
     "prettier": "3.8.3",
-    "react": "19.2.6",
-    "react-native": "0.85.3",
+    "react": "19.2.0",
+    "react-native": "0.83.6",
     "react-native-builder-bob": "0.41.0",
     "release-it": "20.0.1",
     "shaka-player": "^4.15.4",
@@ -124,7 +134,8 @@
     "typescript": "6.0.3"
   },
   "workspaces": [
-    "example"
+    "example",
+    "example-expo"
   ],
   "packageManager": "yarn@3.6.1",
   "jest": {

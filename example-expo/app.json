@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "react-native-audio-player-expo-example",
+    "slug": "react-native-audio-player-expo-example",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "rnaudioplayerexpoexample",
+    "ios": {
+      "bundleIdentifier": "com.example.rnaudioplayerexpo",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.example.rnaudioplayerexpo",
+      "permissions": [
+        "INTERNET",
+        "WAKE_LOCK",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
+    },
+    "plugins": [
+      [
+        "react-native-audio-player",
+        {
+          "iosBackgroundAudio": true,
+          "carPlay": false,
+          "androidCast": false,
+          "androidAuto": true
+        }
+      ]
+    ]
+  }
+}

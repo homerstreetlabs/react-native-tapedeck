@@ -64,7 +64,7 @@ export class Player {
 
     // build dom element and attach shaka-player
     this.element = document.createElement('audio');
-    this.element.setAttribute('id', 'react-native-track-player');
+    this.element.setAttribute('id', 'react-native-audio-player');
     this.player = new shaka.Player();
     this.player?.attach(this.element);
 
