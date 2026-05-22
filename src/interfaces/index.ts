@@ -1,10 +1,12 @@
 // Modified 2026-05-07 for react-native-audio-player: export Cast types for feature C2
+// Modified 2026-05-22 for react-native-audio-player: export Json helpers used by Track.extras
 export * from './AndroidOptions';
 export * from './AudioCache';
 export * from './Browse';
 export * from './Cast';
 export * from './events';
 export * from './FeedbackOptions';
+export * from './Json';
 export * from './MediaItem';
 export * from './NowPlayingMetadata';
 export * from './PlaybackState';
