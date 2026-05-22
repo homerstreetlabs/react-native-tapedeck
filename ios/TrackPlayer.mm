@@ -369,6 +369,76 @@ RCT_EXPORT_MODULE()
 }
 
 /*****************************************
+ * Progress Sync (PR 4 — per-track position cache).
+ *
+ * Persistence lives in NSUserDefaults under a single top-level key
+ * (`com.doublesymmetry.trackplayer.progressSync`) whose value is a
+ * dictionary `{trackId : {positionSec, durationSec, updatedAt}}`.
+ * UserDefaults is the right primitive here: it's atomic, survives
+ * suspend/resume, costs nothing for the ≤ 100-entry working set apps
+ * typically have, and synchronises to disk automatically — we don't
+ * need the heavier Core Data / file machinery the AudioCache uses.
+ *
+ * The HTTP scheduler that drives POSTs runs JS-side; the only thing
+ * we need from native is durability across hard kills.
+ *****************************************/
+static NSString *const RNAPProgressSyncDefaultsKey = @"com.doublesymmetry.trackplayer.progressSync";
+
+- (void)progressSyncPersist:(nonnull NSString *)trackId
+                positionSec:(double)positionSec
+                durationSec:(double)durationSec
+                    resolve:(nonnull RCTPromiseResolveBlock)resolve
+                     reject:(nonnull RCTPromiseRejectBlock)reject {
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSDictionary *existing = [defaults dictionaryForKey:RNAPProgressSyncDefaultsKey] ?: @{};
+  NSMutableDictionary *next = [existing mutableCopy];
+  next[trackId] = @{
+    @"positionSec": @(positionSec),
+    @"durationSec": @(durationSec),
+    @"updatedAt": @([[NSDate date] timeIntervalSince1970] * 1000.0),
+  };
+  [defaults setObject:next forKey:RNAPProgressSyncDefaultsKey];
+  resolve(nil);
+}
+
+- (void)progressSyncGetPersisted:(nonnull NSString *)trackId
+                         resolve:(nonnull RCTPromiseResolveBlock)resolve
+                          reject:(nonnull RCTPromiseRejectBlock)reject {
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSDictionary *all = [defaults dictionaryForKey:RNAPProgressSyncDefaultsKey];
+  if (all == nil) {
+    resolve([NSNull null]);
+    return;
+  }
+  id entry = all[trackId];
+  if (entry == nil || ![entry isKindOfClass:[NSDictionary class]]) {
+    resolve([NSNull null]);
+    return;
+  }
+  resolve(entry);
+}
+
+- (void)progressSyncClearPersisted:(NSString *)trackId
+                           resolve:(nonnull RCTPromiseResolveBlock)resolve
+                            reject:(nonnull RCTPromiseRejectBlock)reject {
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  if (trackId == nil || [(id)trackId isEqual:[NSNull null]]) {
+    [defaults removeObjectForKey:RNAPProgressSyncDefaultsKey];
+    resolve(nil);
+    return;
+  }
+  NSDictionary *existing = [defaults dictionaryForKey:RNAPProgressSyncDefaultsKey];
+  if (existing == nil) {
+    resolve(nil);
+    return;
+  }
+  NSMutableDictionary *next = [existing mutableCopy];
+  [next removeObjectForKey:trackId];
+  [defaults setObject:next forKey:RNAPProgressSyncDefaultsKey];
+  resolve(nil);
+}
+
+/*****************************************
  * Android Only Methods (Stubs)
  *****************************************/
 - (void)validateOnStartCommandIntent:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
