@@ -45,6 +45,16 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     // push to MPNowPlayingInfoCenter, and the merged
     // `MediaMetadataChanged` event.
     private var mergeStreamMetadata: Bool = true
+
+    /// When true, MPRemoteCommandCenter `nextTrackCommand` /
+    /// `previousTrackCommand` (which AirPods double-press / triple-press
+    /// route to) seek by `forwardJumpInterval` / `backwardJumpInterval`
+    /// instead of emitting `RemoteNext` / `RemotePrevious`. Toggled
+    /// from JS via `UpdateOptions.iosNextPreviousCommandsSkip`.
+    /// Default `false` — the right behaviour for music / queue-driven
+    /// apps. Podcast and audiobook apps will want to flip this so the
+    /// gesture jumps within the current episode.
+    private var iosNextPreviousCommandsSkip: Bool = false
     private var forwardJumpInterval: NSNumber? = nil;
     private var backwardJumpInterval: NSNumber? = nil;
     private var sessionCategory: AVAudioSession.Category = .playback
@@ -240,7 +250,18 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         }
 
         player.remoteCommandController.handleNextTrackCommand = { [weak self] _ in
-            self?.emit(event: EventType.RemoteNext)
+            guard let self = self else { return MPRemoteCommandHandlerStatus.commandFailed }
+            // Podcast / audiobook apps opt into this via
+            // `iosNextPreviousCommandsSkip` so AirPods double-press
+            // jumps within the current episode rather than switching
+            // tracks. Music apps leave the default behaviour.
+            if (self.iosNextPreviousCommandsSkip) {
+                let interval = (self.forwardJumpInterval ?? 30).doubleValue
+                self.player.seek(by: interval)
+                self.emit(event: EventType.RemoteJumpForward, body: ["interval": interval])
+            } else {
+                self.emit(event: EventType.RemoteNext)
+            }
             return MPRemoteCommandHandlerStatus.success
         }
 
@@ -255,7 +276,14 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         }
 
         player.remoteCommandController.handlePreviousTrackCommand = { [weak self] _ in
-            self?.emit(event: EventType.RemotePrevious)
+            guard let self = self else { return MPRemoteCommandHandlerStatus.commandFailed }
+            if (self.iosNextPreviousCommandsSkip) {
+                let interval = (self.backwardJumpInterval ?? 15).doubleValue
+                self.player.seek(by: -interval)
+                self.emit(event: EventType.RemoteJumpBackward, body: ["interval": interval])
+            } else {
+                self.emit(event: EventType.RemotePrevious)
+            }
             return MPRemoteCommandHandlerStatus.success
         }
 
@@ -379,6 +407,10 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
 
         if let merge = options["mergeStreamMetadata"] as? Bool {
             mergeStreamMetadata = merge
+        }
+
+        if let skipFlag = options["iosNextPreviousCommandsSkip"] as? Bool {
+            iosNextPreviousCommandsSkip = skipFlag
         }
 
         resolve(NSNull())
