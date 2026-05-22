@@ -27,6 +27,7 @@ enum EventType: String, CaseIterable {
     case MetadataChapterReceived = "metadata-chapter-received"
     case MetadataTimedReceived = "metadata-timed-received"
     case MetadataCommonReceived = "metadata-common-received"
+    case MediaMetadataChanged = "media-metadata-changed"
     case PreloadProgress = "preload-progress"
     case PreloadCompleted = "preload-completed"
     case PreloadFailed = "preload-failed"

@@ -217,6 +217,19 @@ class MusicService : HeadlessJsMediaService() {
     private var latestOptions: Bundle? = null
     private var commandStarted = false
 
+    /**
+     * Stream-driven metadata merger toggle (default `true`). When `true`,
+     * `onCommonMetadata` / `onTimedMetadata` payloads are merged into
+     * the active queue item in place, pushed to the MediaSession (which
+     * drives lock-screen / notification / Android Auto), and surfaced
+     * via a [MusicEvents.MEDIA_METADATA_CHANGED] JS event. When `false`
+     * the raw `MetadataCommonReceived` / `MetadataTimedReceived` events
+     * still fire — apps can do their own merging or scrobble unmodified
+     * stream payloads — but the active item and system UI are left
+     * alone.
+     */
+    private var mergeStreamMetadata: Boolean = true
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         onStartCommandIntentValid = intent != null
         Timber.d("onStartCommand: ${intent?.action}, ${intent?.`package`}")
@@ -294,6 +307,10 @@ class MusicService : HeadlessJsMediaService() {
         }
         if (androidOptions?.containsKey(SKIP_SILENCE) == true) {
             player.skipSilence = androidOptions.getBoolean(SKIP_SILENCE)
+        }
+
+        if (options.containsKey(MERGE_STREAM_METADATA_KEY)) {
+            mergeStreamMetadata = options.getBoolean(MERGE_STREAM_METADATA_KEY)
         }
 
         appKilledPlaybackBehavior =
@@ -788,6 +805,67 @@ class MusicService : HeadlessJsMediaService() {
         emit(MusicEvents.PLAYBACK_QUEUE_ENDED, bundle)
     }
 
+    /**
+     * Apply a stream-derived merge bundle to the active queue item.
+     * Routes through the same [updateMetadataForTrack] write path the
+     * public JS `updateMetadataForTrack` API uses, which refreshes the
+     * Media3 MediaSession (notification / lock-screen / Auto pick the
+     * change up automatically). After the merge, emits a JS
+     * [MusicEvents.MEDIA_METADATA_CHANGED] event carrying the merged
+     * track bundle.
+     *
+     * Early-returns when the flag is off, no track is loaded, the
+     * current index is out of bounds, or the merge bundle is empty.
+     */
+    @MainThread
+    private fun mergeStreamMetadataIntoActiveTrack(merge: Bundle) {
+        if (!mergeStreamMetadata) return
+        if (merge.isEmpty) return
+        val index = player.currentIndex
+        if (tracks.isEmpty() || index < 0 || index >= tracks.size) return
+
+        updateMetadataForTrack(index, merge)
+
+        val mergedBundle = Bundle().apply {
+            putInt("index", index)
+            putBundle("track", tracks[index].originalItem)
+        }
+        emit(MusicEvents.MEDIA_METADATA_CHANGED, mergedBundle)
+    }
+
+    /**
+     * Convert a [PlaybackMetadata] (ICY/ID3/Vorbis/QuickTime parser
+     * result) into a Track-shaped merge Bundle. Only fields the stream
+     * actually populated are written, so a partial ICY `StreamTitle`
+     * update (title only) doesn't wipe an existing artist.
+     */
+    private fun PlaybackMetadata.toMergeBundle(): Bundle = Bundle().apply {
+        title?.takeIf { it.isNotEmpty() }?.let { putString("title", it) }
+        artist?.takeIf { it.isNotEmpty() }?.let { putString("artist", it) }
+        album?.takeIf { it.isNotEmpty() }?.let { putString("album", it) }
+        genre?.takeIf { it.isNotEmpty() }?.let { putString("genre", it) }
+        date?.takeIf { it.isNotEmpty() }?.let { putString("date", it) }
+    }
+
+    /**
+     * Map a common-metadata Bundle (Media3 [MediaMetadata] → adapter
+     * output, see [MetadataAdapter.fromMediaMetadata]) onto a
+     * Track-shaped merge Bundle. Keeps the field mapping aligned with
+     * iOS so a queue item updated from common metadata looks the same
+     * on both platforms.
+     */
+    private fun toMergeBundleFromCommon(common: Bundle): Bundle = Bundle().apply {
+        common.getString("title")?.takeIf { it.isNotEmpty() }?.let { putString("title", it) }
+        common.getString("artist")?.takeIf { it.isNotEmpty() }?.let { putString("artist", it) }
+        common.getString("albumName")?.takeIf { it.isNotEmpty() }?.let { putString("album", it) }
+        common.getString("genre")?.takeIf { it.isNotEmpty() }?.let { putString("genre", it) }
+        common.getString("description")?.takeIf { it.isNotEmpty() }?.let { putString("description", it) }
+        common.getString("artworkUri")?.takeIf { it.isNotEmpty() }?.let { putString("artwork", it) }
+        val date = common.getString("creationDate")?.takeIf { it.isNotEmpty() }
+            ?: common.getString("creationYear")?.takeIf { it.isNotEmpty() }
+        date?.let { putString("date", it) }
+    }
+
     @MainThread
     private fun observeEvents() {
         scope.launch {
@@ -893,6 +971,12 @@ class MusicService : HeadlessJsMediaService() {
                         putString("genre", metadata.genre)
                         emit(MusicEvents.PLAYBACK_METADATA, this)
                     }
+                    // Stream-driven merge: ICY radio + ID3 (podcast)
+                    // streams flow through this path; merge them into
+                    // the active queue item just like the common-metadata
+                    // path does so the lock-screen / Auto / useActiveTrack
+                    // see the live title.
+                    mergeStreamMetadataIntoActiveTrack(metadata.toMergeBundle())
                 }
             }
         }
@@ -904,6 +988,14 @@ class MusicService : HeadlessJsMediaService() {
                     putBundle(METADATA_PAYLOAD_KEY, data)
                 }
                 emit(MusicEvents.METADATA_COMMON_RECEIVED, bundle)
+                // Stream-driven merge (default on). Maps the
+                // common-metadata bundle's iOS-shaped keys onto Track
+                // keys and applies them to the active item via the
+                // existing `updateMetadataForTrack` write path —
+                // Media3's MediaSession picks the change up
+                // automatically, which gives us lock-screen +
+                // Android Auto for free.
+                mergeStreamMetadataIntoActiveTrack(toMergeBundleFromCommon(data))
             }
         }
 
@@ -1286,6 +1378,7 @@ class MusicService : HeadlessJsMediaService() {
         const val FORWARD_JUMP_INTERVAL_KEY = "forwardJumpInterval"
         const val BACKWARD_JUMP_INTERVAL_KEY = "backwardJumpInterval"
         const val PROGRESS_UPDATE_EVENT_INTERVAL_KEY = "progressUpdateEventInterval"
+        const val MERGE_STREAM_METADATA_KEY = "mergeStreamMetadata"
 
         const val MAX_CACHE_SIZE_KEY = "maxCacheSize"
 

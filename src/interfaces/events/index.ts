@@ -2,6 +2,7 @@ export * from './AudioMetadataReceivedEvent';
 export * from './BrowseChildrenRequestedEvent';
 export * from './ControllerConnectedEvent';
 export * from './EventPayloadByEvent';
+export * from './MediaMetadataChangedEvent';
 export * from './PlaybackActiveTrackChangedEvent';
 export * from './PlaybackErrorEvent';
 export * from './PlaybackPlayWhenReadyChangedEvent';
