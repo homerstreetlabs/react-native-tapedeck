@@ -7,73 +7,96 @@ import TabItem from '@theme/TabItem';
 
 # Installation
 
-
-## Stable
-
-<Tabs groupId="pkg">
-  <TabItem value="npm" label="NPM" default>
-
-    npm install --save react-native-track-player
-
-  </TabItem>
-  <TabItem value="yarn" label="Yarn">
-
-    yarn add react-native-track-player
-
-  </TabItem>
-</Tabs>
-
-## Unstable / Nightly
-
-If for some reason you require an update that has not yet been officially
-released you can install the `nightly` version which is an automatic release of
-`main` published to npm every 24hrs.
+This package targets **React Native 0.83.6 / React 19.2** and **Expo SDK 55**.
+The new architecture is the only supported configuration — legacy arch is
+dropped.
 
 <Tabs groupId="pkg">
   <TabItem value="npm" label="NPM" default>
 
-    npm install --save react-native-track-player@nightly
+    npm install --save react-native-audio-player
 
   </TabItem>
   <TabItem value="yarn" label="Yarn">
 
-    yarn add react-native-track-player@nightly
+    yarn add react-native-audio-player
 
   </TabItem>
 </Tabs>
 
-## iOS Setup
+## Expo (managed / prebuild)
 
-iOS requires a few extra steps that are _not_ required for Android/Web.
+The library ships an Expo config plugin. Add it to your `app.json`:
+
+```json
+{
+  "expo": {
+    "plugins": [
+      [
+        "react-native-audio-player",
+        {
+          "iosBackgroundAudio": true,
+          "carPlay": false,
+          "androidCast": false,
+          "androidAuto": true
+        }
+      ]
+    ]
+  }
+}
+```
+
+Then:
+
+```sh
+npx expo prebuild --clean
+```
+
+The plugin sets `UIBackgroundModes`, the CarPlay `UIApplicationSceneManifest`
+entry, the Android Auto manifest plumbing, and the Cast `OptionsProvider`
+meta-data. See [`docs/expo-config-plugin.md`](../../expo-config-plugin.md) for
+the full option reference.
+
+## Bare React Native — iOS
+
+iOS requires a few extra setup steps.
 
 ### Enable Swift Modules
 
-Because the iOS module uses Swift, if the user is using a standard react-native
-application they'll need to add support for Swift in the project. This can be
-easily by adding a swift file to the Xcode project -- could be called
-`dummy.swift` and saying yes when prompted if you'd like to generate a bridging
-header.
+Because the iOS module uses Swift, if you are coming from a pure
+React-Native template you'll need to add support for Swift in the project.
+The easiest way is to add a dummy `.swift` file to the Xcode project — when
+prompted, generate a bridging header.
 
 ![Importing Swift](../../static/img/ios-swift-bridging-header.png)
 
-### Enable Background Audio (if desired)
+### Enable Background Audio
 
-Please read the section on [Background Modes](./background-mode.md#ios) if you
-intend for audio to play while in the background on your app.
+Add `audio` to `UIBackgroundModes` in `Info.plist`. The Expo plugin does
+this automatically; bare-RN apps add it manually. See [Background Mode](./background-mode.md#ios)
+for the full setup.
 
 ### Pod Install
-
-You'll need to run a `pod install` in order to install the native iOS dependencies
 
 ```sh
 cd ios && pod install
 ```
 
+## Bare React Native — Android
+
+Most of the manifest plumbing is shipped from the library's own
+`AndroidManifest.xml` via manifest merging, including the foreground
+`MusicService`, the `MediaBrowserService` for Android Auto, and the
+automotive description metadata. Apps using the **Cast** subspec need to
+opt in via a Gradle property and add the OptionsProvider meta-data to
+their own manifest — see [Android Auto integration](../../integration/android-auto.md)
+and the Cast section of [`UpdateOptions`](../api/objects/update-options.md).
+
 ## Web Setup
 
-RNTP is available on web. The web implementation leverages [shaka-player](https://github.com/shaka-project/shaka-player)
-which is an optional peer dependency of the RNTP. If you want to deploy the web
-platform you'll need to install `shaka-player` directly in your project:
+The web implementation leverages [shaka-player](https://github.com/shaka-project/shaka-player),
+declared as an optional peer dependency. Install it directly in apps that
+ship a web build:
 
 <Tabs groupId="pkg">
   <TabItem value="npm" label="NPM" default>
@@ -88,8 +111,8 @@ platform you'll need to install `shaka-player` directly in your project:
   </TabItem>
 </Tabs>
 
-You may need to [enable transmuxing support](../troubleshooting.md#web-issues-with-hls-streams)
-if you're using HLS streams with MPEG2-TS content.
+If you're using HLS streams with MPEG2-TS content you may also need to
+[enable transmuxing support](../troubleshooting.md#web-issues-with-hls-streams):
 
 <Tabs groupId="pkg">
   <TabItem value="npm" label="NPM" default>
@@ -103,13 +126,3 @@ if you're using HLS streams with MPEG2-TS content.
 
   </TabItem>
 </Tabs>
-
-## Expo
-
-You can now use React Native Track Player with Expo.
-
-Please be aware that while many people are using React Native Track Player with
-Expo successfully, the current maintainers of this project do not use Expo and
-their ability to resolve issues involving Expo is limited.
-
-For more information, see [Developing with Expo](../guides/with-expo.md).

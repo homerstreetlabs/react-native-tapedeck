@@ -39,16 +39,28 @@ export interface ProgressSyncConfig {
   intervalMs?: number;
 
   /**
-   * Which field on the active {@link Track} to use as the stable
-   * `trackId` sent to the server. Resolution order:
+   * Name of the property on your {@link Track} object that holds the
+   * stable identifier to send to the server (and use as the key in
+   * the native persistent cache).
    *
-   *   1. `track.extras?[trackIdField]` (if `trackIdField` is set and
-   *      the value is a string)
-   *   2. `track[trackIdField]` as a top-level property
-   *   3. `track.mediaId`
-   *   4. `track.url` (falls back; not stable across re-uploads)
+   * Resolution looks like, in order:
    *
-   * Defaults to `'mediaId'`.
+   *   1. `track.extras?.[trackIdField]` (when the value is a string)
+   *   2. `track[trackIdField]` (top-level property)
+   *   3. `track.mediaId` (always tried, even if `trackIdField` was set
+   *      to something else and the lookup above missed)
+   *   4. `track.url` (last resort — not stable across re-uploads)
+   *
+   * Defaults to `'mediaId'`, which means the resolution collapses to
+   * `track.mediaId → track.url` for most apps.
+   *
+   * Naming note: this is the **property name on your Track object**.
+   * The library always calls the resolved value `trackId` in its own
+   * payloads and persistent storage — that label is fixed and not
+   * affected by this setting. So if your Track shape stores the
+   * server id under `extras.serverId`, set
+   * `trackIdField: 'serverId'`; the POST body will still ship it as
+   * `{ "trackId": "<your-server-id>", ... }`.
    */
   trackIdField?: string;
 }

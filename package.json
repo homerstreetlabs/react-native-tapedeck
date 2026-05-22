@@ -64,6 +64,7 @@
     "build": "yarn build:plugin && yarn prepare",
     "build:plugin": "tsc -p plugin/tsconfig.json",
     "prepare": "bob build",
+    "prepack": "yarn build",
     "release": "release-it --only-version"
   },
   "keywords": [

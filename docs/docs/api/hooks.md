@@ -15,7 +15,7 @@ Check out the [events section](./events.md) for a full list of supported events.
 ```tsx
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { useTrackPlayerEvents, Event, State } from 'react-native-track-player';
+import { useTrackPlayerEvents, Event, State } from 'react-native-audio-player';
 
 // Subscribing to the following events inside MyComponent
 const events = [
@@ -58,7 +58,7 @@ const MyComponent = () => {
 ```tsx
 import React from 'react';
 import { Text, View } from 'react-native';
-import { useProgress } from 'react-native-track-player';
+import { useProgress } from 'react-native-audio-player';
 
 const MyComponent = () => {
   const { position, buffered, duration } = useProgress()
@@ -81,7 +81,7 @@ initial state of the player.
 ```tsx
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { usePlaybackState, State } from 'react-native-track-player';
+import { usePlaybackState, State } from 'react-native-audio-player';
 
 const MyComponent = () => {
   const playerState = usePlaybackState();
@@ -99,7 +99,40 @@ const MyComponent = () => {
 
 A hook which returns the up to date state of `TrackPlayer.getPlayWhenReady()`.
 
+## `useIsPlaying`
+
+A hook which returns `true` when the playback state is `State.Playing`,
+`false` otherwise. Equivalent to checking `state === State.Playing` on
+`usePlaybackState()` but reads from the same in-memory mirror as the
+synchronous `isPlaying()` getter, so it's cheap to use in render-hot paths.
+
 ## `useActiveTrack`
 
-A hook which keeps track of the currently active track using
-`TrackPlayer.getActiveTrack()` and `Event.PlaybackActiveTrackChanged`.
+Returns the currently-active queue item (or `undefined` when nothing is loaded).
+Re-renders on:
+
+- `Event.PlaybackActiveTrackChanged` — track transitions (skip / load / setQueue).
+- `Event.MediaMetadataChanged` — in-place metadata mutations of the active item,
+  driven by the stream-driven metadata merger (`mergeStreamMetadata`) or a host-app
+  `updateMetadataForTrack(currentIndex, ...)` call.
+
+The Track returned by a merge event carries the **union** of the original queue
+fields plus whatever the stream provided. Stream metadata is partial by nature —
+e.g. an ICY `StreamTitle` update only ships the title — so consecutive renders
+may surface different fields. Don't assume the shape is stable across renders.
+
+## `useActiveMediaItem`
+
+Alias of `useActiveTrack`. The naming mirrors Android Media3's `MediaItem` and
+iOS `MPMediaItem`, and is the recommended hook for new code. `useActiveTrack`
+is kept as a back-compat alias — both hooks share the same subscription and
+return type.
+
+```tsx
+import { useActiveMediaItem } from 'react-native-audio-player';
+
+const NowPlaying = () => {
+  const item = useActiveMediaItem();
+  return <Text>{item?.title ?? 'Not playing'}</Text>;
+};
+```

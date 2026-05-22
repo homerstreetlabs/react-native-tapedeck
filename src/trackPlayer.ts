@@ -387,8 +387,22 @@ export async function updateMetadataForTrack(
 }
 
 /**
- * Updates the metadata content of the notification (Android) and the Now Playing Center (iOS)
- * without affecting the data stored for the current track.
+ * Push a one-off metadata update to the system Now-Playing surfaces
+ * (Android notification, iOS Now Playing / Control Center / lock
+ * screen, CarPlay) **without** mutating the queued Track object.
+ *
+ * Use this for ephemeral display tweaks — a "buffering…" subtitle, a
+ * chapter title that's only meaningful while it plays, a station ID
+ * for a live radio feed. The next time the player re-derives Now
+ * Playing from the active track (track change, app foreground, etc.)
+ * these overrides are dropped.
+ *
+ * For a *persistent* edit to the active queue item — one that survives
+ * track-relookups and is observable via `getActiveTrack()` /
+ * `useActiveTrack()` — use {@link updateMetadataForTrack} with the
+ * current index instead.
+ *
+ * @see updateMetadataForTrack
  */
 export function updateNowPlayingMetadata(
   metadata: NowPlayingMetadata

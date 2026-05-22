@@ -1,6 +1,12 @@
 # react-native-audio-player
 
-> **Fork notice.** This is a fork of [`react-native-track-player`](https://github.com/doublesymmetry/react-native-track-player) at commit [`602d5459`](https://github.com/doublesymmetry/react-native-track-player/commit/602d5459ec65b46c5f386e564432af7288e38678) — the last commit before the upstream project changed to a non-Apache-2.0 license. The code at the fork point is Apache-2.0; this fork remains Apache-2.0. See [`NOTICE`](./NOTICE) for attribution and [`LICENSE`](./LICENSE) for the full license text. The `upstream` git remote points at the original repo for reference but **do not `git pull` from it** — commits past the fork point are under a different license.
+> **Fork notice.** Private Apache-2.0 fork of [`react-native-track-player`](https://github.com/doublesymmetry/react-native-track-player) at commit [`602d5459`](https://github.com/doublesymmetry/react-native-track-player/commit/602d5459ec65b46c5f386e564432af7288e38678) — the last Apache-2.0 commit before upstream went commercial. See [`NOTICE`](./NOTICE) for attribution and [`LICENSE`](./LICENSE) for the full license text. The `upstream` git remote points at the original repo for reference but **do not `git pull` from it** — anything past the fork point is under a different license.
+
+A fully-fledged audio module for React Native music, podcast, and live-stream apps. Background playback, lock-screen / Control Center / notification / CarPlay / Android Auto controls, Google Cast, audio caching, gapless preloading, AirPlay routing, sleep timer, browse trees, and more.
+
+- **Targets:** React Native 0.83.6 / React 19.2 / Expo SDK 55 (new architecture only — legacy arch is dropped).
+- **Platforms:** iOS 15+ (UIScene; CarPlay-ready), Android 10+ (Media3 backend), web (Shaka Player).
+- **License:** Apache-2.0.
 
 ## Installation
 
@@ -9,8 +15,6 @@ yarn add react-native-audio-player
 # or
 npm install react-native-audio-player
 ```
-
-This package targets **React Native 0.83.x** and **Expo SDK 55** (new architecture only — legacy arch is not supported).
 
 ### Expo (managed / prebuild)
 
@@ -34,230 +38,127 @@ Add the bundled config plugin to your `app.json` / `app.config.js`:
 }
 ```
 
-Then run `npx expo prebuild --clean` (or rely on EAS Build). The plugin handles `UIBackgroundModes`, the CarPlay `UIApplicationSceneManifest` entry, the Android Auto manifest plumbing, and the Cast `OptionsProvider` meta-data for you. See [`docs/expo-config-plugin.md`](./docs/expo-config-plugin.md) for the full option reference.
+Then run `npx expo prebuild --clean` (or rely on EAS Build). The plugin handles `UIBackgroundModes`, the CarPlay `UIApplicationSceneManifest` entry, the Android Auto manifest plumbing, and the Cast `OptionsProvider` meta-data. See [`docs/expo-config-plugin.md`](./docs/expo-config-plugin.md) for the full option reference.
 
 ### Bare React Native
 
-For bare React Native projects, add the equivalent entries to `ios/<App>/Info.plist` and `android/app/src/main/AndroidManifest.xml` — the [example app](./example) is a reference. Both example apps target the same versions Expo SDK 55 ships (RN 0.83.6 / React 19.2.0).
+For bare RN projects, add the equivalent entries to `ios/<App>/Info.plist` and `android/app/src/main/AndroidManifest.xml`. The [example app](./example) is a complete reference. Both example apps (bare and Expo) target the versions Expo SDK 55 ships.
 
----
+## Quick start
 
-## Original README
+```ts
+import TrackPlayer, {
+  Capability,
+  useActiveMediaItem,
+  useProgress,
+} from 'react-native-audio-player';
 
-<img src="https://doublesymmetry.github.io/react-native-track-player/img/optimized-logo.svg" width="300" />
+await TrackPlayer.setupPlayer();
+await TrackPlayer.updateOptions({
+  capabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.SkipToNext,
+    Capability.SkipToPrevious,
+    Capability.SeekTo,
+  ],
+});
 
-[![downloads](https://img.shields.io/npm/dw/react-native-track-player.svg)](https://www.npmjs.com/package/react-native-track-player)
-[![npm](https://img.shields.io/npm/v/react-native-track-player.svg)](https://www.npmjs.com/package/react-native-track-player)
-[![discord](https://img.shields.io/discord/567636850513018880.svg)](https://discordapp.com/invite/ya2XDCR)
-[![Commitizen friendly](https://img.shields.io/badge/commitizen-friendly-brightgreen.svg)](http://commitizen.github.io/cz-cli/)
+await TrackPlayer.add([
+  {
+    url: 'https://example.com/audio.mp3',
+    title: 'Track Title',
+    artist: 'Track Artist',
+    artwork: 'https://example.com/cover.jpg',
+    mediaId: 'track-1', // stable id; used for progress sync, browse trees, etc.
+  },
+]);
 
-----
+await TrackPlayer.play();
+```
 
-A fully-fledged audio module created for music apps. Provides audio playback, external media controls, background mode and more!
+In a React component:
 
-<div align="left" valign="middle">
-<a href="https://runblaze.dev">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://www.runblaze.dev/logo_dark.png">
-   <img align="right" src="https://www.runblaze.dev/logo_light.png" height="102px"/>
- </picture>
-</a>
+```tsx
+function NowPlaying() {
+  const track = useActiveMediaItem();
+  const { position, duration } = useProgress();
+  return (
+    <>
+      <Text>{track?.title ?? 'Not playing'}</Text>
+      <Text>{position.toFixed(0)}s / {duration.toFixed(0)}s</Text>
+    </>
+  );
+}
+```
 
-<br style="display: none;"/>
+## What's in this fork
 
-_[Blaze](https://runblaze.dev) sponsors RNTP by providing super fast Apple Silicon based macOS Github Action Runners. Use the discount code `RNTP50` at checkout to get 50% off your first year._
+The library has been rewritten and modernised on top of the upstream alpha. New since the fork:
 
-</div>
-
-## Overview
-
-- [Documentation](https://doublesymmetry.github.io/react-native-track-player/)
-  * [Installation](https://doublesymmetry.github.io/react-native-track-player/docs/basics/installation/)
-  * [Getting Started](https://doublesymmetry.github.io/react-native-track-player/docs/basics/getting-started/)
-  * [API Docs](https://doublesymmetry.github.io/react-native-track-player/docs/api/events)
-  * [Platform Support](https://doublesymmetry.github.io/react-native-track-player/docs/basics/platform-support)
-  * [Background Mode](https://doublesymmetry.github.io/react-native-track-player/docs/basics/background-mode)
-  * [Build Preferences](https://doublesymmetry.github.io/react-native-track-player/docs/basics/build-preferences)
-  * [v2 Migration Guide](https://doublesymmetry.github.io/react-native-track-player/docs/v2-migration)
-- [Sponsors](#sponsors)
-- [Features](#features)
-- [Why another music module?](#why-another-music-module)
-- [Example Setup](#example-setup)
-- [Core Team ✨](#core-team-)
-- [Special Thanks ✨](#special-thanks-)
-- [I Have A Bug/Feature Request](#contributing)
-- [Community](#Community)
-
-Not sure where to start?
-
-1. Try [Getting Started](https://doublesymmetry.github.io/react-native-track-player/docs/basics/getting-started).
-2. Peruse the [API Docs](https://doublesymmetry.github.io/react-native-track-player/docs/api/events).
-3. Run the [Example Project](/example).
-
-## Commerical Usage
-
-**Are you using RNTP for a personal project?** Great! Sponsor us if you're able but otherwise you can support us by reporting any bugs you find, sending us screenshots of your projects and starring us on Github 🌟
-
-**Are you using RNTP at your organisation and/or making money from it?** Awesome! We rely on your support to keep RNTP developed and maintained under the Apache-2.0 license. You can do that through [Github Sponsors](https://github.com/sponsors/doublesymmetry).
+| Feature | Doc |
+|---|---|
+| TurboModule + JSI: synchronous `getProgress`, `getQueue`, `isPlaying`, `getPlayWhenReady`, `getActiveTrackIndex` | [`docs/sync-getters.md`](./docs/sync-getters.md) |
+| Stream-driven metadata auto-merge (ICY / ID3 → active item → lock screen / CarPlay / Auto) + `MediaMetadataChanged` event | [`docs/stream-metadata.md`](./docs/stream-metadata.md) |
+| Typed `Track.extras` + `useActiveMediaItem` hook | [`docs/media-item-extras.md`](./docs/media-item-extras.md) |
+| Progress Sync — periodic POST to your endpoint + native per-track position cache that survives hard kills | [`docs/progress-sync.md`](./docs/progress-sync.md) |
+| iOS AirPods double/triple-press as seek (`iosNextPreviousCommandsSkip`) | [`docs/ios-remote-commands.md`](./docs/ios-remote-commands.md) |
+| Sleep timer with x² fade-out | API reference (`setSleepTimer` / `getSleepTimer`) |
+| Background preloading via Media3 / iOS composition swap-in | API reference (`preloadNext` / `cancelPreload`) |
+| Audio cache with LRU eviction + cache-key transform | [`docs/design/audio-cache.md`](./docs/design/audio-cache.md) |
+| CarPlay (Now Playing + in-dashboard search + tab bar) | [`docs/integration/carplay.md`](./docs/integration/carplay.md) |
+| Android Auto browse tree + in-dashboard search | [`docs/integration/android-auto.md`](./docs/integration/android-auto.md) |
+| Google Cast (Chromecast) opt-in subspec | API reference (`castGetState` / `castGetDevices` / `castConnect` / `castDisconnect`, `<CastButton/>`) |
+| AirPlay route picker component | API reference (`<AirPlayRoutePicker/>`) |
+| Bridgeless / new-architecture native fabric components | — |
+| Expo config plugin (`react-native-audio-player` in `plugins`) | [`docs/expo-config-plugin.md`](./docs/expo-config-plugin.md) |
 
 ## Features
 
-* **Lightweight** - Optimized to use the least amount of resources according to your needs
-* **Feels native** - As everything is built together, it follows the same design principles as real music apps do
-* **Multi-platform** - Supports Android, iOS and Web
-* **Media Controls support** - Provides events for controlling the app from a Bluetooth device, the lock screen, a notification, a smartwatch or even a car
-* **Local or network, files or streams** - It doesn't matter where the media belongs, we've got you covered
-* **Adaptive bitrate streaming support** - Support for DASH, HLS or SmoothStreaming
-* **Caching support** - Cache media files to play them again without an internet connection
-* **Background support** - Keep playing audio even after the app is in background
-* **Fully Customizable** - Even the notification icons are customizable!
-* **Supports React Hooks 🎣** - Includes React Hooks for common use-cases so you don't have to write them
+- **Lock screen + Control Center + notification + CarPlay + Android Auto** — populated automatically from your queue items, kept fresh by the stream-metadata merger.
+- **Background audio** on both platforms with the right manifests / Info.plist keys (the Expo plugin sets them; the bare example is the reference).
+- **Local files, network streams, HLS / DASH / SmoothStreaming** — adaptive bitrate where the source supports it.
+- **Synchronous state getters** read from in-memory mirrors — safe to call from render paths, gesture handlers, and hot event loops.
+- **React hooks** for the common shapes: `usePlaybackState`, `useIsPlaying`, `useProgress`, `useActiveMediaItem` / `useActiveTrack`, `usePlayWhenReady`, `useTrackPlayerEvents`.
+- **Typed events** end-to-end — `addEventListener(Event.X, handler)` resolves the payload type for `handler` from the event name.
 
-## Why another music module?
-After trying to team up modules like `react-native-sound`, `react-native-music-controls` and `react-native-google-cast`, I've noticed that their structure and the way they should be tied together can cause a lot of problems (mainly on Android). Those can heavily affect the app stability and user experience.
+## API reference
 
-All audio modules (like `react-native-sound`) don't play in a separated service on Android, which should **only** be used for simple audio tracks in the foreground (such as sound effects, voice messages, etc.)
+The full Docusaurus site under [`docs/`](./docs) is the canonical reference. Quick links to the most-used pages:
 
-`react-native-music-controls` is meant for apps using those audio modules, but it has a few problems: the audio isn't tied directly to the controls. It can be pretty useful for casting (such as Chromecast).
+- [Lifecycle](./docs/docs/api/functions/lifecycle.md): `setupPlayer`, `registerPlaybackService`, `addEventListener`.
+- [Player](./docs/docs/api/functions/player.md): `play`, `pause`, `seekTo`, `getProgress`, `isPlaying`, etc.
+- [Queue](./docs/docs/api/functions/queue.md): `add`, `remove`, `move`, `skipToNext`, `getQueue`, `setQueue`.
+- [Events](./docs/docs/api/events.md): the full event enum + payload shapes.
+- [Hooks](./docs/docs/api/hooks.md): every published React hook.
+- [Track](./docs/docs/api/objects/track.md) / [UpdateOptions](./docs/docs/api/objects/update-options.md) / [PlayerOptions](./docs/docs/api/objects/player-options.md).
 
-`react-native-google-cast` works pretty well and also supports custom receivers, but it has fewer player controls, it's harder to integrate and still uses the Cast SDK v2.
+## Development
 
-## Example Setup
+```sh
+yarn install
+yarn build      # builds library + Expo config plugin
+yarn test       # 14 suites / 150+ assertions
+yarn typecheck
+yarn lint
 
-First please take a look at the [Getting Started](https://doublesymmetry.github.io/react-native-track-player/docs/basics/getting-started/) guide, but a basic example of how to play a track:
-
-```javascript
-import TrackPlayer from 'react-native-track-player';
-
-const start = async () => {
-    // Set up the player
-    await TrackPlayer.setupPlayer();
-
-    // Add a track to the queue
-    await TrackPlayer.add({
-        id: 'trackId',
-        url: require('track.mp3'),
-        title: 'Track Title',
-        artist: 'Track Artist',
-        artwork: require('track.png')
-    });
-
-    // Start playing it
-    await TrackPlayer.play();
-};
-start();
+# run the example apps
+yarn example ios            # bare RN example, iOS
+yarn example android        # bare RN example, Android
+yarn example-expo prebuild  # generate native projects for the Expo example
+yarn example-expo ios       # run the Expo example
 ```
 
-## Core Team ✨
-
-<table>
-  <tr>
-    <td align="center"><a href="https://github.com/dcvz"><img src="https://avatars.githubusercontent.com/u/2475932?v=4" width="100px;" alt=""/><br /><sub><b>David Chavez</b></sub></a><br /></td>
-  </tr>
-</table>
-
-## External Core Contributors ✨
-
-<table>
-  <tr>
-    <td align="center"><a href="https://github.com/jspizziri"><img src="https://avatars.githubusercontent.com/u/1452066?v=4" width="100px;" alt=""/><br /><sub><b>Jacob Spizziri</b></sub></a><br /></td>
-    <td align="center"><a href="https://github.com/puckey"><img src="https://avatars.githubusercontent.com/u/271885?v=4" width="100px;" alt=""/><br /><sub><b>Jonathan Puckey</b></sub></a><br /></td>
-  </tr>
-</table>
-
-## Special Thanks ✨
-
-<table>
-  <tr>
-    <td align="center"><a href="https://github.com/Guichaguri"><img src="https://avatars.githubusercontent.com/u/1813032?v=4" width="100px;" alt=""/><br /><sub><b>Guilherme Chaguri</b></sub></a><br /></td>
-    <td align="center"><a href="https://github.com/curiousdustin"><img src="https://avatars.githubusercontent.com/u/1706540?v=4" width="100px;" alt=""/><br /><sub><b>Dustin Bahr</b></sub></a><br /></td>
-  </tr>
-</table>
+Pre-push gate: `bash scripts/pre-push-checks.sh` runs the typecheck / lint / test / build suite plus a handful of native-build foot-gun checks. Lefthook wires it into `git push`.
 
 ## Contributing
 
-You want this package to be awesome and we want to deliver on that. As you know
-already you can just [File A Ticket](#file-a-ticket), but thats not actually the
-best way for you to get what you need (read on to see why). The best way is for
-you to [Be A Champion](#be-a-champion) and [dive into the code](#where-do-you-start).
-
-#### File A Ticket
-
-The reality is that filing a ticket isn't always enough. **This is probably only
-going to work if your issue aligns with both the interests _and_ the resources available** to the core team. Here are the things that align with our _interests_
-in order of priority.
-
-1. Fixing **_widespread, common, and critical Bugs_**.
-2. Fixing **_uncommon but necessary Bugs_**.
-3. Introducing new  **_Features that have broad value_**.
-
-Now keep in mind available resources. Long story short, the thing you care about
-needs to be cared about by either a lot of other people, or by us.
-
-**BUT!** There's another and, arguably even **_better way_** that helps you get what
-you need faster: [Be A Champion](#be-a-champion).
-
-#### Be A Champion
-
-Being a _champion_ makes it easy for us to help you. Which is what we all want!
-So how can you be a champion? [Sponsor the Project](https://github.com/sponsors/DoubleSymmetry) or _be willing to write some code_.
-
-**If _you're willing_** to write some code **_we're willing_** to:
-
-- Open a design discussion, give feedback, and approve something that works.
-- Provide guidance in the implementation journey.
-
-So, in a nutshell, let us know you're willing to do the work and ask for a little
-guidance, and watch the things you care about get done faster than anyone else.
-The best help will be given to those who are willing to help themselves.
-
-###### You don't have experience you say? It's OK!
-
-You may be thinking that you can't help because you know nothing about native
-iOS or Android or maybe even React code. But we're willing to help guide you.
-
-If you're up for that task then we can help you understand native code and how
-React Native works.
-
-The only way you go from _not-knowing_ to _knowing_ is by learning. Learning isn't
-something you should be ashamed of nor is it something you should be scared of.
-
-#### Where Do You Start?
-
-Our goal is to make it as easy as possible for you to make changes to the library.
-All the documentation on how to work on the library and it's dependencies is
-[located in this Guide](./example/README.md)
+This is a private fork; outside contributions are reviewed case-by-case. Bug reports and design discussions are welcome via GitHub issues.
 
 ## Release
 
-The standard release command for this project is [`yarn release`](https://github.com/release-it/release-it).
-
-```
+```sh
 yarn release [major | minor | patch | --increment=<version>]
 ```
 
-Ex.
-
-```
-yarn release --increment=1.2.17
-yarn release --patch // 1.2.17 -> 1.2.18
-yarn release --minor // 1.2.18 -> 1.3.0
-yarn release --major // 2.0.0
-```
-
-This command will:
-
-1. Generate/update the Changelog
-2. Bump the package version
-3. Tag & pushing the commit
-4. Build & publish the package
-
-
-## Community
-
-You can find us as part of the [React Native Track Player](https://discordapp.com/invite/ya2XDCR):
-
-- `#introduce-yourself` - Come greet the newest members of this group!
-- `#troubleshooting-forum` - Ask members of the community to trouble shoot issues with your app and make recommendations.
-- `#show-and-tell` - Tell the community about the app you made with this project!
-- `#news-and-releases` - Stay updated about the latest releases and dev efforts on the project.
+Drives [release-it](https://github.com/release-it/release-it). On release: changelog regenerated from conventional commits, version bumped, tag pushed, plugin + library rebuilt, package published.
