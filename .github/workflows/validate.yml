@@ -120,9 +120,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: example/ios/Pods
-          key: ${{ runner.os }}-pods-${{ hashFiles('example/ios/Podfile.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-pods-
+          key: ${{ runner.os }}-pods-${{ hashFiles('example/ios/Podfile.lock', 'example/package.json', 'yarn.lock') }}
       - name: Install Cocoapods
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         run: |-
