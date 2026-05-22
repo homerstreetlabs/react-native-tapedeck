@@ -25,10 +25,16 @@ export const useActiveTrack = (): Track | undefined => {
     };
   }, []);
 
+  // Listen on both events so callers see in-item metadata mutations
+  // (ICY/ID3 stream merges, host-app updateMetadataForTrack on the
+  // active index) without a full track-change. The handler signature
+  // accepts both payload shapes — `PlaybackActiveTrackChanged.track`
+  // and `MediaMetadataChanged.track` — and ignores everything else.
   useTrackPlayerEvents(
-    [Event.PlaybackActiveTrackChanged],
-    async ({ track: newTrack }) => {
-      setTrack(newTrack ?? undefined);
+    [Event.PlaybackActiveTrackChanged, Event.MediaMetadataChanged],
+    async (event) => {
+      const next = (event as { track?: Track | null }).track;
+      setTrack(next ?? undefined);
     }
   );
 

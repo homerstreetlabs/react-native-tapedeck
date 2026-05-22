@@ -15,6 +15,7 @@ import type {
   AndroidControllerConnectedEvent,
   AndroidControllerDisconnectedEvent,
 } from './ControllerConnectedEvent';
+import type { MediaMetadataChangedEvent } from './MediaMetadataChangedEvent';
 import type { PlaybackActiveTrackChangedEvent } from './PlaybackActiveTrackChangedEvent';
 import type { PlaybackErrorEvent } from './PlaybackErrorEvent';
 import type { PlaybackPlayWhenReadyChangedEvent } from './PlaybackPlayWhenReadyChangedEvent';
@@ -69,6 +70,7 @@ export type EventPayloadByEvent = {
   [Event.MetadataChapterReceived]: AudioMetadataReceivedEvent;
   [Event.MetadataTimedReceived]: AudioMetadataReceivedEvent;
   [Event.MetadataCommonReceived]: AudioCommonMetadataReceivedEvent;
+  [Event.MediaMetadataChanged]: MediaMetadataChangedEvent;
   [Event.AndroidConnectorConnected]: AndroidControllerConnectedEvent;
   [Event.AndroidConnectorDisconnected]: AndroidControllerDisconnectedEvent;
   [Event.SleepTimerExpired]: SleepTimerExpiredEvent;

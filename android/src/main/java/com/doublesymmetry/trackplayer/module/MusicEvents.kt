@@ -51,6 +51,7 @@ class MusicEvents(private val reactContext: ReactContext) : BroadcastReceiver() 
         const val METADATA_CHAPTER_RECEIVED = "metadata-chapter-received"
         const val METADATA_TIMED_RECEIVED = "metadata-timed-received"
         const val METADATA_COMMON_RECEIVED = "metadata-common-received"
+        const val MEDIA_METADATA_CHANGED = "media-metadata-changed"
         const val METADATA_PAYLOAD_KEY = "metadata"
 
         // Preloading (B3)

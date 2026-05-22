@@ -129,6 +129,24 @@ export enum Event {
    **/
   MetadataCommonReceived = 'metadata-common-received',
   /**
+   * Fired when the effective metadata view of the active track
+   * changes — either because incoming stream metadata (ICY / ID3 /
+   * common metadata) merged into the active item in place, or
+   * because the host app called `updateMetadataForTrack(currentIndex, …)`.
+   *
+   * Distinct from {@link MetadataCommonReceived} (raw, unmerged stream
+   * truth) and {@link PlaybackActiveTrackChanged} (fires only on
+   * item-level transitions). Use this when you need the *merged* view
+   * — e.g. driving a now-playing UI from the same source of truth the
+   * lock-screen / CarPlay templates see — and use `MetadataCommonReceived`
+   * when you need raw stream-truth (e.g. scrobbling).
+   *
+   * Gated by the player-options flag `mergeStreamMetadata` (default
+   * `true`). When set to `false`, the merge step and this event are
+   * skipped; `MetadataCommonReceived` still fires.
+   **/
+  MediaMetadataChanged = 'media-metadata-changed',
+  /**
    * Fired periodically while a preload requested via `preloadNext()` is in
    * progress. Payload: `{ trackIndex, bytesLoaded, bytesTotal? }`.
    * Debounced at the native layer to roughly 10Hz per track.

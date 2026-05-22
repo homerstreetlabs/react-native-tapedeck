@@ -39,6 +39,12 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     private let audioSessionController = AudioSessionController.shared
     private var shouldEmitProgressEvent: Bool = false
     private var shouldResumePlaybackAfterInterruptionEnds: Bool = false
+    // Default on — apps opt out via `updateOptions({ mergeStreamMetadata: false })`.
+    // When false the raw `MetadataCommonReceived` event still fires;
+    // we just skip the active-item mutation, the `Metadata.update`
+    // push to MPNowPlayingInfoCenter, and the merged
+    // `MediaMetadataChanged` event.
+    private var mergeStreamMetadata: Bool = true
     private var forwardJumpInterval: NSNumber? = nil;
     private var backwardJumpInterval: NSNumber? = nil;
     private var sessionCategory: AVAudioSession.Category = .playback
@@ -360,6 +366,10 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         configureProgressUpdateEvent(
             interval: ((options["progressUpdateEventInterval"] as? NSNumber) ?? 0).doubleValue
         )
+
+        if let merge = options["mergeStreamMetadata"] as? Bool {
+            mergeStreamMetadata = merge
+        }
 
         resolve(NSNull())
     }
@@ -934,6 +944,68 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     func handleAudioPlayerCommonMetadataReceived(metadata: [AVMetadataItem]) {
         let commonMetadata = MetadataAdapter.convertToCommonMetadata(metadata: metadata, skipRaw: true)
         emit(event: EventType.MetadataCommonReceived, body: ["metadata": commonMetadata])
+        // Stream-driven metadata merger (default on; opt out via
+        // `mergeStreamMetadata: false`). Applies non-empty fields from
+        // the AVPlayer common-metadata payload over the active Track,
+        // pushes the merged view to MPNowPlayingInfoCenter / Control
+        // Center / CarPlay through the same `Metadata.update` path that
+        // the public `updateMetadataForTrack` JS API uses, and emits
+        // `MediaMetadataChanged` with the merged track snapshot.
+        mergeStreamMetadataIfEnabled(commonMetadata: commonMetadata)
+    }
+
+    /// Maps the iOS common-metadata payload onto a Track-compatible
+    /// dictionary (only non-empty fields), then routes it through the
+    /// same path `updateMetadataForTrack` uses. Safe to call on every
+    /// common-metadata callback — early-returns when the flag is off,
+    /// no active item is loaded, or the payload contains nothing
+    /// worth merging.
+    private func mergeStreamMetadataIfEnabled(commonMetadata: [String: Any]) {
+        if (!mergeStreamMetadata) { return }
+        if (!hasInitialized) { return }
+        let index = player.currentIndex
+        if (index < 0 || index >= player.items.count) { return }
+        guard let track = player.items[index] as? Track else { return }
+
+        // Map iOS common-metadata keys -> Track.updateMetadata keys.
+        // Only carry over fields the stream actually provided (non-nil,
+        // non-empty string). Order is the existing source-of-truth
+        // preference: title/artist/album come straight from the common
+        // identifiers; date falls back to year when the stream only
+        // ships a year tag (typical for ID3v1 / ICY).
+        var merged: [String: Any] = [:]
+        if let title = commonMetadata["title"] as? String, !title.isEmpty {
+            merged["title"] = title
+        }
+        if let artist = commonMetadata["artist"] as? String, !artist.isEmpty {
+            merged["artist"] = artist
+        }
+        if let album = commonMetadata["albumName"] as? String, !album.isEmpty {
+            merged["album"] = album
+        }
+        if let genre = commonMetadata["genre"] as? String, !genre.isEmpty {
+            merged["genre"] = genre
+        }
+        if let desc = commonMetadata["description"] as? String, !desc.isEmpty {
+            merged["description"] = desc
+        }
+        if let date = (commonMetadata["creationDate"] as? String) ??
+                      (commonMetadata["creationYear"] as? String),
+           !date.isEmpty {
+            merged["date"] = date
+        }
+        if let artwork = commonMetadata["artworkUri"] as? String, !artwork.isEmpty {
+            merged["artwork"] = artwork
+        }
+
+        if (merged.isEmpty) { return }
+
+        track.updateMetadata(dictionary: merged)
+        Metadata.update(for: player, with: merged)
+        emit(event: EventType.MediaMetadataChanged, body: [
+            "index": index,
+            "track": track.toObject(),
+        ])
     }
 
     func handleAudioPlayerChapterMetadataReceived(metadata: [AVTimedMetadataGroup]) {
