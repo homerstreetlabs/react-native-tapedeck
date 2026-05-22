@@ -801,6 +801,58 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         ])
     }
 
+    /// Synchronous variant of `getProgress`. Reads `player.currentTime`,
+    /// `player.duration`, and `player.bufferedPosition` directly off the
+    /// Swift properties on `QueuedAudioPlayer` — no AVPlayer dispatch,
+    /// no main-thread hop. Throws via `NSException` when the player has
+    /// not been initialised; the .mm bridge converts that into a JS
+    /// exception.
+    @objc
+    public func getProgressSync() -> NSDictionary {
+        if (!hasInitialized) {
+            NSException(
+                name: NSExceptionName("PlayerNotInitialized"),
+                reason: "The player is not initialized. Call setupPlayer first.",
+                userInfo: nil
+            ).raise()
+        }
+        return [
+            "position": player.currentTime,
+            "duration": player.duration,
+            "buffered": player.bufferedPosition
+        ]
+    }
+
+    /// Synchronous queue snapshot. Iterates `player.items` and calls
+    /// `Track.toObject()` on each — same serialization the async
+    /// `getQueue` uses.
+    @objc
+    public func getQueueSync() -> NSArray {
+        if (!hasInitialized) {
+            NSException(
+                name: NSExceptionName("PlayerNotInitialized"),
+                reason: "The player is not initialized. Call setupPlayer first.",
+                userInfo: nil
+            ).raise()
+        }
+        return player.items.map { ($0 as! Track).toObject() } as NSArray
+    }
+
+    /// Synchronous `isPlaying`. Returns `true` iff the player state is
+    /// `.playing`. Wrapping in `NSNumber` so the .mm bridge can return
+    /// it as a TurboModule sync `boolean`.
+    @objc
+    public func isPlayingSync() -> NSNumber {
+        if (!hasInitialized) {
+            NSException(
+                name: NSExceptionName("PlayerNotInitialized"),
+                reason: "The player is not initialized. Call setupPlayer first.",
+                userInfo: nil
+            ).raise()
+        }
+        return NSNumber(value: player.playerState == .playing)
+    }
+
     @objc
     public func getPlaybackState(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         if (rejectWhenNotInitialized(reject: reject)) { return }

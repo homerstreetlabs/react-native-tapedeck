@@ -159,12 +159,22 @@ RCT_EXPORT_MODULE()
   [nativeTrackPlayer getPlaybackStateWithResolve:resolve reject:reject];
 }
 
-- (void)getProgress:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  [nativeTrackPlayer getProgressWithResolve:resolve reject:reject];
+- (NSDictionary *)getProgress {
+  // Synchronous TurboModule getter. Reads currentTime / duration /
+  // bufferedPosition off the QueuedAudioPlayer Swift properties — no
+  // AVPlayer dispatch.
+  return [nativeTrackPlayer getProgressSync];
 }
 
-- (void)getQueue:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  [nativeTrackPlayer getQueueWithResolve:resolve reject:reject];
+- (NSArray *)getQueue {
+  // Synchronous queue snapshot. Iterates player.items and serialises
+  // each Track via toObject() — same shape the async variant produced.
+  return [nativeTrackPlayer getQueueSync];
+}
+
+- (NSNumber *)isPlaying {
+  // Synchronous TurboModule getter. Returns true iff playerState == .playing.
+  return [nativeTrackPlayer isPlayingSync];
 }
 
 - (void)getRate:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {

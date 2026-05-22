@@ -10,6 +10,11 @@
 // payloads at the call site without going through `NativeEventEmitter`. Keeps
 // the codegen Spec interface untouched — codegen only consumes the `Spec`
 // interface, not adjacent re-exports — so this is purely additive (A.1.c).
+// Modified 2026-05-22 for react-native-audio-player: convert getProgress,
+// getQueue to synchronous TurboModule getters and add a new isPlaying()
+// synchronous getter (A.1.a follow-up). On Android the values come from
+// volatile mirrors maintained by MusicModule; on iOS they read straight
+// off the QueuedAudioPlayer Swift properties (no AVPlayer dispatch).
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
 // `UnsafeObject` lives at this codegen-specific path in RN 0.81; the top-level
 // react-native module doesn't re-export it. Linting allows deep imports
@@ -40,8 +45,22 @@ export interface Spec extends TurboModule {
   getVolume(): Promise<number>;
   setRate(rate: number): Promise<void>;
   getRate(): Promise<number>;
-  getProgress(): Promise<UnsafeObject>;
+  /**
+   * Synchronous TurboModule getter. Reads `{position, buffered, duration}`
+   * in seconds from in-memory mirrors — Android mirrors are updated on
+   * every player state change and on a low-frequency main-thread tick
+   * while playing; iOS reads straight off `player.currentTime` /
+   * `player.duration` / `player.bufferedPosition`. Throws via the host
+   * exception machinery if the player has not been initialised.
+   */
+  getProgress(): UnsafeObject;
   getPlaybackState(): Promise<UnsafeObject>;
+  /**
+   * Synchronous TurboModule getter. Returns `true` iff the playback
+   * state is currently `Playing`. Equivalent to checking the state
+   * mirror used by `usePlaybackState` without making an async hop.
+   */
+  isPlaying(): boolean;
   retry(): Promise<void>;
 
   // playlist management
@@ -61,7 +80,15 @@ export interface Spec extends TurboModule {
   ): Promise<void>;
   updateNowPlayingMetadata(metadata: UnsafeObject): Promise<void>;
   setQueue(tracks: UnsafeObject[]): Promise<void>;
-  getQueue(): Promise<UnsafeObject[]>;
+  /**
+   * Synchronous TurboModule getter. Returns a snapshot of the current
+   * queue (serialised Track dictionaries). On Android the snapshot is
+   * maintained by MusicModule from the existing add / remove / move /
+   * setQueue / audio-item-transition paths; on iOS it reads
+   * `player.items` directly. Throws if the player has not been
+   * initialised.
+   */
+  getQueue(): UnsafeObject[];
   setRepeatMode(mode: number): Promise<number>;
   getRepeatMode(): Promise<number>;
   getTrack(index: number): Promise<UnsafeObject | undefined>;
