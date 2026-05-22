@@ -1,8 +1,44 @@
-# pod-track-player
+# react-native-audio-player
 
-> **Fork notice.** This is a private fork of [`react-native-track-player`](https://github.com/doublesymmetry/react-native-track-player) at commit [`602d5459`](https://github.com/doublesymmetry/react-native-track-player/commit/602d5459ec65b46c5f386e564432af7288e38678) — the last commit before the upstream project changed to a non-Apache-2.0 license. The code at the fork point is Apache-2.0; this fork remains Apache-2.0. See [`NOTICE`](./NOTICE) for attribution and [`LICENSE`](./LICENSE) for the full license text. The `upstream` git remote points at the original repo for reference but **do not `git pull` from it** — commits past the fork point are under a different license.
+> **Fork notice.** This is a fork of [`react-native-track-player`](https://github.com/doublesymmetry/react-native-track-player) at commit [`602d5459`](https://github.com/doublesymmetry/react-native-track-player/commit/602d5459ec65b46c5f386e564432af7288e38678) — the last commit before the upstream project changed to a non-Apache-2.0 license. The code at the fork point is Apache-2.0; this fork remains Apache-2.0. See [`NOTICE`](./NOTICE) for attribution and [`LICENSE`](./LICENSE) for the full license text. The `upstream` git remote points at the original repo for reference but **do not `git pull` from it** — commits past the fork point are under a different license.
 
-> Integration TODO before publishing/installing into consumer app: decide whether to rename the iOS podspec (`react-native-track-player.podspec`), the Android Java package (`com.doublesymmetry.trackplayer` in `package.json` `codegenConfig` and across native sources), and the JS module entry points. Renaming touches many native files; leaving them unchanged is fine for a private internal fork.
+## Installation
+
+```sh
+yarn add react-native-audio-player
+# or
+npm install react-native-audio-player
+```
+
+This package targets **React Native 0.83.x** and **Expo SDK 55** (new architecture only — legacy arch is not supported).
+
+### Expo (managed / prebuild)
+
+Add the bundled config plugin to your `app.json` / `app.config.js`:
+
+```json
+{
+  "expo": {
+    "plugins": [
+      [
+        "react-native-audio-player",
+        {
+          "iosBackgroundAudio": true,
+          "carPlay": false,
+          "androidCast": false,
+          "androidAuto": true
+        }
+      ]
+    ]
+  }
+}
+```
+
+Then run `npx expo prebuild --clean` (or rely on EAS Build). The plugin handles `UIBackgroundModes`, the CarPlay `UIApplicationSceneManifest` entry, the Android Auto manifest plumbing, and the Cast `OptionsProvider` meta-data for you. See [`docs/expo-config-plugin.md`](./docs/expo-config-plugin.md) for the full option reference.
+
+### Bare React Native
+
+For bare React Native projects, add the equivalent entries to `ios/<App>/Info.plist` and `android/app/src/main/AndroidManifest.xml` — the [example app](./example) is a reference. Both example apps target the same versions Expo SDK 55 ships (RN 0.83.6 / React 19.2.0).
 
 ---
 
