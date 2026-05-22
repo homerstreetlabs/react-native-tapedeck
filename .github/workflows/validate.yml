@@ -125,6 +125,7 @@ jobs:
         if: ${{ needs.check-changes.outputs.should-build-ios }}
         run: |-
           cd example/ios
+          rm -rf Pods
           bundle exec pod install
         env:
           BUNDLE_GEMFILE: ${{ github.workspace }}/example/Gemfile
