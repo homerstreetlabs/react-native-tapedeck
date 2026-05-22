@@ -1,3 +1,4 @@
+export * from './useActiveMediaItem';
 export * from './useActiveTrack';
 export * from './useIsPlaying';
 export * from './usePlayWhenReady';
