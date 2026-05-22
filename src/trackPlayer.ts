@@ -530,9 +530,15 @@ export async function getTrack(index: number): Promise<Track | undefined> {
 }
 
 /**
- * Gets the whole queue.
+ * Gets the whole queue as an array of {@link Track} objects.
+ *
+ * Synchronous. The return type changed from `Promise<Track[]>` to
+ * `Track[]` — drop `await` at call sites. Returns a snapshot; mutating
+ * the returned array does not mutate the underlying queue.
+ *
+ * Throws if `setupPlayer` has not been called.
  */
-export async function getQueue(): Promise<Track[]> {
+export function getQueue(): Track[] {
   return TrackPlayer.getQueue() as unknown as Track[];
 }
 
@@ -562,9 +568,34 @@ export async function getActiveTrack(): Promise<Track | undefined> {
  * Gets information on the progress of the currently active track, including its
  * current playback position in seconds, buffered position in seconds and
  * duration in seconds.
+ *
+ * Synchronous. The return type changed from `Promise<Progress>` to
+ * `Progress` — drop `await` at call sites. The underlying TurboModule
+ * call returns directly through JSI: on iOS it reads
+ * `player.currentTime` / `player.duration` / `player.bufferedPosition`
+ * straight off `QueuedAudioPlayer`; on Android it reads from volatile
+ * mirrors that MusicModule updates from the existing player state-change
+ * flow plus a low-frequency main-thread position tick while playing
+ * (staleness window: ≤ 250 ms).
+ *
+ * Throws if `setupPlayer` has not been called.
  */
-export async function getProgress(): Promise<Progress> {
-  return (await TrackPlayer.getProgress()) as Progress;
+export function getProgress(): Progress {
+  return TrackPlayer.getProgress() as Progress;
+}
+
+/**
+ * Returns `true` iff the player is currently in {@link State.Playing}.
+ *
+ * Synchronous — useful inside React render paths, gesture handlers, and
+ * hot event handlers where the round-trip cost of `getPlaybackState()`
+ * would be a problem. The value comes from the same in-memory state
+ * mirror that backs `usePlaybackState` / `useIsPlaying`.
+ *
+ * Throws if `setupPlayer` has not been called.
+ */
+export function isPlaying(): boolean {
+  return TrackPlayer.isPlaying();
 }
 
 /**

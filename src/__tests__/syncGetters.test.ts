@@ -9,6 +9,13 @@
 jest.mock('react-native', () => {
   let pwr = false;
   let activeIdx: number | null = null;
+  let progress: { position: number; duration: number; buffered: number } = {
+    position: 0,
+    duration: 0,
+    buffered: 0,
+  };
+  let queue: object[] = [];
+  let playing = false;
   const native = {
     setupPlayer: jest.fn(async () => undefined),
     getPlayWhenReady: jest.fn(() => pwr),
@@ -17,6 +24,9 @@ jest.mock('react-native', () => {
       return next;
     }),
     getActiveTrackIndex: jest.fn(() => activeIdx),
+    getProgress: jest.fn(() => ({ ...progress })),
+    getQueue: jest.fn(() => queue.slice()),
+    isPlaying: jest.fn(() => playing),
     addListener: jest.fn(),
     removeListeners: jest.fn(),
     getConstants: () => ({}),
@@ -28,6 +38,19 @@ jest.mock('react-native', () => {
     },
     __setMockActiveIdx: (v: number | null) => {
       activeIdx = v;
+    },
+    __setMockProgress: (v: {
+      position: number;
+      duration: number;
+      buffered: number;
+    }) => {
+      progress = v;
+    },
+    __setMockQueue: (v: object[]) => {
+      queue = v;
+    },
+    __setMockIsPlaying: (v: boolean) => {
+      playing = v;
     },
     TurboModuleRegistry: {
       getEnforcing: jest.fn(() => native),
@@ -48,7 +71,13 @@ jest.mock('react-native', () => {
 });
 
 const RN = require('react-native');
-import { getPlayWhenReady, getActiveTrackIndex } from '../trackPlayer';
+import {
+  getActiveTrackIndex,
+  getPlayWhenReady,
+  getProgress,
+  getQueue,
+  isPlaying,
+} from '../trackPlayer';
 
 describe('A.1.a — synchronous TurboModule getters', () => {
   beforeEach(() => {
@@ -104,6 +133,62 @@ describe('A.1.a — synchronous TurboModule getters', () => {
       RN.__setMockActiveIdx(null);
       const result = getActiveTrackIndex();
       expect(result).toBeUndefined();
+    });
+  });
+
+  describe('getProgress', () => {
+    it('returns a Progress object synchronously (not a Promise)', () => {
+      RN.__setMockProgress({ position: 12.5, duration: 180.3, buffered: 30 });
+      const result = getProgress();
+      expect(result).toEqual({
+        position: 12.5,
+        duration: 180.3,
+        buffered: 30,
+      });
+      expect(result).not.toHaveProperty('then');
+    });
+
+    it('reflects updates to the mirrored progress between calls', () => {
+      RN.__setMockProgress({ position: 1, duration: 100, buffered: 5 });
+      expect(getProgress().position).toBe(1);
+      RN.__setMockProgress({ position: 99, duration: 100, buffered: 100 });
+      expect(getProgress().position).toBe(99);
+    });
+  });
+
+  describe('getQueue', () => {
+    it('returns an array synchronously (not a Promise)', () => {
+      RN.__setMockQueue([
+        { url: 'a', title: 'A' },
+        { url: 'b', title: 'B' },
+      ]);
+      const result = getQueue();
+      expect(Array.isArray(result)).toBe(true);
+      expect(result).toHaveLength(2);
+      expect(result[0]).toEqual({ url: 'a', title: 'A' });
+      expect(result).not.toHaveProperty('then');
+    });
+
+    it('returns an empty array when the queue is empty', () => {
+      RN.__setMockQueue([]);
+      expect(getQueue()).toEqual([]);
+    });
+  });
+
+  describe('isPlaying', () => {
+    it('returns a primitive boolean (not a Promise)', () => {
+      RN.__setMockIsPlaying(true);
+      const result = isPlaying();
+      expect(typeof result).toBe('boolean');
+      expect(result).toBe(true);
+      expect(result).not.toHaveProperty('then');
+    });
+
+    it('flips with the mirrored state', () => {
+      RN.__setMockIsPlaying(false);
+      expect(isPlaying()).toBe(false);
+      RN.__setMockIsPlaying(true);
+      expect(isPlaying()).toBe(true);
     });
   });
 });

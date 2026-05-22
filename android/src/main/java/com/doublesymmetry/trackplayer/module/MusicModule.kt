@@ -22,6 +22,19 @@
 // adapter snapshots the local player at session-CONNECTED so the bridge
 // can `loadMedia()` the active track on the receiver, and resumes local
 // playback at session-DISCONNECTED.
+// Modified 2026-05-22 for react-native-audio-player: extend the A.1.a
+// sync-getter mirrors to cover getProgress / getQueue / isPlaying.
+// Adds:
+//   - `mirroredPositionSec` / `mirroredDurationSec` / `mirroredBufferedSec`
+//     updated by a 250 ms main-thread position tick plus the existing
+//     state-change / audioItemTransition flows so progress is fresh
+//     enough for UI use without crossing the @MainThread boundary.
+//   - `mirroredPlayerStateName` mirrored from the existing
+//     `event.stateChange` flow — drives the new sync `isPlaying()`.
+//   - `mirroredQueueBundles` refreshed on `audioItemTransition` and
+//     after every queue-mutating write path (add / remove / move /
+//     removeUpcomingTracks / setQueue / reset) so `getQueue()` returns
+//     an accurate snapshot from the JS thread without a main-thread hop.
 package com.doublesymmetry.trackplayer.module
 
 import com.doublesymmetry.trackplayer.cast.CastBridge
@@ -40,6 +53,7 @@ import androidx.media.utils.MediaConstants
 import androidx.media3.common.MediaMetadata
 import com.doublesymmetry.kotlinaudio.models.Capability
 import com.doublesymmetry.kotlinaudio.models.RepeatMode
+import com.doublesymmetry.trackplayer.extensions.asLibState
 import com.doublesymmetry.trackplayer.model.State
 import com.doublesymmetry.trackplayer.model.Track
 import com.doublesymmetry.trackplayer.module.MusicEvents.Companion.EVENT_INTENT
@@ -108,8 +122,25 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     @Volatile private var mirroredPlayWhenReady: Boolean = false
     @Volatile private var mirroredActiveTrackIndex: Int = -1
     @Volatile private var mirroredQueueSize: Int = 0
+    // Progress mirrors (seconds). Updated by [mirrorPositionTickJob] on
+    // a 250 ms main-thread tick; also refreshed inside the
+    // `audioItemTransition` collector so duration/buffered jump to the
+    // new item's values immediately after a transition rather than
+    // waiting for the next tick.
+    @Volatile private var mirroredPositionSec: Double = 0.0
+    @Volatile private var mirroredDurationSec: Double = 0.0
+    @Volatile private var mirroredBufferedSec: Double = 0.0
+    // Mirror of the public state name (matches `State.*.state`). Drives
+    // the sync `isPlaying()` getter.
+    @Volatile private var mirroredPlayerStateName: String = State.None.state
+    // Snapshot of the queue as a list of original Bundles. We hand out
+    // a WritableArray built from this on every `getQueue()` call so
+    // mutating the returned array doesn't leak into the mirror.
+    @Volatile private var mirroredQueueBundles: List<Bundle> = emptyList()
     private var mirrorPwrJob: Job? = null
     private var mirrorTrackIdxJob: Job? = null
+    private var mirrorStateJob: Job? = null
+    private var mirrorPositionTickJob: Job? = null
 
     // ----- Sleep timer state -----
     private sealed class SleepTimerKind {
@@ -167,6 +198,9 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             mirroredPlayWhenReady = musicService.playWhenReady
             mirroredQueueSize = musicService.tracks.size
             mirroredActiveTrackIndex = if (mirroredQueueSize == 0) -1 else musicService.getCurrentTrackIndex()
+            refreshQueueMirror()
+            refreshProgressMirror()
+            mirroredPlayerStateName = musicService.state.asPublicState()
             startSyncGetterMirrors()
 
             // Wire the Cast bridge's local-player adapter (C2). The bridge
@@ -267,10 +301,86 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
                     } else {
                         musicService.getCurrentTrackIndex()
                     }
+                    // The active item changed → its progress/duration just
+                    // shifted, and the queue may have advanced. Refresh both
+                    // snapshots before any sync getter has a chance to read
+                    // stale values.
+                    refreshProgressMirror()
+                    refreshQueueMirror()
+                }
+            } catch (_: Throwable) { /* cancellation is fine */ }
+        }
+
+        mirrorStateJob?.cancel()
+        mirrorStateJob = scope.launch {
+            try {
+                musicService.event.stateChange.collect { state ->
+                    mirroredPlayerStateName = state.asPublicState()
+                    // State changes (loading → playing, etc.) are when duration
+                    // / buffered jump in big steps. Refresh once on each
+                    // transition so the sync getter doesn't lag a full tick.
+                    refreshProgressMirror()
+                }
+            } catch (_: Throwable) { /* cancellation is fine */ }
+        }
+
+        mirrorPositionTickJob?.cancel()
+        mirrorPositionTickJob = scope.launch {
+            try {
+                while (isActive) {
+                    if (isServiceBound) {
+                        refreshProgressMirror()
+                    }
+                    // 250 ms is a good middle ground between UI freshness
+                    // (humans don't notice <300 ms position drift on a
+                    // seekbar) and wakelock cost. The tick runs in MainScope
+                    // so the ExoPlayer reads stay on the main thread.
+                    delay(250L)
                 }
             } catch (_: Throwable) { /* cancellation is fine */ }
         }
     }
+
+    /**
+     * Snapshot position / duration / buffered into the mirrors. Must be
+     * called from the main thread — that's the only place ExoPlayer
+     * permits these reads. NaN coming back from the player (early-load
+     * window) is normalised to `0.0` so the JS getter never observes
+     * NaN.
+     */
+    private fun refreshProgressMirror() {
+        if (!::musicService.isInitialized) return
+        val pos = musicService.getPositionInSeconds()
+        val dur = musicService.getDurationInSeconds()
+        val buf = musicService.getBufferedPositionInSeconds()
+        mirroredPositionSec = if (pos.isNaN() || pos < 0.0) 0.0 else pos
+        mirroredDurationSec = if (dur.isNaN() || dur < 0.0) 0.0 else dur
+        mirroredBufferedSec = if (buf.isNaN() || buf < 0.0) 0.0 else buf
+    }
+
+    /**
+     * Snapshot the current queue into [mirroredQueueBundles]. Called
+     * after every queue-mutating write path and from the
+     * `audioItemTransition` collector. The bundles we store are the
+     * `originalItem` payloads — the same shape JS sent us — so the
+     * round-trip through [getQueue] is lossless.
+     */
+    private fun refreshQueueMirror() {
+        if (!::musicService.isInitialized) {
+            mirroredQueueBundles = emptyList()
+            return
+        }
+        mirroredQueueBundles = musicService.tracks.map { it.originalItem }
+    }
+
+    /**
+     * Maps the kotlin-audio `AudioPlayerState` enum onto the public
+     * state-name strings exposed via the [State] enum (the same names
+     * `usePlaybackState` consumes). Defined here so the mirror lookup
+     * stays a single in-memory read.
+     */
+    private fun com.doublesymmetry.kotlinaudio.models.AudioPlayerState.asPublicState(): String =
+        this.asLibState.state
 
     /**
      * Called when a connection to the Service has been lost.
@@ -452,6 +562,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
                 tracks,
                 index
             )
+            refreshQueueMirror()
             callback.resolve(index)
         } catch (exception: Exception) {
             rejectWithException(callback, exception)
@@ -467,6 +578,9 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         val bundle = Arguments.toBundle(data);
         if (bundle is Bundle) {
             musicService.load(bundleToTrack(bundle))
+            // `load` swaps the active item, so the queue snapshot
+            // changes. Refresh in lock-step with the swap.
+            refreshQueueMirror()
             callback.resolve(null)
         } else {
             callback.reject("invalid_track_object", "Track was not a dictionary type")
@@ -476,6 +590,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     override fun move(fromIndex: Double, toIndex: Double, callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         musicService.move(fromIndex.toInt(), toIndex.toInt())
+        refreshQueueMirror()
         callback.resolve(null)
     }
 
@@ -497,6 +612,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
                 indexes.add(index)
             }
             musicService.remove(indexes)
+            refreshQueueMirror()
         }
         callback.resolve(null)
     }
@@ -535,6 +651,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         musicService.removeUpcomingTracks()
+        refreshQueueMirror()
         callback.resolve(null)
     }
 
@@ -622,6 +739,12 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         // without waiting for the audioItemTransition flow to fire (A.1.a).
         mirroredActiveTrackIndex = -1
         mirroredQueueSize = 0
+        mirroredQueueBundles = emptyList()
+        // Progress mirrors also zero out so a sync getProgress() right
+        // after reset doesn't return the last item's stale position.
+        mirroredPositionSec = 0.0
+        mirroredDurationSec = 0.0
+        mirroredBufferedSec = 0.0
 
         callback.resolve(null)
     }
@@ -773,10 +896,18 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun getQueue(callback: Promise) = launchInScope {
-        if (verifyServiceBoundOrReject(callback)) return@launchInScope
-
-        callback.resolve(Arguments.fromList(musicService.tracks.map { it.originalItem }))
+    /**
+     * Synchronous TurboModule getter (A.1.a follow-up). Returns a fresh
+     * `WritableArray` built from [mirroredQueueBundles] on each call so
+     * mutation on the JS side doesn't leak back into the mirror.
+     */
+    override fun getQueue(): WritableArray {
+        if (!isServiceBound) {
+            throw IllegalStateException(
+                "The player is not initialized. Call setupPlayer first."
+            )
+        }
+        return Arguments.fromList(mirroredQueueBundles)
     }
 
     override fun setQueue(data: ReadableArray?, callback: Promise) = launchInScope {
@@ -785,6 +916,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         try {
             musicService.clear()
             musicService.add(readableArrayToTrackList(data))
+            refreshQueueMirror()
             callback.resolve(null)
         } catch (exception: Exception) {
             rejectWithException(callback, exception)
@@ -822,13 +954,36 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         )
     }
 
-    override fun getProgress(callback: Promise) = launchInScope {
-        if (verifyServiceBoundOrReject(callback)) return@launchInScope
-        val bundle = Bundle()
-        bundle.putDouble("duration", musicService.getDurationInSeconds());
-        bundle.putDouble("position", musicService.getPositionInSeconds());
-        bundle.putDouble("buffered", musicService.getBufferedPositionInSeconds());
-        callback.resolve(Arguments.fromBundle(bundle))
+    /**
+     * Synchronous TurboModule getter (A.1.a follow-up). Reads from the
+     * progress mirrors that the 250 ms tick + state-change collector
+     * keep up to date. Staleness window: ≤ 250 ms.
+     */
+    override fun getProgress(): WritableMap {
+        if (!isServiceBound) {
+            throw IllegalStateException(
+                "The player is not initialized. Call setupPlayer first."
+            )
+        }
+        val map = Arguments.createMap()
+        map.putDouble("position", mirroredPositionSec)
+        map.putDouble("duration", mirroredDurationSec)
+        map.putDouble("buffered", mirroredBufferedSec)
+        return map
+    }
+
+    /**
+     * Synchronous TurboModule getter. Returns `true` iff the cached
+     * state name equals `State.Playing.state`. Drives the JS-side
+     * `isPlaying()` helper used by gesture/render hot paths.
+     */
+    override fun isPlaying(): Boolean {
+        if (!isServiceBound) {
+            throw IllegalStateException(
+                "The player is not initialized. Call setupPlayer first."
+            )
+        }
+        return mirroredPlayerStateName == State.Playing.state
     }
 
     override fun getPlaybackState(callback: Promise) = launchInScope {

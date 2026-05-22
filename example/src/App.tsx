@@ -207,8 +207,7 @@ function useSetupPlayer() {
       await SetupService();
       if (unmounted) return;
       setPlayerReady(true);
-      const queue = await TrackPlayer.getQueue();
-      if (unmounted) return;
+      const queue = TrackPlayer.getQueue();
       if (queue.length <= 0) {
         await QueueInitialTracksService();
       }

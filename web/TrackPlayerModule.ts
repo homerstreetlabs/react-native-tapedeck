@@ -3,6 +3,9 @@
 // iOS-only, no equivalent on web).
 // Modified 2026-05-09 for react-native-audio-player: make `getPlayWhenReady` and
 // `getActiveTrackIndex` synchronous to match the TurboModule spec change in A.1.a.
+// Modified 2026-05-22 for react-native-audio-player: make `getProgress` and
+// `getQueue` synchronous, and add a new synchronous `isPlaying` getter.
+// Mirrors the matching native spec change.
 import { DeviceEventEmitter } from 'react-native';
 
 import type { Spec } from '../src/NativeTrackPlayer';
@@ -79,9 +82,9 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     this.clearUpdateEventInterval();
     if (interval) {
       this.clearUpdateEventInterval();
-      this.progressUpdateEventInterval = setInterval(async () => {
+      this.progressUpdateEventInterval = setInterval(() => {
         if (this.state.state === State.Playing) {
-          const progress = await this.getProgress();
+          const progress = this.getProgress();
           this.emitter.emit(Event.PlaybackProgressUpdated, {
             ...progress,
             track: this.currentIndex,
@@ -144,8 +147,12 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     });
   }
 
-  public async getQueue(): Promise<Track[]> {
+  public getQueue(): Track[] {
     return this.playlist;
+  }
+
+  public isPlaying(): boolean {
+    return this.state.state === State.Playing;
   }
 
   public async setQueue(queue: Track[]) {

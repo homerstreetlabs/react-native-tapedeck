@@ -25,9 +25,13 @@ export function useProgress(updateInterval = 1000) {
   useEffect(() => {
     let mounted = true;
 
-    const update = async () => {
+    const update = () => {
       try {
-        const { position, duration, buffered } = await getProgress();
+        // getProgress() is now synchronous — the value is read from the
+        // mirrors maintained by MusicModule (Android) / QueuedAudioPlayer
+        // (iOS). No `await` needed; staleness is bounded by the native
+        // 250 ms tick.
+        const { position, duration, buffered } = getProgress();
         if (!mounted) return;
 
         setState((currentState) =>
@@ -38,22 +42,23 @@ export function useProgress(updateInterval = 1000) {
             : { position, duration, buffered }
         );
       } catch {
-        // these method only throw while you haven't yet setup, ignore failure.
+        // Throws only when setupPlayer hasn't been called — fine to ignore
+        // since the next poll tick will pick it up once setup completes.
       }
     };
 
-    const poll = async () => {
-      await update();
+    const poll = () => {
+      update();
       if (!mounted) return;
-      await new Promise<void>((resolve) => setTimeout(resolve, updateInterval));
-      if (!mounted) return;
-      poll();
+      timeoutId = setTimeout(poll, updateInterval);
     };
 
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     poll();
 
     return () => {
       mounted = false;
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
     };
   }, [updateInterval]);
 
