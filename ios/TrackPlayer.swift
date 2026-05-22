@@ -322,14 +322,24 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         }
 
         // activate the audio session when there is an item to be played
-        // and the player has been configured to start when it is ready loading:
+        // and the player has been configured to start when it is ready loading.
+        //
+        // IMPORTANT: set the category BEFORE activating the session. iOS
+        // activates an inactive session under the previously-set
+        // category, which defaults to `.soloAmbient` — a non-playback
+        // category that doesn't bind to the system remote-command center,
+        // so the lock-screen / Control Center / AirPods controls go dead
+        // until the user re-triggers playback (the infamous
+        // "first-play no lock-screen controls" bug). Setting the
+        // category first guarantees the session activates in `.playback`
+        // (or whatever the host app configured).
         if (player.playWhenReady) {
-            try? audioSessionController.activateSession()
             if #available(iOS 11.0, *) {
                 try? AVAudioSession.sharedInstance().setCategory(sessionCategory, mode: sessionCategoryMode, policy: sessionCategoryPolicy, options: sessionCategoryOptions)
             } else {
                 try? AVAudioSession.sharedInstance().setCategory(sessionCategory, mode: sessionCategoryMode, options: sessionCategoryOptions)
             }
+            try? audioSessionController.activateSession()
         }
     }
 
@@ -551,6 +561,20 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     @objc
     public func play(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         if (rejectWhenNotInitialized(reject: reject)) { return }
+        // Eagerly push the active item's metadata to MPNowPlayingInfoCenter
+        // before kicking playback. `automaticallyUpdateNowPlayingInfo`
+        // publishes via a delegate callback that fires asynchronously
+        // after the AVPlayer reaches `.playing`, which can race against
+        // iOS querying the info center as the lock screen first appears.
+        // Pushing it synchronously here means the lock-screen controls
+        // appear populated on the very first play instead of needing
+        // a second tap. Safe to no-op when there's no active item.
+        let index = player.currentIndex
+        if (index >= 0 && index < player.items.count) {
+            if let track = player.items[index] as? Track {
+                Metadata.update(for: player, with: track.toObject())
+            }
+        }
         player.play()
         resolve(NSNull())
     }
