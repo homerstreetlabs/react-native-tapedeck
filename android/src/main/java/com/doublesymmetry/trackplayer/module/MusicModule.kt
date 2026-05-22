@@ -1069,6 +1069,77 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(musicService.onStartCommandIntentValid)
     }
 
+    // MARK: - Progress Sync (PR 4 — per-track position cache)
+    //
+    // Persistence lives in a single SharedPreferences file
+    // (`react_native_audio_player_progress_sync`) keyed by `trackId`,
+    // value a serialised JSON object `{positionSec, durationSec, updatedAt}`.
+    // SharedPreferences is the right primitive for this workload — it
+    // commits asynchronously, survives process death, and stays cheap
+    // for the ≤ 100-entry working set apps typically have. The HTTP
+    // POSTs themselves live in the JS scheduler (`src/progressSync.ts`).
+
+    override fun progressSyncPersist(
+        trackId: String,
+        positionSec: Double,
+        durationSec: Double,
+        callback: Promise,
+    ) = launchInScope {
+        try {
+            val prefs = progressSyncPrefs()
+            val json = org.json.JSONObject().apply {
+                put("positionSec", positionSec)
+                put("durationSec", durationSec)
+                put("updatedAt", System.currentTimeMillis().toDouble())
+            }
+            prefs.edit().putString(trackId, json.toString()).apply()
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("progress_sync_persist_failed", e)
+        }
+    }
+
+    override fun progressSyncGetPersisted(trackId: String, callback: Promise) = launchInScope {
+        try {
+            val prefs = progressSyncPrefs()
+            val raw = prefs.getString(trackId, null)
+            if (raw == null) {
+                callback.resolve(null)
+                return@launchInScope
+            }
+            val json = org.json.JSONObject(raw)
+            val out = Arguments.createMap()
+            out.putDouble("positionSec", json.optDouble("positionSec", 0.0))
+            out.putDouble("durationSec", json.optDouble("durationSec", 0.0))
+            out.putDouble("updatedAt", json.optDouble("updatedAt", 0.0))
+            callback.resolve(out)
+        } catch (e: Exception) {
+            // Malformed entry — treat as missing rather than rejecting,
+            // so app code doesn't have to guard the read.
+            callback.resolve(null)
+        }
+    }
+
+    override fun progressSyncClearPersisted(trackId: String?, callback: Promise) = launchInScope {
+        try {
+            val prefs = progressSyncPrefs()
+            if (trackId == null) {
+                prefs.edit().clear().apply()
+            } else {
+                prefs.edit().remove(trackId).apply()
+            }
+            callback.resolve(null)
+        } catch (e: Exception) {
+            callback.reject("progress_sync_clear_failed", e)
+        }
+    }
+
+    private fun progressSyncPrefs(): android.content.SharedPreferences =
+        context.getSharedPreferences(
+            "react_native_audio_player_progress_sync",
+            android.content.Context.MODE_PRIVATE,
+        )
+
     // MARK: - Preloading API (B3)
 
     override fun preloadNext(count: Double, callback: Promise) = launchInScope {

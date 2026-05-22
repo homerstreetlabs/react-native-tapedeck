@@ -75,6 +75,15 @@ import {
 import TrackPlayer from './NativeTrackPlayer';
 import resolveAssetSource from './resolveAssetSource';
 
+// Re-export the Progress Sync public API so it lands on the default
+// `TrackPlayer.*` namespace alongside the rest of the player API.
+export {
+  clearLastKnownPosition,
+  configureProgressSync,
+  flushProgressSync,
+  getLastKnownPosition,
+} from './progressSync';
+
 const isAndroid = Platform.OS === 'android';
 
 /**

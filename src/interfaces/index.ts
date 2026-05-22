@@ -12,6 +12,7 @@ export * from './NowPlayingMetadata';
 export * from './PlaybackState';
 export * from './PlayerOptions';
 export * from './Progress';
+export * from './ProgressSync';
 export * from './ResourceObject';
 export * from './ServiceHandler';
 export * from './SleepTimer';

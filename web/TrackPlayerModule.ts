@@ -155,6 +155,65 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     return this.state.state === State.Playing;
   }
 
+  // ----- Progress Sync (PR 4) -----------------------------------------
+  // On web the durable layer is `localStorage`. Cheaper than IndexedDB,
+  // synchronous (matches the iOS/Android UserDefaults/SharedPreferences
+  // shape), and survives reloads.
+  private get progressSyncStore() {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const KEY = 'react_native_audio_player.progressSync';
+      return {
+        read(): Record<string, unknown> {
+          try {
+            return JSON.parse(
+              window.localStorage.getItem(KEY) ?? '{}'
+            ) as Record<string, unknown>;
+          } catch {
+            return {} as Record<string, unknown>;
+          }
+        },
+        write(next: Record<string, unknown>) {
+          window.localStorage.setItem(KEY, JSON.stringify(next));
+        },
+      };
+    }
+    // SSR / no-DOM tests: in-memory fallback.
+    return {
+      read: (): Record<string, unknown> => ({}),
+      write: (_: Record<string, unknown>) => {},
+    };
+  }
+
+  public async progressSyncPersist(
+    trackId: string,
+    positionSec: number,
+    durationSec: number
+  ): Promise<void> {
+    const all = this.progressSyncStore.read();
+    all[trackId] = { positionSec, durationSec, updatedAt: Date.now() };
+    this.progressSyncStore.write(all);
+  }
+
+  public async progressSyncGetPersisted(
+    trackId: string
+  ): Promise<object | null> {
+    const all = this.progressSyncStore.read();
+    const entry = all[trackId];
+    return entry && typeof entry === 'object' ? (entry as object) : null;
+  }
+
+  public async progressSyncClearPersisted(
+    trackId: string | null
+  ): Promise<void> {
+    if (trackId === null) {
+      this.progressSyncStore.write({});
+      return;
+    }
+    const all = this.progressSyncStore.read();
+    delete all[trackId];
+    this.progressSyncStore.write(all);
+  }
+
   public async setQueue(queue: Track[]) {
     await this.stop();
     this.playlist = queue;

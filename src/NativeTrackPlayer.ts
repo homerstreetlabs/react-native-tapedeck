@@ -172,6 +172,23 @@ export interface Spec extends TurboModule {
   clearCache(): Promise<void>;
   getCacheStats(): Promise<UnsafeObject>;
 
+  // progress sync — kill-safe per-track position cache.
+  //
+  // The HTTP scheduler that drives the POSTs lives in JS
+  // (`src/progressSync.ts`) — it has the configured endpoint, headers,
+  // and retry policy. Native only owns the persistent key-value cache
+  // (UserDefaults on iOS, SharedPreferences on Android) so a hard kill
+  // mid-track doesn't lose the last-known position. Callers should
+  // treat `getPersistedProgress` as best-effort: the value may be a
+  // few seconds behind the actual playhead at the moment of crash.
+  progressSyncPersist(
+    trackId: string,
+    positionSec: number,
+    durationSec: number
+  ): Promise<void>;
+  progressSyncGetPersisted(trackId: string): Promise<UnsafeObject | null>;
+  progressSyncClearPersisted(trackId: string | null): Promise<void>;
+
   // ios methods
   presentAirPlayPicker(): Promise<void>;
 
