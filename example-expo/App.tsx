@@ -20,7 +20,7 @@ import TrackPlayer, {
   usePlaybackState,
   useProgress,
   useTrackPlayerEvents,
-} from 'react-native-audio-player';
+} from '@anojht/react-native-audio-player';
 
 // ─── Sample tracks ───────────────────────────────────────────────
 

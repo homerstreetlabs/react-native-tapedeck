@@ -1,6 +1,8 @@
 import React from 'react';
 import { StyleSheet, TouchableWithoutFeedback, View } from 'react-native';
-import TrackPlayer, { usePlaybackState } from 'react-native-audio-player';
+import TrackPlayer, {
+  usePlaybackState,
+} from '@anojht/react-native-audio-player';
 import Icon from '@react-native-vector-icons/fontawesome6';
 
 import { PlaybackError } from './PlaybackError';

@@ -5,7 +5,7 @@ import TrackPlayer, {
   Event,
   type CastDevice,
   type CastState,
-} from 'react-native-audio-player';
+} from '@anojht/react-native-audio-player';
 
 /**
  * Cast (Chromecast) demo panel.

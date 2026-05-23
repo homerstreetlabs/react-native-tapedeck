@@ -36,7 +36,10 @@ section() {
 }
 
 pkg_name=$(node -p "require('./package.json').name" 2>/dev/null || echo "react-native-audio-player")
-swift_header_underscore="${pkg_name//-/_}-Swift.h"
+# Strip npm scope (@org/) — the podspec name (and hence the Swift bridge
+# header filename) is unscoped even when the npm package is scoped.
+pkg_name_unscoped="${pkg_name##*/}"
+swift_header_underscore="${pkg_name_unscoped//-/_}-Swift.h"
 
 section "1. Merge-conflict markers"
 if grep -rn "<<<<<<<\|>>>>>>> " \
@@ -73,7 +76,7 @@ else
 fi
 
 section "3. .mm files import the right Swift bridge header"
-expected_swift_header_pattern="${pkg_name//-/_}-Swift\.h"
+expected_swift_header_pattern="${pkg_name_unscoped//-/_}-Swift\.h"
 mm_files=$(find ios -name "*.mm" 2>/dev/null || true)
 for f in $mm_files; do
   if grep -q "Swift\.h" "$f" 2>/dev/null; then

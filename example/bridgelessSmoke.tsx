@@ -14,7 +14,7 @@
 // see `CONTRIBUTING.md` "Bridgeless smoke test (A.1.c)".
 
 import { AppRegistry, SafeAreaView, StyleSheet } from 'react-native';
-import TrackPlayer from 'react-native-audio-player';
+import TrackPlayer from '@anojht/react-native-audio-player';
 
 import { name as appName } from './app.json';
 import { BridgelessSmokeTest } from './src/components/BridgelessSmokeTest';

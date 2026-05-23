@@ -1,5 +1,5 @@
 {
-  "name": "react-native-audio-player-example-expo",
+  "name": "@anojht/react-native-audio-player-example-expo",
   "version": "0.0.1",
   "private": true,
   "main": "index.js",
@@ -11,11 +11,11 @@
     "lint": "expo lint"
   },
   "dependencies": {
+    "@anojht/react-native-audio-player": "workspace:*",
     "expo": "55.0.26",
     "expo-status-bar": "~3.0.0",
     "react": "19.2.0",
     "react-native": "0.83.6",
-    "react-native-audio-player": "workspace:*",
     "react-native-gesture-handler": "~2.30.0",
     "react-native-reanimated": "4.2.1",
     "react-native-safe-area-context": "~5.6.2",
