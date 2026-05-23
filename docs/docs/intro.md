@@ -4,42 +4,85 @@ sidebar_position: 1
 
 # Intro
 
-A fully fledged audio module created for music apps. Provides audio playback, external media controls, background mode and more!
+A fully-fledged audio module for React Native music, podcast, and live-stream
+apps. Provides background playback, external media controls (lock screen,
+Control Center, notification, CarPlay, Android Auto), and a rich set of hooks
+for the common UI shapes.
+
+Targets **React Native 0.83.6 / React 19.2** and **Expo SDK 55** (new
+architecture only).
+
+## What's new in this fork
+
+This is a private Apache-2.0 fork rewritten on top of upstream's last
+Apache-2.0 commit. Notable additions relative to upstream:
+
+- **TurboModule + JSI sync getters** — `getProgress`, `getQueue`,
+  `isPlaying`, `getPlayWhenReady`, `getActiveTrackIndex` return directly
+  (no Promise, no main-thread hop). See [Synchronous getters](https://github.com/anojht/react-native-audio-player/blob/main/docs/sync-getters.md).
+- **Stream-driven metadata** — ICY radio and ID3 podcast streams merge
+  into the active queue item automatically, propagating to the lock
+  screen, CarPlay, Android Auto. New `MediaMetadataChanged` event for
+  the merged view. See [Stream metadata](https://github.com/anojht/react-native-audio-player/blob/main/docs/stream-metadata.md).
+- **Typed `Track.extras`** + `useActiveMediaItem` hook. See
+  [Media item extras](https://github.com/anojht/react-native-audio-player/blob/main/docs/media-item-extras.md).
+- **Progress Sync** — periodic POST of the current position to your
+  endpoint, with native persistence that survives hard kills. See
+  [Progress Sync](https://github.com/anojht/react-native-audio-player/blob/main/docs/progress-sync.md).
+- **iOS AirPods gestures** — `iosNextPreviousCommandsSkip` re-routes
+  double/triple-press to seek instead of changing tracks. See
+  [iOS remote commands](https://github.com/anojht/react-native-audio-player/blob/main/docs/ios-remote-commands.md).
+- **Expo config plugin** — drops manual `Info.plist` / `AndroidManifest.xml`
+  edits. See [Expo config plugin](https://github.com/anojht/react-native-audio-player/blob/main/docs/expo-config-plugin.md).
+- **Sleep timer**, **background preloading**, **audio cache** with
+  cache-key transform, **CarPlay** (Now Playing + browse + tab bar),
+  **Android Auto** (browse + search), **Google Cast** (opt-in subspec).
 
 ## Features
 
-* **Lightweight** - Optimized to use the least amount of resources according to your needs
-* **Feels native** - As everything is built together, it follows the same design principles as real music apps do
-* **Multi-platform** - Supports Android, iOS and Web
-* **Media Controls support** - Provides events for controlling the app from a bluetooth device, the lockscreen, a notification, a smartwatch or even a car
-* **Local or network, files or streams** - It doesn't matter where the media belongs, we've got you covered
-* **Adaptive bitrate streaming support** - Support for DASH, HLS or SmoothStreaming
-* **Caching support** - Cache media files to play them again without an internet connection
-* **Background support** - Keep playing audio even after the app is in background
-* **Fully Customizable** - Even the notification icons are customizable!
-* **Supports React Hooks 🎣** - Includes React Hooks for common use-cases so you don't have to write them
-* **Casting support** - Use in combination with [react-native-track-casting (WIP)](https://github.com/react-native-kit/react-native-track-casting) to seamlessly switch to any Google Cast compatible device that supports custom media receivers
+* **Lightweight** — only the parts you import end up in your bundle.
+* **Multi-platform** — Android (Media3), iOS (AVFoundation + SwiftAudioEx), web (Shaka Player).
+* **Media controls** — events from Bluetooth devices, the lock screen, the system notification, smartwatches, AirPods, CarPlay, Android Auto.
+* **Local or network, files or streams** — adaptive-bitrate via DASH, HLS, SmoothStreaming.
+* **Caching** — built-in LRU cache for offline playback and bandwidth savings.
+* **Background support** — playback continues when the app is backgrounded.
+* **Customisable** — notification icons, control-centre capabilities, rate, pitch algorithm.
+* **React hooks** — `usePlaybackState`, `useIsPlaying`, `useProgress`, `useActiveMediaItem`, `useTrackPlayerEvents`, `usePlayWhenReady`.
 
 ## Example
 
-If you want to get started with this module, check the [Installation](./basics/installation.mdx) & [Getting Started](./basics/getting-started.md) page.
-If you want detailed information about the API, check the [API Reference](./api/functions/lifecycle.md).
-You can also look at our example project [here](https://github.com/doublesymmetry/react-native-track-player/tree/master/example).
+```ts
+import TrackPlayer, {
+  Capability,
+  RepeatMode,
+} from 'react-native-audio-player';
 
-```javascript
-import TrackPlayer, { RepeatMode } from 'react-native-track-player';
-
-// Creates the player
 const setup = async () => {
-  await TrackPlayer.setupPlayer({});
+  await TrackPlayer.setupPlayer();
+  await TrackPlayer.updateOptions({
+    capabilities: [
+      Capability.Play,
+      Capability.Pause,
+      Capability.SkipToNext,
+      Capability.SkipToPrevious,
+      Capability.SeekTo,
+    ],
+  });
 
   await TrackPlayer.add({
-    url: require('track.mp3'),
+    url: 'https://example.com/audio.mp3',
     title: 'Track Title',
     artist: 'Track Artist',
-    artwork: require('track.png')
+    artwork: 'https://example.com/cover.jpg',
+    mediaId: 'track-1',
   });
 
   TrackPlayer.setRepeatMode(RepeatMode.Queue);
+  await TrackPlayer.play();
 };
 ```
+
+If you want detailed information about the API, head to the [API Reference](./api/functions/lifecycle.md).
+Walk through a full setup in [Installation](./basics/installation.mdx) and
+[Getting Started](./basics/getting-started.md). The repository's `example/` and
+`example-expo/` directories ship runnable apps that exercise every feature.

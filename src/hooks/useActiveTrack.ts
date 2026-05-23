@@ -5,6 +5,25 @@ import { Event } from '../constants';
 import type { Track } from '../interfaces/Track';
 import { useTrackPlayerEvents } from './useTrackPlayerEvents';
 
+/**
+ * The currently-active queue item (or `undefined` when nothing is
+ * loaded). Re-renders on:
+ *
+ *   - {@link Event.PlaybackActiveTrackChanged} — track transitions.
+ *   - {@link Event.MediaMetadataChanged} — in-place metadata mutations
+ *     (ICY/ID3 merges driven by `mergeStreamMetadata`, or a host-app
+ *     `updateMetadataForTrack` call on the active index).
+ *
+ * The Track returned by a merge event carries the union of the
+ * original queue fields plus whatever the stream provided. Stream
+ * metadata is partial by nature — e.g. an ICY `StreamTitle` update
+ * only ships the title — so the merged Track may have fields you
+ * didn't expect to see refreshed and others left at their previous
+ * values. Don't assume the shape is stable across consecutive renders.
+ *
+ * For new code, prefer the alias {@link useActiveMediaItem} — same
+ * behaviour, Media3 / MPMediaItem-aligned naming.
+ */
 export const useActiveTrack = (): Track | undefined => {
   const [track, setTrack] = useState<Track | undefined>();
 

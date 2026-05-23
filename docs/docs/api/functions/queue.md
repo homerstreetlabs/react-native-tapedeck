@@ -96,14 +96,18 @@ Gets the active track object.
 
 ## `getActiveTrackIndex()`
 
-Gets the index of the current track, or `undefined` if no track loaded
+Gets the index of the current track, or `undefined` if no track loaded.
+**Synchronous** — reads from an in-memory mirror.
 
-**Returns:** `Promise<number | undefined>`
+**Returns:** `number | undefined`
 
 ## `getQueue()`
-Gets the whole queue
 
-**Returns:** `Promise<`[Track[]](../objects/track.md)`>`
+Gets a snapshot of the whole queue. **Synchronous** — reads from an
+in-memory mirror; mutating the returned array does not mutate the
+underlying queue. Throws if `setupPlayer()` has not been called.
+
+**Returns:** [Track[]](../objects/track.md)
 
 ## `removeUpcomingTracks()`
 Clears any upcoming tracks from the queue.

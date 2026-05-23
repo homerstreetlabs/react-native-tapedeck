@@ -27,3 +27,11 @@ Only the `url`, `title` and `artist` properties are required for basic playback
 | pitchAlgorithm | [Pitch Algorithm](../constants/pitch-algorithm.md) | The pitch algorithm |
 | headers        | `object`                    | An object containing all the headers to use in the HTTP request |
 | isLiveStream   | `boolean`                   | Used by iOS to present live stream option in control center |
+| mediaId        | `string`                    | Stable identifier for the track. Used as the default key for [Progress Sync](https://github.com/anojht/react-native-audio-player/blob/main/docs/progress-sync.md) and as a node id in [browse trees](https://github.com/anojht/react-native-audio-player/blob/main/docs/integration/android-auto.md). |
+| extras         | `JsonObject`                | App-defined JSON-serialisable metadata (server ids, episode numbers, analytics tags). Round-trips through the native serialisers unchanged and is returned from `getActiveTrack()` / `getQueue()` / `MediaMetadataChanged`. See [`docs/media-item-extras.md`](https://github.com/anojht/react-native-audio-player/blob/main/docs/media-item-extras.md). |
+
+Note: `Track` is the **queue-item** type. The separate `MediaItem` type
+(see `src/interfaces/MediaItem.ts`) is the **browse-tree node** shape
+consumed by Android Auto / CarPlay dashboards via
+`TrackPlayer.setBrowseTree(...)` — they are distinct types and do not
+overlap.

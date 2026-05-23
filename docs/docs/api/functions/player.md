@@ -88,8 +88,20 @@ Gets the playback rate, where 1 is the regular speed.
 ## `getProgress()`
 
 Gets the playback [`Progress`](../objects/progress.md) of the active track.
+**Synchronous** — reads from in-memory mirrors (≤ 250 ms staleness on
+Android, exact on iOS/web). Throws if `setupPlayer()` has not been
+called.
 
-**Returns:** `Promise<`[Progress](../objects/progress.md)`>`
+**Returns:** [`Progress`](../objects/progress.md)
+
+## `isPlaying()`
+
+Returns `true` iff the current `PlaybackState` is `State.Playing`.
+**Synchronous** — same in-memory state mirror that backs
+`usePlaybackState` / `useIsPlaying`. Throws if `setupPlayer()` has
+not been called.
+
+**Returns:** `boolean`
 
 ## `getPlaybackState()`
 
@@ -99,9 +111,9 @@ Gets the [`PlaybackState`](../objects/playback-state.md) of the player.
 
 ## `getPlayWhenReady()`
 
-Gets the current state of `playWhenReady`.
+Gets the current state of `playWhenReady`. **Synchronous**.
 
-**Returns:** `Promise<boolean>`
+**Returns:** `boolean`
 
 ## `setPlayWhenReady(playWhenReady)`
 
@@ -112,3 +124,40 @@ and `TrackPlayer.setPlayWhenReady(true)` is the equivalent of
 | Param  | Type     | Description                       |
 | ------ | -------- | --------------------------------- |
 | playWhenReady | `boolean` | A boolean representing if you want `playWhenReady` set or not. |
+
+## Progress Sync
+
+The library can periodically POST the current playback position to a
+configurable HTTP endpoint and persists the last-known per-track
+position in a native key-value cache so a hard kill doesn't lose where
+the user was. See [`docs/progress-sync.md`](https://github.com/anojht/react-native-audio-player/blob/main/docs/progress-sync.md) for
+the full design.
+
+### `configureProgressSync(config | null)`
+
+Start / replace / stop the progress-sync scheduler. Pass a
+[`ProgressSyncConfig`](https://github.com/anojht/react-native-audio-player/blob/main/docs/progress-sync.md#options) or `null` to
+disable. Throws when `config.endpoint` is missing.
+
+### `getLastKnownPosition(trackId)`
+
+Returns the persisted `{positionSec, durationSec, updatedAt}` for
+`trackId`, or `null` if no entry exists. Reads survive process kill —
+the common use is "resume from where the user left off" at app launch.
+
+**Returns:** `Promise<PersistedProgress | null>`
+
+### `flushProgressSync()`
+
+Force-flush the latest sample to the endpoint, bypassing the interval
+throttle. Call from your `AppState=background` handler so iOS doesn't
+suspend the JS runtime before the final POST.
+
+**Returns:** `Promise<void>`
+
+### `clearLastKnownPosition(trackId | null)`
+
+Drop the persisted entry for `trackId`, or every entry when passed
+`null`.
+
+**Returns:** `Promise<void>`

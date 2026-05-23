@@ -7,7 +7,7 @@ sidebar_position: 1
 All event types are made available through the named export `Event`:
 
 ```ts
-import { Event } from 'react-native-track-player';
+import { Event } from 'react-native-audio-player';
 ```
 
 ## Player
@@ -195,3 +195,28 @@ Received data will be [`AudioMetadataReceivedEvent`](./api/objects/metadata.md).
 Fired when the current track receives metadata encoded in - chapter overview data. Usually received at start.
 
 Received data will be [`AudioMetadataReceivedEvent`](./api/objects/metadata.md).
+
+### `MediaMetadataChanged`
+
+Fired when the **effective** metadata view of the active queue item changes —
+either because incoming stream metadata (ICY / ID3 / common-metadata) merged
+into the active item in place, or because the host app called
+`updateMetadataForTrack(currentIndex, …)`.
+
+Distinct from `AudioCommonMetadataReceived` (raw, unmerged stream truth — use
+for scrobbling) and `PlaybackActiveTrackChanged` (fires only on item-level
+transitions, not on metadata-only mutations).
+
+| Param | Type     | Description |
+| ----- | -------- | ----------- |
+| index | `number` | Index of the affected track in the queue. |
+| track | `Track`  | The merged track — original queue item with the stream-provided fields applied on top. |
+
+Gated by the `mergeStreamMetadata` flag in [`UpdateOptions`](./objects/update-options.md)
+(default `true`). When set to `false` the merge step and this event are
+skipped; the raw `AudioCommonMetadataReceived` / `AudioTimedMetadataReceived`
+events still fire.
+
+See [`docs/stream-metadata.md`](https://github.com/anojht/react-native-audio-player/blob/main/docs/stream-metadata.md) for the full design,
+including the platform-specific surfaces (MPNowPlayingInfoCenter on iOS,
+Media3 MediaSession on Android) the merged view propagates to automatically.

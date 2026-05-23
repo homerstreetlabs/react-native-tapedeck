@@ -16,5 +16,7 @@ All parameters are optional. You also only need to specify the ones you want to 
 | `notificationCapabilities` | [Capability[]](../constants/capability.md) | The buttons that it will show in the notification. Defaults to `data.capabilities`  | ✅ | ❌ | ❌ |
 | `color` | `number` | The notification color in an ARGB hex | ✅ | ❌ | ❌ |
 | `progressUpdateEventInterval` | `number` | The interval (in seconds) that the [`Event.PlaybackProgressUpdated`](../events.md#playbackprogressupdated) will be fired. `undefined` by default. | ✅ | ✅ | ✅ |
+| `mergeStreamMetadata` | `boolean` | Merge incoming ICY / ID3 / common-metadata into the active queue item in place and push the merged view to the system UI surfaces. Emits the [`MediaMetadataChanged`](../events.md#mediametadatachanged) event. Default: `true`. See [`docs/stream-metadata.md`](https://github.com/anojht/react-native-audio-player/blob/main/docs/stream-metadata.md). | ✅ | ✅ | ❌ |
+| `iosNextPreviousCommandsSkip` | `boolean` | Re-route `nextTrackCommand` / `previousTrackCommand` to seek by `forwardJumpInterval` / `backwardJumpInterval` instead of emitting `RemoteNext` / `RemotePrevious`. AirPods double/triple-press becomes a seek. Default: `false`. See [`docs/ios-remote-commands.md`](https://github.com/anojht/react-native-audio-player/blob/main/docs/ios-remote-commands.md). | ❌ | ✅ | ❌ |
 
 *¹ - The custom icons will only work in release builds*
