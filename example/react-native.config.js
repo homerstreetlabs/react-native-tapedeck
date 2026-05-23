@@ -1,6 +1,12 @@
 const path = require('path');
 const pkg = require('../package.json');
 
+// Strip the npm scope (@org/) from the package name — CocoaPods uses
+// the podspec filename (react-native-audio-player.podspec) as the pod
+// name, and scoped npm names like @anojht/react-native-audio-player
+// confuse the RN CLI → CocoaPods autolinking bridge.
+const depName = pkg.name.replace(/^@[^/]+\//, '');
+
 module.exports = {
   project: {
     ios: {
@@ -8,11 +14,9 @@ module.exports = {
     },
   },
   dependencies: {
-    [pkg.name]: {
+    [depName]: {
       root: path.join(__dirname, '..'),
       platforms: {
-        // Codegen script incorrectly fails without this
-        // So we explicitly specify the platforms with empty object
         ios: {},
         android: {},
       },
