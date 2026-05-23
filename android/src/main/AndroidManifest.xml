@@ -6,7 +6,7 @@
     these via manifest merging; see docs/integration/android-auto.md.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-          package="com.doublesymmetry.trackplayer">
+          package="com.anojht.audioplayer">
 
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -17,7 +17,7 @@
 
         <!-- The main service, handles playback, playlists and media buttons -->
         <service
-            android:name="com.doublesymmetry.trackplayer.service.MusicService"
+            android:name="com.anojht.audioplayer.service.MusicService"
             android:enabled="true"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
@@ -36,7 +36,7 @@
             (DHU testing, automotive_app_desc resource, certification).
         -->
         <service
-            android:name="com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService"
+            android:name="com.anojht.audioplayer.auto.RNAudioPlayerBrowserService"
             android:enabled="true"
             android:exported="true">
             <intent-filter>

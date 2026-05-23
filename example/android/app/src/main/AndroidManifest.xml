@@ -20,7 +20,7 @@
         -->
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
-            android:value="com.doublesymmetry.trackplayer.cast.CastOptionsProviderImpl" />
+            android:value="com.anojht.audioplayer.cast.CastOptionsProviderImpl" />
 
         <activity
             android:name=".MainActivity"

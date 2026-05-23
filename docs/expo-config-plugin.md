@@ -76,7 +76,7 @@ without options is also valid.
 ```
 
 If you omit `optionsProviderClassName` the plugin points at the bundled
-`com.doublesymmetry.trackplayer.cast.CastOptionsProviderImpl`. Production
+`com.anojht.audioplayer.cast.CastOptionsProviderImpl`. Production
 apps usually need a custom provider so they can set the receiver app id
 and supported media types.
 

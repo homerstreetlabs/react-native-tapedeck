@@ -32,7 +32,7 @@ export type RNAudioPlayerPluginProps = {
    * Add the Google Cast `OPTIONS_PROVIDER_CLASS_NAME` meta-data to
    * `AndroidManifest.xml` and enable the Cast Gradle property. Pass an
    * object to point at a custom `CastOptionsProvider` (advanced); pass
-   * `true` to use the bundled `com.doublesymmetry.trackplayer.cast.CastOptionsProviderImpl`.
+   * `true` to use the bundled `com.anojht.audioplayer.cast.CastOptionsProviderImpl`.
    * Defaults to `false` so apps don't pay the Cast SDK cost unless they
    * opt in.
    */

@@ -27,7 +27,7 @@ def getExtOrIntegerDefault(name) {
 }
 
 android {
-  namespace "com.doublesymmetry.trackplayer"
+  namespace "com.anojht.audioplayer"
 
   compileSdkVersion getExtOrIntegerDefault("compileSdkVersion")
 
@@ -131,5 +131,5 @@ dependencies {
 react {
   jsRootDir = file("../src/")
   libraryName = "TrackPlayer"
-  codegenJavaPackageName = "com.doublesymmetry.trackplayer"
+  codegenJavaPackageName = "com.anojht.audioplayer"
 }

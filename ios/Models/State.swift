@@ -1,6 +1,6 @@
 //
 //  State.swift
-//  RNTrackPlayer
+//  react-native-audio-player
 //
 //  Created by David Chavez on 02.12.21.
 //

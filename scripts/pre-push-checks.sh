@@ -57,15 +57,14 @@ fi
 section "2. Stale package-name references in source (warning only)"
 old_names_pattern='react_native_track_player\|react-native-track-player'
 # Allow:
-#   - doc-link references to upstream (doublesymmetry.github.io/react-native-track-player)
+#   - doc-link references to upstream (anojht.github.io/react-native-track-player)
 #   - Apache-2.0 modification notices (// Modified … for react-native-track-player: …)
 #   - upstream-original comment headers in vendored files (// react-native-track-player)
 stale=$(grep -rn "$old_names_pattern" \
     --include="*.ts" --include="*.tsx" --include="*.js" --include="*.kt" \
     --include="*.swift" --include="*.mm" --include="*.m" --include="*.h" \
     --include="*.podspec" --include="*.gradle" \
-    src/ ios/ android/src/main/java/com/doublesymmetry/trackplayer example/ web/ react-native-audio-player.podspec 2>/dev/null \
-    | grep -v "doublesymmetry\.github\.io" \
+    src/ ios/ android/src/main/java/com/anojht/audioplayer example/ web/ react-native-audio-player.podspec 2>/dev/null \
     | grep -v "Modified.*for react-native-track-player" \
     | grep -v "^[^:]*//[[:space:]]*react-native-track-player[[:space:]]*$" || true)
 if [ -n "$stale" ]; then

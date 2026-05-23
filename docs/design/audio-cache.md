@@ -130,11 +130,11 @@ Default URL keying is unchanged when no transform is configured.
 
 Two SimpleCache surfaces existed in this repo at C1 landing time:
 
-1. `com.doublesymmetry.kotlinaudio.players.components.Cache` — the
+1. `com.anojht.kotlinaudio.players.components.Cache` — the
    vendored kotlin-audio cache, configured via
    `setupPlayer({ cacheConfig: { maxCacheSize } })`. Lived at
    `cacheDir/RNTP`.
-2. `com.doublesymmetry.trackplayer.cache.AudioCacheManager` — the
+2. `com.anojht.audioplayer.cache.AudioCacheManager` — the
    modern audio-cache backing the public `configureAudioCache(...)` API.
    Lives at `cacheDir/react-native-audio-player/audio`.
 

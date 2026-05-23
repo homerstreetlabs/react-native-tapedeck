@@ -69,5 +69,5 @@ no-op on iOS/web and is dormant on Android until Auto connects.
 ## KotlinAudio (vendored)
 
 The Kotlin player core lives under
-`android/src/main/java/com/doublesymmetry/kotlinaudio/` as vendored source —
+`android/src/main/java/com/anojht/kotlinaudio/` as vendored source —
 no external Maven dependency, no separate publish step. Edit in place.

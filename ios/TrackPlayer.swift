@@ -81,7 +81,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     private var sleepTimerFader: DispatchSourceTimer? = nil
     private var sleepTimerFadeStartedAt: Date? = nil
     private var sleepTimerIsFading: Bool = false
-    private let sleepTimerQueue = DispatchQueue(label: "com.doublesymmetry.trackplayer.sleeptimer")
+    private let sleepTimerQueue = DispatchQueue(label: "com.anojht.audioplayer.sleeptimer")
 
     // MARK: - Preloading (B3)
     private let preloader = Preloader()
