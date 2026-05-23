@@ -15,11 +15,18 @@ The plugin handles:
 This example lives in the root workspace. From the repository root:
 
 ```sh
-yarn
-yarn build              # builds the library + plugin
+yarn                        # installs deps + runs postinstall (creates the workspace symlink)
+yarn build                  # builds the library + Expo config plugin
 yarn example-expo prebuild  # generates ios/ and android/ via expo prebuild
 yarn example-expo ios       # or: yarn example-expo android
 ```
+
+**Note:** `yarn install` runs a `postinstall` script
+(`scripts/link-self-into-workspaces.js`) that symlinks
+`react-native-audio-player` into `example-expo/node_modules/`. Yarn 3's
+`nmHoistingLimits: workspaces` doesn't do this on its own for the root
+package. If you see a `PluginError: Failed to resolve plugin for module
+"react-native-audio-player"`, re-run `yarn` from the repo root.
 
 `expo prebuild` invokes the plugin, so the generated native projects
 already contain the manifest/Info.plist entries the library requires.
