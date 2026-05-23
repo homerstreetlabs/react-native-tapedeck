@@ -1,20 +1,15 @@
-// Modified 2026-05-08 for react-native-audio-player: add Cast TurboModule methods (C2),
-// presentAirPlayPicker spec method (B2), browse-tree TurboModule methods
-// (setBrowseTree / clearBrowseTree / provideBrowseChildren) for Android Auto / CarPlay (D1a),
-// and setCarPlayTabs for the CarPlay tab-bar root template (D2a).
-// Modified 2026-05-09 for react-native-audio-player: convert `getPlayWhenReady` and
-// `getActiveTrackIndex` to synchronous TurboModule methods (A.1.a).
-// Modified 2026-05-10 for react-native-audio-player: re-export a typed
-// `EventPayloadByEvent` map alongside the spec so JS callers (including the
-// `addEventListener` wrapper in `trackPlayer.ts`) get fully-typed event
-// payloads at the call site without going through `NativeEventEmitter`. Keeps
-// the codegen Spec interface untouched — codegen only consumes the `Spec`
-// interface, not adjacent re-exports — so this is purely additive (A.1.c).
-// Modified 2026-05-22 for react-native-audio-player: convert getProgress,
-// getQueue to synchronous TurboModule getters and add a new isPlaying()
-// synchronous getter (A.1.a follow-up). On Android the values come from
-// volatile mirrors maintained by MusicModule; on iOS they read straight
-// off the QueuedAudioPlayer Swift properties (no AVPlayer dispatch).
+// Modified 2026-05-08 through 2026-05-22 for react-native-audio-player.
+// Apache-2.0 §4(c) notice. Additions vs. the upstream fork point:
+//   - Cast TurboModule methods + browse-tree IPC + setCarPlayTabs.
+//   - presentAirPlayPicker spec method.
+//   - Synchronous TurboModule getters for getPlayWhenReady,
+//     getActiveTrackIndex, getProgress, getQueue, isPlaying. On
+//     Android the values come from volatile mirrors maintained by
+//     MusicModule; on iOS they read straight off QueuedAudioPlayer
+//     Swift properties (no AVPlayer dispatch).
+//   - Typed re-export of `EventPayloadByEvent` alongside the codegen
+//     Spec interface so JS callers get fully-typed event payloads
+//     without going through NativeEventEmitter.
 import { type TurboModule, TurboModuleRegistry } from 'react-native';
 // `UnsafeObject` lives at this codegen-specific path in RN 0.81; the top-level
 // react-native module doesn't re-export it. Linting allows deep imports

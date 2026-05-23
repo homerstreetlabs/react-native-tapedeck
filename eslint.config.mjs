@@ -45,6 +45,7 @@ export default defineConfig([
       'node_modules/',
       'lib/',
       '.claude/',
+      'docs/',
       'example-expo/',
       'plugin/build/',
       'app.plugin.js',

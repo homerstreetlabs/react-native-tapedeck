@@ -21,7 +21,6 @@
     "cpp",
     "web/**/*",
     "*.podspec",
-    "react-native.config.js",
     "app.plugin.js",
     "plugin/build/**/*",
     "!docs/**/*",
