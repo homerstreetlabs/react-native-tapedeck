@@ -30,8 +30,8 @@ export const useTrackPlayerEvents = <
         console.warn(
           'One or more of the events provided to useTrackPlayerEvents is ' +
             `not a valid TrackPlayer event: ${invalidTypes.join("', '")}. ` +
-            'A list of available events can be found at ' +
-            'https://doublesymmetry.github.io/react-native-track-player/docs/api/events'
+            'See the `Event` enum in `react-native-audio-player` for the ' +
+            'full list of available events.'
         );
       }
     }

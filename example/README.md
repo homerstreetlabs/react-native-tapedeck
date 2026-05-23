@@ -1,13 +1,13 @@
-# RNTP Example App
+# Example App
 
-This app is useful to simply try out the RNTP features or as a basis for
-implementing new features and/or bugfixes.
+Bare React Native example exercising the full `react-native-audio-player`
+surface. A companion Expo example lives next door at [`../example-expo`](../example-expo).
 
-## Running The Example App
+## Running
 
 ```sh
-git clone git@github.com:DoubleSymmetry/react-native-track-player.git
-cd react-native-track-player
+git clone git@github.com:anojht/react-native-audio-player.git
+cd react-native-audio-player
 yarn
 yarn build
 cd example
@@ -15,143 +15,59 @@ yarn
 cd ios && pod install && cd ..
 ```
 
-## Library Development
+Then `yarn ios` / `yarn android` from inside `example/`, or `yarn example ios`
+/ `yarn example android` from the repository root.
 
-If you want to use the example project to work on features or bug fixes in
-the core library then there are a few things to keep in mind.
+## Library development
 
-#### TS/JS
+The example app is the primary way to exercise library changes end-to-end.
 
-If you want to work on the typescript files located in `src` (in the root
-project) you should run
+### TS / JS
 
-```
-yarn dev
-```
+The `src/` workspace under the repo root is the library source. Edits there are
+picked up automatically by the bundled Metro config in `example/metro.config.js`
+on next reload — no separate watch process is needed.
 
-The above command will automatically watch for changes int the `src` folder
-and recompile them while you work. Then they'll get automatically reloaded
-in a running instance of the `example` app so you can see your changes.
-
-## iOS Native
-
-It's recommended that you make your changes directly in XCode. Which you can
-open quickly by running one of the following commands:
-
-From inside the `example` directory:
+### iOS native
 
 ```sh
-yarn ios:ide
+yarn ios:ide          # from inside example/
+yarn example ios:ide  # from the repo root
 ```
 
-From the root directory:
+Open the workspace in Xcode; library Swift / Obj-C++ sources are listed under
+the `Pods/Development Pods/react-native-audio-player` group. Edit in place and
+re-run.
+
+### Android native
 
 ```sh
-yarn example ios:ide
+yarn android:ide          # from inside example/
+yarn example android:ide  # from the repo root
 ```
 
-Once opened you can simply navigate to the native dependencies, open their
-source files, modify them, or add breakpoints. See the screenshots below for
-specifically how to navigate to react-native-track-player and SwiftAudioEx
-dependencies (see screenshots below).
+Library Kotlin / Java sources are listed under the `react-native-audio-player`
+module in Android Studio.
 
-![Xcode RNTP](https://rntp.dev/img/debugging/debug-ios-rntp.png)
-![Xcode SwiftAudioEx](https://rntp.dev/img/debugging/debug-ios-swift-audio-ex.png)
-
-## Android Auto (D1a) demo
+## Android Auto demo
 
 The example registers a small two-level browse tree at startup via
-`TrackPlayer.setBrowseTree(...)` (see
-`example/src/services/BrowseTreeService.ts`). The tree is dormant until a
-MediaBrowser client connects.
+`TrackPlayer.setBrowseTree(...)` (see `example/src/services/BrowseTreeService.ts`).
+The tree is dormant until a MediaBrowser client connects.
 
-To exercise it, run the example app on a device or emulator and connect
-the **Android Auto Desktop Head Unit (DHU)**:
+To exercise it, run the example on a device or emulator and connect the
+**Android Auto Desktop Head Unit (DHU)**:
 <https://developer.android.com/training/cars/testing/dhu>. The example
 should appear in the Auto launcher; opening it lists "News" / "Music"
-categories and their (mock) playable items. Tapping a playable item
-fires the existing `RemotePlayId` event, which the host app would
-typically handle by loading the corresponding track.
+categories and their (mock) playable items. Tapping a playable item fires
+the `RemotePlayId` event, which the host app would typically handle by
+loading the corresponding track.
 
-DHU is **not** required to run the example normally — `setBrowseTree` is
-a no-op on iOS/web and is dormant on Android until Auto connects.
+DHU is **not** required to run the example normally — `setBrowseTree` is a
+no-op on iOS/web and is dormant on Android until Auto connects.
 
-## Android Native
+## KotlinAudio (vendored)
 
-You can modify any android native code for RNTP by simply opening the example
-android project in Android Studio and modifying the source:
-
-**macOS Ex**
-
-From inside the `example` directory:
-
-```sh
-yarn android:ide
-```
-
-From the root directory:
-
-```sh
-yarn example android:ide
-```
-
-## KotlinAudio
-
-If you need to resolve a bug that exists in `KotlinAudio` you'll need to build
-and install a local version of `KotlinAudio` in order to do so. Here's how:
-
-#### 1. Clone the `KotlinAudio` project:
-
-```sh
-git clone git@github.com:doublesymmetry/KotlinAudio.git
-```
-
-#### 2. Build and export to maven local which is the local dependency repository:
-
-```sh
-cd KotlinAudio
-./gradlew -x test  build publishToMavenLocal
-```
-
-Make a note of the `versionNumber` configured in the `kotlin-audio/build.gradle`
-file as you'll need this in the next step.
-
-**NOTES:**
-- The result of this is a local version of the build published here:
-
-  ```
-  Windows: C:\Users\<user_name>\.m2
-  Linux: /home/<user_name>/.m2
-  macOS: /Users/<user_name>/.m2
-  ```
-- The `-x test` skips tests for faster build. Make sure you run the test
-  before submitting a PR to the `KotlinAudio` project.
-
-#### 3. Point your RNTP dependency at the local build:
-
-Please note that `<version_number>` below will need to be replaced with the
-`versionNumber` you got from `KotlinAudio/kotlin-audio/build.gradle`.
-
-```groovy
-// react-native-track-player/android/build.gradle
-...
-
-dependencies {
-    // implementation 'com.github.DoubleSymmetry:KotlinAudio:v0.1.33' // this is remote
-    implementation 'com.github.doublesymmetry:kotlin-audio:<version_number>' // this is local
-
-    ...
-}
-```
-
-**NOTE:** there are small differences in the package naming.
-
-
-#### 4. Install the new version of RNTP in the example app and build android:
-
-```sh
-cd ./example
-yarn android
-```
-
-:confetti_ball: You've done it. :confetti_ball:
+The Kotlin player core lives under
+`android/src/main/java/com/doublesymmetry/kotlinaudio/` as vendored source —
+no external Maven dependency, no separate publish step. Edit in place.

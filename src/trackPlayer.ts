@@ -1,46 +1,17 @@
-// Modified 2026-05-08 for react-native-audio-player: add sleep timer API
-// (setSleepTimer, getSleepTimer), Cast API surface (C2) with iOS implementation
-// landing in C3, presentAirPlayPicker imperative API (B2), D1a
-// setBrowseTree / clearBrowseTree (Android Auto / CarPlay foundation) plus the
-// JS-side resolver-wrapper around the BrowseChildrenRequested event, and D2a
-// setCarPlayTabs (CarPlay tab-bar root template). See
-// `src/interfaces/Browse.ts` for the browse data shapes.
-// Modified 2026-05-09 for react-native-audio-player: drop `async` from
-// `getPlayWhenReady` and `getActiveTrackIndex` wrappers — they now return
-// synchronously through JSI (A.1.a). Breaking change: consumers that `await`
-// these getters will see a TS compile error and should drop the `await`.
-// Modified 2026-05-10 for react-native-audio-player: thread the
-// optional `cacheKey` field through `resolveTrackAssets` so the
-// playback path can key the on-disk audio cache by the
-// `cacheKeyTransform` output (Option B from
-// `docs/design/audio-cache.md` § 3 — C1 follow-up). No public API
-// change: `cacheKey` is computed transparently from the existing
-// `AudioCacheConfig.cacheKeyTransform` and shipped alongside the URL.
-// Modified 2026-05-11 for react-native-audio-player: D1b — extend the
-// `setBrowseTree` resolver wrapper to surface the optional `query` payload
-// field on `BrowseChildrenRequested` and to decode it from a
-// `"search:"`-prefixed `parentId`, so resolvers can return search results
-// for Android Auto's `MediaBrowserService.onSearch` hand-off. Pure JS
-// change: no new TS API surface — the existing `setBrowseTree(...)` /
-// `provideBrowseChildren(...)` plumbing carries search lookups.
-// Modified 2026-05-11 for react-native-audio-player: D2b CarPlay polish —
-// thread the optional `searchTemplate` boolean through `setCarPlayTabs`
-// validation so consumer apps can opt into a `CPSearchTemplate` on a
-// per-tab basis. The native side reads the flag; the search results are
-// routed through the same `BrowseChildrenRequested` plumbing with a
-// `parentId = "search:<query>"` convention shared with Android Auto.
-// Modified 2026-05-10 for react-native-audio-player: replace
-// `new NativeEventEmitter(NativeTrackPlayer)` with a thin typed wrapper
-// around `DeviceEventEmitter` (A.1.c). `DeviceEventEmitter` is the
-// bridgeless-clean primitive that both `NativeEventEmitter` and codegen
-// `EventEmitter<T>` declarations route through; using it directly removes
-// the legacy bridge fallback warning under `bridgelessEnabled: true` while
-// keeping the existing native emit path (`sendEventWithName` on iOS,
-// `MusicEvents` broadcasts on Android) and the public
-// `addEventListener(event, handler)` signature unchanged. We continue to
-// call `addListener` / `removeListeners` on the TurboModule for ref-count
-// parity with the previous behavior (no-op on most platforms but required
-// by some legacy paths).
+// Modified 2026-05-08 through 2026-05-22 for react-native-audio-player.
+// Apache-2.0 §4(c) notice. Significant additions vs. the upstream
+// fork point (commit 602d5459, Apache-2.0):
+//   - sleep timer (setSleepTimer / getSleepTimer)
+//   - Cast (Chromecast) API surface
+//   - presentAirPlayPicker
+//   - browse-tree IPC for Android Auto + CarPlay (setBrowseTree,
+//     setCarPlayTabs, BrowseChildrenRequested) including search
+//   - audio cache with cacheKeyTransform threaded through to native
+//   - sync getters (getPlayWhenReady, getActiveTrackIndex, getProgress,
+//     getQueue, isPlaying) — return through JSI instead of Promise
+//   - DeviceEventEmitter-backed addEventListener (bridgeless-clean)
+//   - stream-driven metadata merge + MediaMetadataChanged event
+//   - progress-sync re-exports
 import { AppRegistry, DeviceEventEmitter, Platform } from 'react-native';
 import type { EmitterSubscription } from 'react-native';
 
@@ -193,7 +164,6 @@ function resolveTrackAssets(track: AddTrack) {
  * Initializes the player with the specified options.
  *
  * @param options The options to initialize the player with.
- * @see https://doublesymmetry.github.io/react-native-track-player/docs/api/functions/lifecycle
  */
 export async function setupPlayer(options: PlayerOptions = {}): Promise<void> {
   return TrackPlayer.setupPlayer(options);
@@ -356,7 +326,6 @@ export async function skipToPrevious(initialPosition = -1): Promise<void> {
  * Updates the configuration for the components.
  *
  * @param options The options to update.
- * @see https://doublesymmetry.github.io/react-native-track-player/docs/api/functions/player#updateoptionsoptions
  */
 export async function updateOptions(
   options: UpdateOptions = {}
@@ -508,7 +477,6 @@ export async function setRate(rate: number): Promise<void> {
  * Sets the queue.
  *
  * @param tracks The tracks to set as the queue.
- * @see https://doublesymmetry.github.io/react-native-track-player/docs/api/constants/repeat-mode
  */
 export async function setQueue(tracks: Track[]): Promise<void> {
   return TrackPlayer.setQueue(tracks);
@@ -518,7 +486,6 @@ export async function setQueue(tracks: Track[]): Promise<void> {
  * Sets the queue repeat mode.
  *
  * @param repeatMode The repeat mode to set.
- * @see https://doublesymmetry.github.io/react-native-track-player/docs/api/constants/repeat-mode
  */
 export async function setRepeatMode(mode: RepeatMode): Promise<RepeatMode> {
   return TrackPlayer.setRepeatMode(mode);
@@ -624,7 +591,6 @@ export function isPlaying(): boolean {
 /**
  * Gets the playback state of the player.
  *
- * @see https://doublesymmetry.github.io/react-native-track-player/docs/api/constants/state
  */
 export async function getPlaybackState(): Promise<PlaybackState> {
   return (await TrackPlayer.getPlaybackState()) as PlaybackState;
@@ -633,7 +599,6 @@ export async function getPlaybackState(): Promise<PlaybackState> {
 /**
  * Gets the queue repeat mode.
  *
- * @see https://doublesymmetry.github.io/react-native-track-player/docs/api/constants/repeat-mode
  */
 export async function getRepeatMode(): Promise<RepeatMode> {
   return TrackPlayer.getRepeatMode();

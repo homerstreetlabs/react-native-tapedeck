@@ -6,16 +6,16 @@ const darkCodeTheme = require('prism-react-renderer/themes/dracula');
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
-  title: 'React Native Track Player',
-  tagline: 'A fully fledged audio module created for music apps',
+  title: 'react-native-audio-player',
+  tagline: 'Audio playback for React Native, Expo, and the web',
   // GitHub Pages project site: https://<org>.github.io/<repo>/
-  url: 'https://doublesymmetry.github.io',
-  baseUrl: '/react-native-track-player/',
+  url: 'https://anojht.github.io',
+  baseUrl: '/react-native-audio-player/',
   onBrokenLinks: 'throw',
   onBrokenMarkdownLinks: 'warn',
   favicon: 'img/logo.png',
-  organizationName: 'doublesymmetry',
-  projectName: 'react-native-track-player',
+  organizationName: 'anojht',
+  projectName: 'react-native-audio-player',
   deploymentBranch: 'main',
   trailingSlash: false,
 
@@ -26,7 +26,8 @@ const config = {
       ({
         docs: {
           sidebarPath: require.resolve('./sidebars.js'),
-          editUrl: 'https://github.com/doublesymmetry/react-native-track-player/tree/main/docs/',
+          editUrl:
+            'https://github.com/anojht/react-native-audio-player/tree/main/docs/',
         },
         theme: {
           customCss: require.resolve('./src/css/custom.css'),
@@ -39,18 +40,12 @@ const config = {
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */
     ({
       navbar: {
-        title: 'React Native Track Player',
+        title: 'react-native-audio-player',
         logo: {
-          alt: 'React Native Track Player Logo',
+          alt: 'react-native-audio-player logo',
           src: 'img/logo.svg',
         },
         items: [
-          {
-            type: 'docsVersionDropdown',
-            position: 'left',
-            dropdownItemsAfter: [],
-            dropdownActiveClassDisabled: true,
-          },
           {
             type: 'doc',
             docId: 'intro',
@@ -64,7 +59,7 @@ const config = {
             label: 'Docs',
           },
           {
-            href: 'https://github.com/doublesymmetry/react-native-track-player',
+            href: 'https://github.com/anojht/react-native-audio-player',
             position: 'right',
             className: 'header-github-link',
             'aria-label': 'GitHub repository',
@@ -77,18 +72,9 @@ const config = {
           {
             title: 'Docs',
             items: [
-              {
-                label: 'Intro',
-                to: '/docs/intro',
-              },
-              {
-                label: 'Getting Started',
-                to: '/docs/basics/installation',
-              },
-              {
-                label: 'API Reference',
-                to: '/docs/api/events',
-              }
+              { label: 'Intro', to: '/docs/intro' },
+              { label: 'Getting Started', to: '/docs/basics/installation' },
+              { label: 'API Reference', to: '/docs/api/events' },
             ],
           },
           {
@@ -96,39 +82,16 @@ const config = {
             items: [
               {
                 label: 'GitHub',
-                href: 'https://github.com/doublesymmetry/react-native-track-player',
-              },
-              {
-                label: 'Discord',
-                href: 'https://discordapp.com/invite/ya2XDCR',
-              },
-              {
-                label: 'Stack Overflow',
-                href: 'https://stackoverflow.com/questions/tagged/react-native-track-player',
-              },
-            ],
-          },
-          {
-            title: 'More',
-            items: [
-              {
-                label: 'Become A Sponsor',
-                href: 'https://github.com/sponsors/doublesymmetry',
+                href: 'https://github.com/anojht/react-native-audio-player',
               },
             ],
           },
         ],
-        copyright: `Copyright © ${new Date().getFullYear()} Double Symmetry GmbH. All Rights Reserved.`,
+        copyright: `Copyright © ${new Date().getFullYear()} — Apache-2.0 fork of react-native-track-player at the last Apache-2.0 commit.`,
       },
       prism: {
         theme: lightCodeTheme,
         darkTheme: darkCodeTheme,
-      },
-      algolia: {
-        appId: 'CYSR91W7SU',
-        apiKey: 'a5ab4af3642fdd7fbc07030593017797',
-        indexName: 'react-native-track-player',
-        contextualSearch: true,
       },
     }),
 };
