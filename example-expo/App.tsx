@@ -139,6 +139,18 @@ export default function App() {
       <Section title="Chromecast">
         <CastDemo />
       </Section>
+      <Section title="Preloading">
+        <PreloadDemo />
+      </Section>
+      <Section title="Update Metadata">
+        <MetadataUpdateDemo />
+      </Section>
+      <Section title="Progress Sync">
+        <ProgressSyncDemo />
+      </Section>
+      <Section title="Player Options">
+        <PlayerOptionsDemo />
+      </Section>
       <Section title="Track Extras">
         <ExtrasDemo />
       </Section>
@@ -588,6 +600,228 @@ function CastDemo() {
   );
 }
 
+// ─── Preload Demo ────────────────────────────────────────────────
+
+function PreloadDemo() {
+  const [status, setStatus] = useState('idle');
+
+  useTrackPlayerEvents([Event.PreloadCompleted], (e) => {
+    const evt = e as unknown as { trackIndex?: number };
+    setStatus(`Completed: track ${evt.trackIndex}`);
+  });
+  useTrackPlayerEvents([Event.PreloadFailed], (e) => {
+    const evt = e as unknown as { trackIndex?: number; reason?: string };
+    setStatus(`Failed: track ${evt.trackIndex} (${evt.reason ?? '?'})`);
+  });
+  useTrackPlayerEvents([Event.PreloadProgress], (e) => {
+    const evt = e as unknown as {
+      trackIndex?: number;
+      bytesLoaded?: number;
+    };
+    setStatus(
+      `Loading track ${evt.trackIndex}: ${((evt.bytesLoaded ?? 0) / 1024).toFixed(0)} KB`
+    );
+  });
+
+  return (
+    <View>
+      <Text style={s.meta}>Status: {status}</Text>
+      <View style={[s.row, { marginTop: 8 }]}>
+        <Button
+          title="Preload Next 1"
+          onPress={() => {
+            setStatus('preloading...');
+            TrackPlayer.preloadNext(1);
+          }}
+        />
+        <Button
+          title="Preload Next 2"
+          onPress={() => {
+            setStatus('preloading...');
+            TrackPlayer.preloadNext(2);
+          }}
+        />
+        <Button
+          title="Cancel"
+          color="#c00"
+          onPress={() => {
+            TrackPlayer.cancelPreload();
+            setStatus('cancelled');
+          }}
+        />
+      </View>
+      <Text style={s.meta}>
+        Preloading buffers upcoming tracks in the background for
+        gapless-like transitions and instant skip-forward.
+      </Text>
+    </View>
+  );
+}
+
+// ─── Metadata Update Demo ────────────────────────────────────────
+
+function MetadataUpdateDemo() {
+  const item = useActiveMediaItem();
+
+  return (
+    <View>
+      <Text style={s.meta}>
+        Current title: {item?.title ?? '—'}
+      </Text>
+      <View style={[s.row, { marginTop: 8 }]}>
+        <Button
+          title="Set Title → 'Live Now!'"
+          onPress={async () => {
+            const idx = TrackPlayer.getActiveTrackIndex();
+            if (idx !== undefined) {
+              await TrackPlayer.updateMetadataForTrack(idx, {
+                title: 'Live Now!',
+              });
+            }
+          }}
+        />
+        <Button
+          title="Restore Original"
+          onPress={async () => {
+            const idx = TrackPlayer.getActiveTrackIndex();
+            if (idx !== undefined && idx < TRACKS.length) {
+              await TrackPlayer.updateMetadataForTrack(idx, {
+                title: TRACKS[idx]!.title,
+              });
+            }
+          }}
+        />
+      </View>
+      <Text style={s.meta}>
+        updateMetadataForTrack mutates the queue item in place and
+        pushes the change to the lock screen / notification / CarPlay /
+        Android Auto. useActiveMediaItem re-renders automatically.
+      </Text>
+    </View>
+  );
+}
+
+// ─── Progress Sync Demo ─────────────────────────────────────────
+
+function ProgressSyncDemo() {
+  const [syncActive, setSyncActive] = useState(false);
+  const [lastKnown, setLastKnown] = useState<string>('');
+  const item = useActiveMediaItem();
+
+  return (
+    <View>
+      <Text style={s.meta}>
+        Progress Sync POSTs the current position to an HTTP endpoint on
+        a schedule and persists the last-known position in a native
+        cache that survives hard kills.
+      </Text>
+      <View style={[s.row, { marginTop: 8, flexWrap: 'wrap' }]}>
+        <Button
+          title={syncActive ? 'Sync Active' : 'Enable (mock)'}
+          onPress={async () => {
+            if (syncActive) return;
+            await TrackPlayer.configureProgressSync({
+              endpoint: 'https://httpbin.org/post',
+              intervalMs: 10_000,
+            });
+            setSyncActive(true);
+            Alert.alert(
+              'Progress Sync',
+              'Enabled — POSTing to httpbin.org/post every 10s while playing.'
+            );
+          }}
+        />
+        <Button
+          title="Disable"
+          color="#c00"
+          onPress={async () => {
+            await TrackPlayer.configureProgressSync(null);
+            setSyncActive(false);
+          }}
+        />
+        <Button
+          title="Flush Now"
+          onPress={() => TrackPlayer.flushProgressSync()}
+        />
+        <Button
+          title="Get Last Position"
+          onPress={async () => {
+            const trackId = item?.mediaId ?? item?.url;
+            if (!trackId) {
+              setLastKnown('No active track');
+              return;
+            }
+            const pos = await TrackPlayer.getLastKnownPosition(trackId);
+            setLastKnown(pos ? JSON.stringify(pos, null, 2) : 'null');
+          }}
+        />
+        <Button
+          title="Clear All"
+          onPress={() => TrackPlayer.clearLastKnownPosition(null)}
+        />
+      </View>
+      {lastKnown ? <Text style={s.code}>{lastKnown}</Text> : null}
+    </View>
+  );
+}
+
+// ─── Player Options Demo ─────────────────────────────────────────
+
+function PlayerOptionsDemo() {
+  const [mergeMetadata, setMergeMetadata] = useState(true);
+  const [airpodsSkip, setAirpodsSkip] = useState(false);
+
+  return (
+    <View>
+      <View style={s.optionRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.label}>mergeStreamMetadata</Text>
+          <Text style={s.meta}>
+            Auto-merge ICY/ID3 stream metadata into the active item and
+            push to lock screen / CarPlay / Auto.
+          </Text>
+        </View>
+        <Pressable
+          onPress={() => {
+            const next = !mergeMetadata;
+            setMergeMetadata(next);
+            TrackPlayer.updateOptions({ mergeStreamMetadata: next });
+          }}
+        >
+          <Text style={[s.chip, mergeMetadata && s.chipActive]}>
+            {mergeMetadata ? 'ON' : 'OFF'}
+          </Text>
+        </Pressable>
+      </View>
+
+      {Platform.OS === 'ios' && (
+        <View style={[s.optionRow, { marginTop: 12 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.label}>iosNextPreviousCommandsSkip</Text>
+            <Text style={s.meta}>
+              Re-route AirPods double/triple-press to seek by jump interval
+              instead of changing tracks.
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => {
+              const next = !airpodsSkip;
+              setAirpodsSkip(next);
+              TrackPlayer.updateOptions({
+                iosNextPreviousCommandsSkip: next,
+              });
+            }}
+          >
+            <Text style={[s.chip, airpodsSkip && s.chipActive]}>
+              {airpodsSkip ? 'ON' : 'OFF'}
+            </Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
 // ─── Track Extras Demo ───────────────────────────────────────────
 
 function ExtrasDemo() {
@@ -615,6 +849,7 @@ const LOG_EVENTS = [
   Event.MediaMetadataChanged,
   Event.MetadataCommonReceived,
   Event.SleepTimerExpired,
+  Event.PreloadProgress,
   Event.PreloadCompleted,
   Event.PreloadFailed,
   Event.RemotePlay,
@@ -787,4 +1022,9 @@ const s = StyleSheet.create({
   logTime: { fontSize: 10, color: '#999', width: 65 },
   logName: { fontSize: 10, fontWeight: '600', width: 100 },
   logData: { fontSize: 10, color: '#666', flex: 1 },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
 });
