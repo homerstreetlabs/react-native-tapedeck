@@ -133,6 +133,12 @@ export default function App() {
       <Section title="Audio Cache">
         <CacheDemo />
       </Section>
+      <Section title="AirPlay (iOS)">
+        <AirPlayDemo />
+      </Section>
+      <Section title="Chromecast">
+        <CastDemo />
+      </Section>
       <Section title="Track Extras">
         <ExtrasDemo />
       </Section>
@@ -488,6 +494,96 @@ function CacheDemo() {
         />
       </View>
       {stats ? <Text style={s.code}>{stats}</Text> : null}
+    </View>
+  );
+}
+
+// ─── AirPlay Demo ────────────────────────────────────────────────
+
+function AirPlayDemo() {
+  if (Platform.OS !== 'ios') {
+    return <Text style={s.meta}>AirPlay is iOS-only.</Text>;
+  }
+
+  return (
+    <View>
+      <Text style={s.meta}>
+        Tap the button below to open the system AirPlay route picker.
+        Requires a real device with an AirPlay receiver on the network.
+      </Text>
+      <View style={{ marginTop: 8 }}>
+        <Button
+          title="Present AirPlay Picker"
+          onPress={() => TrackPlayer.presentAirPlayPicker()}
+        />
+      </View>
+    </View>
+  );
+}
+
+// ─── Cast (Chromecast) Demo ──────────────────────────────────────
+
+function CastDemo() {
+  const [castState, setCastState] = useState<string>('unknown');
+  const [devices, setDevices] = useState<{ id: string; name: string }[]>([]);
+
+  useTrackPlayerEvents([Event.CastStateChanged], (e) => {
+    const evt = e as unknown as { state?: string };
+    setCastState(evt.state ?? 'unknown');
+  });
+
+  const refreshDevices = useCallback(async () => {
+    try {
+      const state = await TrackPlayer.castGetState();
+      setCastState(state);
+      const devs = await TrackPlayer.castGetDevices();
+      setDevices(devs);
+    } catch {
+      setCastState('unavailable');
+      setDevices([]);
+    }
+  }, []);
+
+  return (
+    <View>
+      <Text style={s.meta}>
+        Cast state: {castState}
+        {'\n'}Devices: {devices.length === 0 ? 'none found' : ''}
+      </Text>
+      {devices.map((d) => (
+        <View key={d.id} style={s.queueRow}>
+          <Text style={s.queueItem}>{d.name}</Text>
+          <Pressable
+            onPress={async () => {
+              try {
+                await TrackPlayer.castConnect(d.id);
+                Alert.alert('Cast', `Connecting to ${d.name}...`);
+              } catch (err) {
+                Alert.alert('Cast', String(err));
+              }
+            }}
+          >
+            <Text style={s.link}>Connect</Text>
+          </Pressable>
+        </View>
+      ))}
+      <View style={[s.row, { marginTop: 8 }]}>
+        <Button title="Scan Devices" onPress={refreshDevices} />
+        <Button
+          title="Disconnect"
+          color="#c00"
+          onPress={async () => {
+            await TrackPlayer.castDisconnect();
+            refreshDevices();
+          }}
+        />
+      </View>
+      <Text style={s.meta}>
+        Note: Cast requires the Cast SDK opt-in via the Expo config plugin
+        (androidCast: true) or the Gradle property
+        react_native_audio_player_enable_cast=true. Without it, state
+        reports 'no-devices' and device list is empty.
+      </Text>
     </View>
   );
 }
