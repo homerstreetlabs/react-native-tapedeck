@@ -63,6 +63,7 @@
     "build": "yarn build:plugin && yarn prepare",
     "build:plugin": "tsc -p plugin/tsconfig.json",
     "prepare": "bob build",
+    "postinstall": "node scripts/link-self-into-workspaces.js",
     "prepack": "yarn build",
     "release": "release-it --only-version"
   },
