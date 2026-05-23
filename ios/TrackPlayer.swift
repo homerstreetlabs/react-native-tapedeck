@@ -134,7 +134,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
 
     // MARK: - RCTEventEmitter
     private func emit(event: EventType, body: Any? = nil) {
-        delegate?.sendEvent(name: event.rawValue, body: body)
+        delegate?.sendEvent(name: event.rawValue, body: body as Any)
     }
 
     // MARK: - AudioSessionControllerDelegate
@@ -373,8 +373,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
 
     @objc(isServiceRunning:rejecter:)
     public func isServiceRunning(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        // TODO That is probably always true
-        resolve(player != nil)
+        resolve(hasInitialized)
     }
 
     @objc(updateOptions:resolver:rejecter:)
@@ -808,7 +807,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
             tracks.append(track)
         }
         player.clear()
-        try? player.add(items: tracks)
+        player.add(items: tracks)
         resolve(index)
     }
 

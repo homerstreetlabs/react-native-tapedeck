@@ -87,11 +87,7 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
 - (void)clearRootTemplate {
   if (self.interfaceController == nil) return;
   CPListTemplate *empty = [[CPListTemplate alloc] initWithTitle:@"" sections:@[]];
-  if (@available(iOS 14.0, *)) {
-    [self.interfaceController setRootTemplate:empty animated:NO completion:nil];
-  } else {
-    [self.interfaceController setRootTemplate:empty animated:NO];
-  }
+  [self.interfaceController setRootTemplate:empty animated:NO completion:nil];
 }
 
 #pragma mark - D2b — Now Playing template
@@ -118,11 +114,7 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
   if (top == nowPlaying) {
     return;
   }
-  if (@available(iOS 14.0, *)) {
-    [self.interfaceController pushTemplate:nowPlaying animated:YES completion:nil];
-  } else {
-    [self.interfaceController pushTemplate:nowPlaying animated:YES];
-  }
+  [self.interfaceController pushTemplate:nowPlaying animated:YES completion:nil];
 }
 
 #pragma mark - Root template
@@ -141,23 +133,15 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
   RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
   NSString *rootId = bridge.rootId;
   CPListTemplate *placeholder = [[CPListTemplate alloc] initWithTitle:@"" sections:@[]];
-  if (@available(iOS 14.0, *)) {
-    [self.interfaceController setRootTemplate:placeholder animated:NO completion:nil];
-  } else {
-    [self.interfaceController setRootTemplate:placeholder animated:NO];
-  }
+  [self.interfaceController setRootTemplate:placeholder animated:NO completion:nil];
   if (rootId == nil) return;
   __weak typeof(self) weakSelf = self;
   [bridge requestChildrenForParentId:rootId
-                          completion:^(NSArray<NSDictionary *> *children) {
+                          completion:^(NSArray<NSDictionary<NSString *, id> *> *children) {
     typeof(self) strongSelf = weakSelf;
     if (!strongSelf || strongSelf.interfaceController == nil) return;
     CPListTemplate *populated = [strongSelf listTemplateWithTitle:@"" children:children];
-    if (@available(iOS 14.0, *)) {
-      [strongSelf.interfaceController setRootTemplate:populated animated:NO completion:nil];
-    } else {
-      [strongSelf.interfaceController setRootTemplate:populated animated:NO];
-    }
+    [strongSelf.interfaceController setRootTemplate:populated animated:NO completion:nil];
   }];
 }
 
@@ -201,11 +185,7 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
     }];
   }
   CPTabBarTemplate *tabBar = [[CPTabBarTemplate alloc] initWithTemplates:tabTemplates];
-  if (@available(iOS 14.0, *)) {
-    [self.interfaceController setRootTemplate:tabBar animated:NO completion:nil];
-  } else {
-    [self.interfaceController setRootTemplate:tabBar animated:NO];
-  }
+  [self.interfaceController setRootTemplate:tabBar animated:NO completion:nil];
 }
 
 #pragma mark - D2b — CPSearchTemplate integration
@@ -215,28 +195,14 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
 - (void)attachSearchButtonToTemplate:(CPListTemplate *)template {
   __weak typeof(self) weakSelf = self;
   __weak CPListTemplate *weakTemplate = template;
-  CPBarButton *button;
-  if (@available(iOS 14.0, *)) {
-    button = [[CPBarButton alloc] initWithTitle:@"Search"
-                                        handler:^(CPBarButton * _Nonnull __unused barButton) {
-      typeof(self) strongSelf = weakSelf;
-      if (!strongSelf) return;
-      CPSearchTemplate *search = [[CPSearchTemplate alloc] init];
-      search.delegate = strongSelf;
-      [strongSelf.interfaceController pushTemplate:search animated:YES completion:nil];
-    }];
-  } else {
-    // iOS 13 used CPBarButtonType + handler initializer.
-    button = [[CPBarButton alloc] initWithType:CPBarButtonTypeText
-                                       handler:^(CPBarButton * _Nonnull __unused barButton) {
-      typeof(self) strongSelf = weakSelf;
-      if (!strongSelf) return;
-      CPSearchTemplate *search = [[CPSearchTemplate alloc] init];
-      search.delegate = strongSelf;
-      [strongSelf.interfaceController pushTemplate:search animated:YES];
-    }];
-    button.title = @"Search";
-  }
+  CPBarButton *button = [[CPBarButton alloc] initWithTitle:@"Search"
+                                                   handler:^(CPBarButton * _Nonnull __unused barButton) {
+    typeof(self) strongSelf = weakSelf;
+    if (!strongSelf) return;
+    CPSearchTemplate *search = [[CPSearchTemplate alloc] init];
+    search.delegate = strongSelf;
+    [strongSelf.interfaceController pushTemplate:search animated:YES completion:nil];
+  }];
   (void)weakTemplate;
   template.trailingNavigationBarButtons = @[button];
 }
@@ -361,17 +327,12 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
   CPListTemplate *placeholder = [[CPListTemplate alloc] initWithTitle:title sections:@[]];
   __weak typeof(self) weakSelf = self;
   __weak CPListTemplate *weakPlaceholder = placeholder;
-  if (@available(iOS 14.0, *)) {
-    [self.interfaceController pushTemplate:placeholder animated:YES completion:^(BOOL success, NSError * _Nullable error) {
-      (void)success; (void)error;
-      completion();
-    }];
-  } else {
-    [self.interfaceController pushTemplate:placeholder animated:YES];
+  [self.interfaceController pushTemplate:placeholder animated:YES completion:^(BOOL success, NSError * _Nullable error) {
+    (void)success; (void)error;
     completion();
-  }
+  }];
   [bridge requestChildrenForParentId:parentId
-                          completion:^(NSArray<NSDictionary *> *children) {
+                          completion:^(NSArray<NSDictionary<NSString *, id> *> *children) {
     typeof(self) strongSelf = weakSelf;
     CPListTemplate *strongPlaceholder = weakPlaceholder;
     if (!strongSelf || !strongPlaceholder) return;

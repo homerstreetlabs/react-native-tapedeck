@@ -92,7 +92,7 @@ static NSString *const kRNTPCarPlayBrowseChildrenRequestedEvent = @"browse-child
 #pragma mark - In-flight request map
 
 - (void)requestChildrenForParentId:(NSString *)parentId
-                        completion:(void (^)(NSArray<NSDictionary *> *))completion {
+                        completion:(void (^)(NSArray<NSDictionary<NSString *, id> *> *children))completion {
   NSParameterAssert(parentId != nil);
   NSParameterAssert(completion != nil);
   __weak typeof(self) weakSelf = self;
