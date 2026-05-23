@@ -132,7 +132,7 @@ RCT_EXPORT_MODULE()
 }
 
 - (nonnull facebook::react::ModuleConstants<JS::NativeTrackPlayer::Constants::Builder>)constantsToExport {
-  return [NativeTrackPlayerImpl constantsToExport];
+  return (facebook::react::ModuleConstants<JS::NativeTrackPlayer::Constants::Builder>)[NativeTrackPlayerImpl constantsToExport];
 }
 
 - (void)getActiveTrack:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {

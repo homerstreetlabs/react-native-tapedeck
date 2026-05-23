@@ -53,20 +53,17 @@ public class AirPlayRoutePickerPresenter: NSObject {
     }
 
     private static func activeKeyWindow() -> UIWindow? {
-        if #available(iOS 13.0, *) {
-            for scene in UIApplication.shared.connectedScenes {
-                guard let windowScene = scene as? UIWindowScene,
-                      windowScene.activationState == .foregroundActive
-                else { continue }
-                if let key = windowScene.windows.first(where: { $0.isKeyWindow }) {
-                    return key
-                }
-                if let first = windowScene.windows.first {
-                    return first
-                }
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene,
+                  windowScene.activationState == .foregroundActive
+            else { continue }
+            if let key = windowScene.windows.first(where: { $0.isKeyWindow }) {
+                return key
+            }
+            if let first = windowScene.windows.first {
+                return first
             }
         }
-        return UIApplication.shared.windows.first { $0.isKeyWindow }
-            ?? UIApplication.shared.windows.first
+        return nil
     }
 }
