@@ -1,31 +1,65 @@
-import { useEffect, useState } from 'react';
-import { Button, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  Alert,
+  Button,
+  FlatList,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import TrackPlayer, {
   Capability,
-  State,
+  Event,
+  RepeatMode,
+  type Track,
+  useActiveMediaItem,
+  useIsPlaying,
   usePlaybackState,
   useProgress,
+  useTrackPlayerEvents,
 } from 'react-native-audio-player';
+
+// ─── Sample tracks ───────────────────────────────────────────────
 
 const TRACKS = [
   {
-    id: 'soundhelix-1',
+    mediaId: 'soundhelix-1',
     url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
-    title: 'SoundHelix Song 1',
-    artist: 'T. Schürger',
+    title: 'Soundhelix Song 1',
+    artist: 'T. Schurger',
     artwork: 'https://picsum.photos/seed/audio1/512',
+    duration: 373,
+    extras: { genre: 'Electronic', bpm: 128 },
   },
   {
-    id: 'soundhelix-2',
+    mediaId: 'soundhelix-2',
     url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3',
-    title: 'SoundHelix Song 2',
-    artist: 'T. Schürger',
+    title: 'Soundhelix Song 2',
+    artist: 'T. Schurger',
     artwork: 'https://picsum.photos/seed/audio2/512',
+    duration: 401,
+    extras: { genre: 'Electronic', bpm: 120 },
+  },
+  {
+    mediaId: 'soundhelix-3',
+    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3',
+    title: 'Soundhelix Song 3',
+    artist: 'T. Schurger',
+    artwork: 'https://picsum.photos/seed/audio3/512',
+    duration: 315,
+    extras: { genre: 'Electronic', bpm: 135 },
   },
 ];
 
+// ─── Setup ───────────────────────────────────────────────────────
+
 async function setup() {
-  await TrackPlayer.setupPlayer();
+  await TrackPlayer.setupPlayer({
+    autoUpdateMetadata: true,
+  });
   await TrackPlayer.updateOptions({
     capabilities: [
       Capability.Play,
@@ -33,60 +67,628 @@ async function setup() {
       Capability.SkipToNext,
       Capability.SkipToPrevious,
       Capability.SeekTo,
+      Capability.JumpForward,
+      Capability.JumpBackward,
+      Capability.Stop,
     ],
-    notificationCapabilities: [Capability.Play, Capability.Pause],
+    notificationCapabilities: [
+      Capability.Play,
+      Capability.Pause,
+      Capability.SkipToNext,
+      Capability.SkipToPrevious,
+    ],
+    forwardJumpInterval: 15,
+    backwardJumpInterval: 15,
+    progressUpdateEventInterval: 1,
   });
   await TrackPlayer.add(TRACKS);
 }
 
+// ─── App ─────────────────────────────────────────────────────────
+
 export default function App() {
   const [ready, setReady] = useState(false);
-  const { state } = usePlaybackState();
-  const { position, duration } = useProgress();
 
   useEffect(() => {
     setup()
       .then(() => setReady(true))
-      .catch(console.warn);
+      .catch((e) => Alert.alert('Setup failed', String(e)));
   }, []);
 
   if (!ready) {
     return (
-      <View style={styles.container}>
-        <Text>Initialising player…</Text>
+      <View style={s.center}>
+        <Text style={s.title}>Initialising player...</Text>
       </View>
     );
   }
 
-  const isPlaying = state === State.Playing;
+  return (
+    <ScrollView
+      style={s.root}
+      contentContainerStyle={s.scroll}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={s.heading}>react-native-audio-player</Text>
+      <Text style={s.subheading}>Expo SDK 55 Example</Text>
+
+      <NowPlaying />
+      <ProgressBar />
+      <TransportControls />
+      <Section title="Volume & Rate">
+        <VolumeRate />
+      </Section>
+      <Section title="Repeat Mode">
+        <RepeatModeControl />
+      </Section>
+      <Section title="Queue">
+        <QueueView />
+      </Section>
+      <Section title="Sync Getters (JSI)">
+        <SyncGettersDemo />
+      </Section>
+      <Section title="Sleep Timer">
+        <SleepTimerDemo />
+      </Section>
+      <Section title="Audio Cache">
+        <CacheDemo />
+      </Section>
+      <Section title="Track Extras">
+        <ExtrasDemo />
+      </Section>
+      <Section title="Event Log">
+        <EventLog />
+      </Section>
+      <View style={{ height: 80 }} />
+    </ScrollView>
+  );
+}
+
+// ─── Now Playing ─────────────────────────────────────────────────
+
+function NowPlaying() {
+  const item = useActiveMediaItem();
+  const { state } = usePlaybackState();
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>react-native-audio-player on Expo SDK 55</Text>
-      <Text style={styles.meta}>
-        {position.toFixed(0)}s / {duration.toFixed(0)}s — {state}
+    <View style={s.card}>
+      <Text style={s.trackTitle}>{item?.title ?? 'No track loaded'}</Text>
+      <Text style={s.trackArtist}>{item?.artist ?? ''}</Text>
+      <Text style={s.meta}>
+        State: {state ?? 'unknown'} | mediaId: {item?.mediaId ?? '—'}
       </Text>
-      <View style={styles.row}>
-        <Button title="Prev" onPress={() => TrackPlayer.skipToPrevious()} />
-        <Button
-          title={isPlaying ? 'Pause' : 'Play'}
-          onPress={() => (isPlaying ? TrackPlayer.pause() : TrackPlayer.play())}
+    </View>
+  );
+}
+
+// ─── Progress Bar ────────────────────────────────────────────────
+
+function ProgressBar() {
+  const { position, duration, buffered } = useProgress(250);
+
+  return (
+    <View style={s.card}>
+      <View style={s.progressTrack}>
+        <View
+          style={[
+            s.progressBuffered,
+            { width: duration > 0 ? `${(buffered / duration) * 100}%` : '0%' },
+          ]}
         />
-        <Button title="Next" onPress={() => TrackPlayer.skipToNext()} />
+        <View
+          style={[
+            s.progressFill,
+            {
+              width:
+                duration > 0 ? `${(position / duration) * 100}%` : '0%',
+            },
+          ]}
+        />
+      </View>
+      <View style={s.row}>
+        <Text style={s.mono}>{fmt(position)}</Text>
+        <Pressable onPress={() => TrackPlayer.seekBy(-15)}>
+          <Text style={s.link}>-15s</Text>
+        </Pressable>
+        <Pressable onPress={() => TrackPlayer.seekBy(15)}>
+          <Text style={s.link}>+15s</Text>
+        </Pressable>
+        <Text style={s.mono}>{fmt(duration)}</Text>
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 16,
+// ─── Transport Controls ──────────────────────────────────────────
+
+function TransportControls() {
+  const { playing } = useIsPlaying();
+
+  return (
+    <View style={[s.card, s.row]}>
+      <Button title="Prev" onPress={() => TrackPlayer.skipToPrevious()} />
+      <Button
+        title={playing ? 'Pause' : 'Play'}
+        onPress={() => (playing ? TrackPlayer.pause() : TrackPlayer.play())}
+      />
+      <Button title="Next" onPress={() => TrackPlayer.skipToNext()} />
+      <Button title="Stop" onPress={() => TrackPlayer.stop()} />
+    </View>
+  );
+}
+
+// ─── Volume & Rate ───────────────────────────────────────────────
+
+function VolumeRate() {
+  const [volume, setVolume] = useState(1);
+  const [rate, setRate] = useState(1);
+
+  return (
+    <View>
+      <View style={s.row}>
+        <Text style={s.label}>Volume: {volume.toFixed(1)}</Text>
+        {[0, 0.25, 0.5, 0.75, 1].map((v) => (
+          <Pressable
+            key={v}
+            onPress={() => {
+              setVolume(v);
+              TrackPlayer.setVolume(v);
+            }}
+          >
+            <Text style={[s.chip, volume === v && s.chipActive]}>
+              {v === 0 ? 'Mute' : `${(v * 100).toFixed(0)}%`}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={[s.row, { marginTop: 8 }]}>
+        <Text style={s.label}>Rate: {rate.toFixed(1)}x</Text>
+        {[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => (
+          <Pressable
+            key={r}
+            onPress={() => {
+              setRate(r);
+              TrackPlayer.setRate(r);
+            }}
+          >
+            <Text style={[s.chip, rate === r && s.chipActive]}>{r}x</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+// ─── Repeat Mode ─────────────────────────────────────────────────
+
+function RepeatModeControl() {
+  const [mode, setMode] = useState(RepeatMode.Off);
+  const modes = [
+    { label: 'Off', value: RepeatMode.Off },
+    { label: 'Track', value: RepeatMode.Track },
+    { label: 'Queue', value: RepeatMode.Queue },
+  ];
+
+  return (
+    <View style={s.row}>
+      {modes.map((m) => (
+        <Pressable
+          key={m.value}
+          onPress={() => {
+            setMode(m.value);
+            TrackPlayer.setRepeatMode(m.value);
+          }}
+        >
+          <Text style={[s.chip, mode === m.value && s.chipActive]}>
+            {m.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+// ─── Queue ───────────────────────────────────────────────────────
+
+function QueueView() {
+  const [queue, setQueue] = useState<Track[]>([]);
+  const activeIndex = TrackPlayer.getActiveTrackIndex();
+
+  const refresh = useCallback(() => {
+    setQueue(TrackPlayer.getQueue());
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  useTrackPlayerEvents(
+    [Event.PlaybackActiveTrackChanged],
+    () => refresh()
+  );
+
+  return (
+    <View>
+      {queue.map((t, i) => (
+        <View key={`${t.mediaId ?? t.url}-${i}`} style={s.queueRow}>
+          <Text
+            style={[s.queueItem, i === activeIndex && s.queueItemActive]}
+            numberOfLines={1}
+          >
+            {i + 1}. {t.title ?? t.url}
+          </Text>
+          <View style={s.row}>
+            <Pressable onPress={() => TrackPlayer.skip(i)}>
+              <Text style={s.link}>Play</Text>
+            </Pressable>
+            <Pressable
+              onPress={async () => {
+                await TrackPlayer.remove(i);
+                refresh();
+              }}
+            >
+              <Text style={[s.link, { color: '#c00' }]}>Remove</Text>
+            </Pressable>
+          </View>
+        </View>
+      ))}
+      <View style={[s.row, { marginTop: 8 }]}>
+        <Button
+          title="Add Track 1 Again"
+          onPress={async () => {
+            await TrackPlayer.add(TRACKS[0]!);
+            refresh();
+          }}
+        />
+        <Button
+          title="Reset Queue"
+          onPress={async () => {
+            await TrackPlayer.reset();
+            await TrackPlayer.add(TRACKS);
+            refresh();
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
+// ─── Sync Getters Demo ──────────────────────────────────────────
+
+function SyncGettersDemo() {
+  const [snapshot, setSnapshot] = useState('');
+
+  return (
+    <View>
+      <Button
+        title="Read All Sync Getters"
+        onPress={() => {
+          const progress = TrackPlayer.getProgress();
+          const queue = TrackPlayer.getQueue();
+          const playing = TrackPlayer.isPlaying();
+          const pwr = TrackPlayer.getPlayWhenReady();
+          const idx = TrackPlayer.getActiveTrackIndex();
+          setSnapshot(
+            [
+              `isPlaying: ${playing}`,
+              `playWhenReady: ${pwr}`,
+              `activeTrackIndex: ${idx}`,
+              `position: ${progress.position.toFixed(1)}s`,
+              `duration: ${progress.duration.toFixed(1)}s`,
+              `buffered: ${progress.buffered.toFixed(1)}s`,
+              `queue length: ${queue.length}`,
+            ].join('\n')
+          );
+        }}
+      />
+      {snapshot ? <Text style={s.code}>{snapshot}</Text> : null}
+    </View>
+  );
+}
+
+// ─── Sleep Timer Demo ────────────────────────────────────────────
+
+function SleepTimerDemo() {
+  const [remaining, setRemaining] = useState<number | null>(null);
+
+  useTrackPlayerEvents([Event.SleepTimerTick], (e) => {
+    const evt = e as unknown as { remainingMs?: number };
+    setRemaining(evt.remainingMs ?? null);
+  });
+
+  useTrackPlayerEvents([Event.SleepTimerExpired], () => {
+    setRemaining(null);
+    Alert.alert('Sleep Timer', 'Timer expired — playback paused.');
+  });
+
+  return (
+    <View>
+      {remaining !== null && (
+        <Text style={s.meta}>
+          Remaining: {Math.ceil(remaining / 1000)}s
+        </Text>
+      )}
+      <View style={[s.row, { flexWrap: 'wrap' }]}>
+        <Button
+          title="30s"
+          onPress={() =>
+            TrackPlayer.setSleepTimer({ type: 'duration', ms: 30_000 })
+          }
+        />
+        <Button
+          title="1 min"
+          onPress={() =>
+            TrackPlayer.setSleepTimer({ type: 'duration', ms: 60_000 })
+          }
+        />
+        <Button
+          title="30s + fade"
+          onPress={() =>
+            TrackPlayer.setSleepTimer({
+              type: 'duration',
+              ms: 30_000,
+              fadeMs: 10_000,
+            })
+          }
+        />
+        <Button
+          title="End of Track"
+          onPress={() =>
+            TrackPlayer.setSleepTimer({ type: 'endOfTrack' })
+          }
+        />
+        <Button
+          title="Cancel"
+          color="#c00"
+          onPress={() => TrackPlayer.setSleepTimer(null)}
+        />
+      </View>
+    </View>
+  );
+}
+
+// ─── Cache Demo ──────────────────────────────────────────────────
+
+function CacheDemo() {
+  const [stats, setStats] = useState('');
+
+  return (
+    <View>
+      <View style={[s.row, { flexWrap: 'wrap' }]}>
+        <Button
+          title="Enable (50 MB)"
+          onPress={async () => {
+            await TrackPlayer.configureAudioCache({
+              maxBytes: 50 * 1024 * 1024,
+            });
+            Alert.alert('Cache', 'Enabled (50 MB max)');
+          }}
+        />
+        <Button
+          title="Prefetch Track 2"
+          onPress={async () => {
+            await TrackPlayer.prefetch(TRACKS[1]!.url);
+            Alert.alert('Cache', 'Prefetched Track 2');
+          }}
+        />
+        <Button
+          title="Stats"
+          onPress={async () => {
+            const s = await TrackPlayer.getCacheStats();
+            setStats(JSON.stringify(s, null, 2));
+          }}
+        />
+        <Button
+          title="Clear"
+          color="#c00"
+          onPress={async () => {
+            await TrackPlayer.clearCache();
+            Alert.alert('Cache', 'Cleared');
+          }}
+        />
+      </View>
+      {stats ? <Text style={s.code}>{stats}</Text> : null}
+    </View>
+  );
+}
+
+// ─── Track Extras Demo ───────────────────────────────────────────
+
+function ExtrasDemo() {
+  const item = useActiveMediaItem();
+
+  const extras = item?.extras;
+  if (!extras) {
+    return <Text style={s.meta}>No extras on active track</Text>;
+  }
+
+  return (
+    <View>
+      <Text style={s.meta}>Track.extras (JSON-serialisable app metadata):</Text>
+      <Text style={s.code}>{JSON.stringify(extras, null, 2)}</Text>
+    </View>
+  );
+}
+
+// ─── Event Log ───────────────────────────────────────────────────
+
+const LOG_EVENTS = [
+  Event.PlaybackState,
+  Event.PlaybackActiveTrackChanged,
+  Event.PlaybackError,
+  Event.MediaMetadataChanged,
+  Event.MetadataCommonReceived,
+  Event.SleepTimerExpired,
+  Event.PreloadCompleted,
+  Event.PreloadFailed,
+  Event.RemotePlay,
+  Event.RemotePause,
+  Event.RemoteNext,
+  Event.RemotePrevious,
+  Event.RemoteSeek,
+  Event.RemoteJumpForward,
+  Event.RemoteJumpBackward,
+] as const;
+
+type LogEntry = { id: number; ts: string; name: string; data: string };
+
+function EventLog() {
+  const [entries, setEntries] = useState<LogEntry[]>([]);
+  const counter = useRef(0);
+
+  useTrackPlayerEvents([...LOG_EVENTS], (event) => {
+    const { type, ...rest } = event as Record<string, unknown>;
+    const entry: LogEntry = {
+      id: counter.current++,
+      ts: new Date().toLocaleTimeString(),
+      name: String(type),
+      data: JSON.stringify(rest).slice(0, 120),
+    };
+    setEntries((prev) => [entry, ...prev].slice(0, 50));
+  });
+
+  if (entries.length === 0) {
+    return <Text style={s.meta}>Waiting for events...</Text>;
+  }
+
+  return (
+    <View style={{ maxHeight: 240 }}>
+      <FlatList
+        data={entries}
+        keyExtractor={(e) => String(e.id)}
+        renderItem={({ item: e }) => (
+          <View style={s.logRow}>
+            <Text style={s.logTime}>{e.ts}</Text>
+            <Text style={s.logName}>{e.name}</Text>
+            <Text style={s.logData} numberOfLines={1}>
+              {e.data}
+            </Text>
+          </View>
+        )}
+        nestedScrollEnabled
+      />
+    </View>
+  );
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────
+
+function Section({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={s.section}>
+      <Text style={s.sectionTitle}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+function fmt(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+// ─── Styles ──────────────────────────────────────────────────────
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#f5f5f5' },
+  scroll: { padding: 16, paddingTop: 60 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  heading: { fontSize: 22, fontWeight: '700', textAlign: 'center' },
+  subheading: {
+    fontSize: 14,
+    color: '#888',
+    textAlign: 'center',
+    marginBottom: 16,
   },
-  title: { fontSize: 18, fontWeight: '600', textAlign: 'center' },
-  meta: { fontVariant: ['tabular-nums'] },
-  row: { flexDirection: 'row', gap: 12 },
+  title: { fontSize: 18, fontWeight: '600' },
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+  },
+  trackTitle: { fontSize: 18, fontWeight: '600' },
+  trackArtist: { fontSize: 14, color: '#666', marginTop: 2 },
+  meta: { fontSize: 12, color: '#999', marginTop: 6 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    justifyContent: 'center',
+  },
+  label: { fontSize: 13, fontWeight: '500', marginRight: 4, minWidth: 80 },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 14,
+    backgroundColor: '#e8e8e8',
+    fontSize: 13,
+    overflow: 'hidden',
+  },
+  chipActive: { backgroundColor: '#007AFF', color: '#fff' },
+  link: { color: '#007AFF', fontSize: 13, marginLeft: 8 },
+  mono: { fontSize: 12, fontVariant: ['tabular-nums'] },
+  code: {
+    fontSize: 11,
+    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
+    backgroundColor: '#f0f0f0',
+    padding: 8,
+    borderRadius: 6,
+    marginTop: 8,
+  },
+  section: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 10,
+    color: '#333',
+  },
+  queueRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#eee',
+  },
+  queueItem: { flex: 1, fontSize: 13 },
+  queueItemActive: { fontWeight: '700', color: '#007AFF' },
+  progressTrack: {
+    height: 6,
+    backgroundColor: '#e0e0e0',
+    borderRadius: 3,
+    marginBottom: 8,
+    overflow: 'hidden',
+  },
+  progressBuffered: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#c8c8c8',
+    borderRadius: 3,
+  },
+  progressFill: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#007AFF',
+    borderRadius: 3,
+  },
+  logRow: {
+    flexDirection: 'row',
+    paddingVertical: 3,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#eee',
+  },
+  logTime: { fontSize: 10, color: '#999', width: 65 },
+  logName: { fontSize: 10, fontWeight: '600', width: 100 },
+  logData: { fontSize: 10, color: '#666', flex: 1 },
 });
