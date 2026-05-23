@@ -19,21 +19,21 @@ Apache-2.0 commit. Notable additions relative to upstream:
 
 - **TurboModule + JSI sync getters** — `getProgress`, `getQueue`,
   `isPlaying`, `getPlayWhenReady`, `getActiveTrackIndex` return directly
-  (no Promise, no main-thread hop). See [Synchronous getters](../sync-getters.md).
+  (no Promise, no main-thread hop). See [Synchronous getters](https://github.com/anojht/react-native-audio-player/blob/main/docs/sync-getters.md).
 - **Stream-driven metadata** — ICY radio and ID3 podcast streams merge
   into the active queue item automatically, propagating to the lock
   screen, CarPlay, Android Auto. New `MediaMetadataChanged` event for
-  the merged view. See [Stream metadata](../stream-metadata.md).
+  the merged view. See [Stream metadata](https://github.com/anojht/react-native-audio-player/blob/main/docs/stream-metadata.md).
 - **Typed `Track.extras`** + `useActiveMediaItem` hook. See
-  [Media item extras](../media-item-extras.md).
+  [Media item extras](https://github.com/anojht/react-native-audio-player/blob/main/docs/media-item-extras.md).
 - **Progress Sync** — periodic POST of the current position to your
   endpoint, with native persistence that survives hard kills. See
-  [Progress Sync](../progress-sync.md).
+  [Progress Sync](https://github.com/anojht/react-native-audio-player/blob/main/docs/progress-sync.md).
 - **iOS AirPods gestures** — `iosNextPreviousCommandsSkip` re-routes
   double/triple-press to seek instead of changing tracks. See
-  [iOS remote commands](../ios-remote-commands.md).
+  [iOS remote commands](https://github.com/anojht/react-native-audio-player/blob/main/docs/ios-remote-commands.md).
 - **Expo config plugin** — drops manual `Info.plist` / `AndroidManifest.xml`
-  edits. See [Expo config plugin](../expo-config-plugin.md).
+  edits. See [Expo config plugin](https://github.com/anojht/react-native-audio-player/blob/main/docs/expo-config-plugin.md).
 - **Sleep timer**, **background preloading**, **audio cache** with
   cache-key transform, **CarPlay** (Now Playing + browse + tab bar),
   **Android Auto** (browse + search), **Google Cast** (opt-in subspec).
