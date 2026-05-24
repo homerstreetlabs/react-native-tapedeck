@@ -47,7 +47,7 @@ When configured, the library:
 2. **Persists** `{trackId → {positionSec, durationSec, updatedAt}}`
    to the native cache on every progress tick. Cheap and survives
    process death.
-   - iOS: `NSUserDefaults` under `com.doublesymmetry.trackplayer.progressSync`.
+   - iOS: `NSUserDefaults` under `com.anojht.audioplayer.progressSync`.
    - Android: `SharedPreferences` (file
      `react_native_audio_player_progress_sync`).
 3. **POSTs** the same record to `endpoint` no more than once per

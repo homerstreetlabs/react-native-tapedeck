@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import TrackPlayer from 'react-native-audio-player';
-import type { CacheStats } from 'react-native-audio-player';
+import TrackPlayer from '@anojht/react-native-audio-player';
+import type { CacheStats } from '@anojht/react-native-audio-player';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 
 import { Spacer } from './Spacer';

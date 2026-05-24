@@ -1,6 +1,9 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { type EmitterSubscription, StyleSheet, Text, View } from 'react-native';
-import TrackPlayer, { Capability, Event } from 'react-native-audio-player';
+import TrackPlayer, {
+  Capability,
+  Event,
+} from '@anojht/react-native-audio-player';
 
 import { Button } from './Button';
 import { Spacer } from './Spacer';

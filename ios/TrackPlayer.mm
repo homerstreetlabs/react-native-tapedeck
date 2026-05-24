@@ -372,7 +372,7 @@ RCT_EXPORT_MODULE()
  * Progress Sync (PR 4 — per-track position cache).
  *
  * Persistence lives in NSUserDefaults under a single top-level key
- * (`com.doublesymmetry.trackplayer.progressSync`) whose value is a
+ * (`com.anojht.audioplayer.progressSync`) whose value is a
  * dictionary `{trackId : {positionSec, durationSec, updatedAt}}`.
  * UserDefaults is the right primitive here: it's atomic, survives
  * suspend/resume, costs nothing for the ≤ 100-entry working set apps
@@ -382,7 +382,7 @@ RCT_EXPORT_MODULE()
  * The HTTP scheduler that drives POSTs runs JS-side; the only thing
  * we need from native is durability across hard kills.
  *****************************************/
-static NSString *const RNAPProgressSyncDefaultsKey = @"com.doublesymmetry.trackplayer.progressSync";
+static NSString *const RNAPProgressSyncDefaultsKey = @"com.anojht.audioplayer.progressSync";
 
 - (void)progressSyncPersist:(nonnull NSString *)trackId
                 positionSec:(double)positionSec

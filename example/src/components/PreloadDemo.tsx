@@ -5,7 +5,7 @@ import TrackPlayer, {
   type PreloadCompletedEvent,
   type PreloadFailedEvent,
   type PreloadProgressEvent,
-} from 'react-native-audio-player';
+} from '@anojht/react-native-audio-player';
 
 import { Button } from './Button';
 

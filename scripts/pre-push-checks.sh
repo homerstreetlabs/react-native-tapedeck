@@ -36,7 +36,10 @@ section() {
 }
 
 pkg_name=$(node -p "require('./package.json').name" 2>/dev/null || echo "react-native-audio-player")
-swift_header_underscore="${pkg_name//-/_}-Swift.h"
+# Strip npm scope (@org/) — the podspec name (and hence the Swift bridge
+# header filename) is unscoped even when the npm package is scoped.
+pkg_name_unscoped="${pkg_name##*/}"
+swift_header_underscore="${pkg_name_unscoped//-/_}-Swift.h"
 
 section "1. Merge-conflict markers"
 if grep -rn "<<<<<<<\|>>>>>>> " \
@@ -54,15 +57,14 @@ fi
 section "2. Stale package-name references in source (warning only)"
 old_names_pattern='react_native_track_player\|react-native-track-player'
 # Allow:
-#   - doc-link references to upstream (doublesymmetry.github.io/react-native-track-player)
+#   - doc-link references to upstream (anojht.github.io/react-native-track-player)
 #   - Apache-2.0 modification notices (// Modified … for react-native-track-player: …)
 #   - upstream-original comment headers in vendored files (// react-native-track-player)
 stale=$(grep -rn "$old_names_pattern" \
     --include="*.ts" --include="*.tsx" --include="*.js" --include="*.kt" \
     --include="*.swift" --include="*.mm" --include="*.m" --include="*.h" \
     --include="*.podspec" --include="*.gradle" \
-    src/ ios/ android/src/main/java/com/doublesymmetry/trackplayer example/ web/ react-native-audio-player.podspec 2>/dev/null \
-    | grep -v "doublesymmetry\.github\.io" \
+    src/ ios/ android/src/main/java/com/anojht/audioplayer example/ web/ react-native-audio-player.podspec 2>/dev/null \
     | grep -v "Modified.*for react-native-track-player" \
     | grep -v "^[^:]*//[[:space:]]*react-native-track-player[[:space:]]*$" || true)
 if [ -n "$stale" ]; then
@@ -73,7 +75,7 @@ else
 fi
 
 section "3. .mm files import the right Swift bridge header"
-expected_swift_header_pattern="${pkg_name//-/_}-Swift\.h"
+expected_swift_header_pattern="${pkg_name_unscoped//-/_}-Swift\.h"
 mm_files=$(find ios -name "*.mm" 2>/dev/null || true)
 for f in $mm_files; do
   if grep -q "Swift\.h" "$f" 2>/dev/null; then

@@ -13,7 +13,7 @@ intentionally out of scope here — see the per-feature notes at the bottom.
 ## What this PR ships
 
 - A `MediaBrowserServiceCompat` named
-  `com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService`
+  `com.anojht.audioplayer.auto.RNAudioPlayerBrowserService`
   registered with the
   `android.media.browse.MediaBrowserService` intent filter.
 - A JS-side browse-tree API:
@@ -70,7 +70,7 @@ merging to inject the media app metadata, you can declare the
 
 ```xml
 <service
-    android:name="com.doublesymmetry.trackplayer.auto.RNAudioPlayerBrowserService"
+    android:name="com.anojht.audioplayer.auto.RNAudioPlayerBrowserService"
     android:exported="true">
   <intent-filter>
     <action android:name="android.media.browse.MediaBrowserService" />

@@ -30,7 +30,7 @@ The site is deployed to GitHub Pages via the `publish-docs` workflow on push to 
 
 **Repo setup:** In GitHub go to **Settings → Pages → Build and deployment**: Source = **Deploy from a branch**, Branch = **gh-pages**, Folder = **/ (root)**. The site will be available at:
 
-`https://doublesymmetry.github.io/react-native-track-player/`
+`https://anojht.github.io/react-native-audio-player/`
 
 To deploy manually (e.g. with SSH):
 

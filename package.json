@@ -1,5 +1,5 @@
 {
-  "name": "react-native-audio-player",
+  "name": "@anojht/react-native-audio-player",
   "version": "0.1.0",
   "description": "Apache-2.0 audio player for React Native and Expo apps. Fork of react-native-track-player at v5.0.0-alpha0 (last Apache-2.0 commit).",
   "main": "./lib/module/index.js",
@@ -52,8 +52,8 @@
     }
   ],
   "scripts": {
-    "example": "yarn workspace react-native-audio-player-example",
-    "example-expo": "yarn workspace react-native-audio-player-example-expo",
+    "example": "yarn workspace @anojht/react-native-audio-player-example",
+    "example-expo": "yarn workspace @anojht/react-native-audio-player-example-expo",
     "test": "jest",
     "typecheck": "tsc",
     "lint": "eslint src web --max-warnings=0",
@@ -88,7 +88,9 @@
     "url": "git+https://github.com/anojht/react-native-audio-player.git"
   },
   "homepage": "https://github.com/anojht/react-native-audio-player",
-  "private": true,
+  "publishConfig": {
+    "@anojht:registry": "https://npm.pkg.github.com"
+  },
   "peerDependencies": {
     "@expo/config-plugins": ">=50.0.0",
     "react": "*",
@@ -214,7 +216,7 @@
     "type": "all",
     "jsSrcsDir": "src",
     "android": {
-      "javaPackageName": "com.doublesymmetry.trackplayer"
+      "javaPackageName": "com.anojht.audioplayer"
     },
     "ios": {
       "modulesProvider": {

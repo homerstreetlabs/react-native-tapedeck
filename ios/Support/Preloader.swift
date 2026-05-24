@@ -59,7 +59,7 @@ import Network
 
     // Keyed by trackIndex so repeated `preloadNext` calls dedupe.
     private var slots: [Int: Slot] = [:]
-    private let queue = DispatchQueue(label: "com.doublesymmetry.trackplayer.preload")
+    private let queue = DispatchQueue(label: "com.anojht.audioplayer.preload")
     private let pathMonitor: NWPathMonitor
     private var cachedPath: NWPath?
 

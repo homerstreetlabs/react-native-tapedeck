@@ -21,7 +21,7 @@
     },
     "plugins": [
       [
-        "react-native-audio-player",
+        "@anojht/react-native-audio-player",
         {
           "iosBackgroundAudio": true,
           "carPlay": false,

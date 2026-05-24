@@ -48,6 +48,8 @@ export default defineConfig([
       'docs/',
       'scripts/',
       'example-expo/',
+      'example/*.js',
+      'example/jest.config.js',
       'plugin/build/',
       'app.plugin.js',
       'babel.config.js',

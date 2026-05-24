@@ -1,6 +1,6 @@
 //
 //  Capabilities.swift
-//  RNTrackPlayer
+//  react-native-audio-player
 //
 //  Created by David Chavez on 07.09.17.
 //  Copyright © 2017 David Chavez. All rights reserved.

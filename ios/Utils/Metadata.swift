@@ -1,6 +1,6 @@
 //
 //  Metadata.swift
-//  RNTrackPlayer
+//  react-native-audio-player
 //
 //  Created by David Chavez on 23.06.19.
 //  Copyright © 2019 David Chavez. All rights reserved.

@@ -1,6 +1,6 @@
 //
 //  SessionCategory.swift
-//  RNTrackPlayer
+//  react-native-audio-player
 //
 //  Created by Thomas Hessler on 3/12/19.
 //  Copyright © 2019 David Chavez. All rights reserved.

@@ -5,7 +5,7 @@ import TrackPlayer, {
   AppKilledPlaybackBehavior,
   Capability,
   RepeatMode,
-} from 'react-native-audio-player';
+} from '@anojht/react-native-audio-player';
 import { DefaultAudioServiceBehaviour, DefaultRepeatMode } from '../services';
 import { Spacer } from './Spacer';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';

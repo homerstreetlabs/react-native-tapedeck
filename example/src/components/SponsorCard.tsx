@@ -11,7 +11,9 @@ export const SponsorCard: React.FC = () => {
         help us continue the ongoing development and maintenance of this project
         under the Apache-2.0 license.
       </Text>
-      <Text style={styles.link}>github.com/sponsors/doublesymmetry</Text>
+      <Text style={styles.link}>
+        github.com/anojht/react-native-audio-player
+      </Text>
     </View>
   );
 };

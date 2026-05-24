@@ -42,7 +42,7 @@ cp node_modules/expo/AppEntry.js AppEntry.js
 
 ## Web
 
-Expo web [does not currently support dynamic imports](https://github.com/doublesymmetry/react-native-track-player/pull/2299#issuecomment-2462566794)
+Expo web [does not currently support dynamic imports](https://github.com/anojht/react-native-audio-player/pull/2299#issuecomment-2462566794)
 which are leveraged in the web package to support SSR. If you'd like to use the
 web version via Expo the recommendation is to:
 
