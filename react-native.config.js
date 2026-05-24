@@ -9,6 +9,7 @@ module.exports = {
   dependency: {
     platforms: {
       ios: {
+        podName: 'react-native-audio-player',
         podspecPath: __dirname + '/react-native-audio-player.podspec',
       },
       android: {
