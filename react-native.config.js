@@ -14,6 +14,7 @@ module.exports = {
       },
       android: {
         sourceDir: __dirname + '/android',
+        libraryName: 'react-native-audio-player',
         packageImportPath: 'import com.anojht.audioplayer.TrackPlayerPackage;',
         packageInstance: 'new TrackPlayerPackage()',
       },
