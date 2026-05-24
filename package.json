@@ -23,6 +23,7 @@
     "*.podspec",
     "app.plugin.js",
     "plugin/build/**/*",
+    "scripts/link-self-into-workspaces.js",
     "!docs/**/*",
     "!ios/build",
     "!android/build",
