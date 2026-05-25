@@ -15,7 +15,8 @@ export type CarPlayProps = {
   sceneDelegateClassName?: string;
 };
 
-const ROLE = 'CPTemplateApplicationSceneSessionRoleApplication';
+const CARPLAY_ROLE = 'CPTemplateApplicationSceneSessionRoleApplication';
+const WINDOW_ROLE = 'UIWindowSceneSessionRoleApplication';
 
 export const withCarPlay: ConfigPlugin<CarPlayProps> = (config, props) =>
   withInfoPlist(config, (cfg) => {
@@ -32,19 +33,21 @@ export const withCarPlay: ConfigPlugin<CarPlayProps> = (config, props) =>
     const sceneConfigurations =
       (manifest.UISceneConfigurations as Record<string, unknown> | undefined) ??
       {};
-    const roleEntries =
-      (sceneConfigurations[ROLE] as
+
+    // CarPlay scene entry.
+    const carPlayEntries =
+      (sceneConfigurations[CARPLAY_ROLE] as
         | Array<Record<string, string>>
         | undefined) ?? [];
 
-    const alreadyPresent = roleEntries.some(
+    const alreadyPresent = carPlayEntries.some(
       (entry) => entry.UISceneConfigurationName === sceneConfigurationName
     );
 
-    const nextEntries = alreadyPresent
-      ? roleEntries
+    const nextCarPlayEntries = alreadyPresent
+      ? carPlayEntries
       : [
-          ...roleEntries,
+          ...carPlayEntries,
           {
             UISceneClassName: sceneClassName,
             UISceneConfigurationName: sceneConfigurationName,
@@ -52,13 +55,31 @@ export const withCarPlay: ConfigPlugin<CarPlayProps> = (config, props) =>
           },
         ];
 
+    // Default window scene — required once UIApplicationSceneManifest
+    // exists, otherwise iOS won't create the app's main window (black
+    // screen). Uses Xcode build-variable substitution so it works with
+    // any app name. Expo SDK 55's ExpoAppDelegate already conforms to
+    // UISceneDelegate.
+    const windowEntries = (sceneConfigurations[WINDOW_ROLE] as
+      | Array<Record<string, string>>
+      | undefined) ?? [
+      {
+        UISceneClassName: 'UIWindowScene',
+        UISceneConfigurationName: 'Default Configuration',
+        UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).AppDelegate',
+      },
+    ];
+
     const nextManifest: Record<string, unknown> = {
       ...manifest,
+      // Default to false — CarPlay is a separate scene role, not a
+      // "multiple window" feature. The flag controls iPad multi-window.
       UIApplicationSupportsMultipleScenes:
-        manifest.UIApplicationSupportsMultipleScenes ?? true,
+        manifest.UIApplicationSupportsMultipleScenes ?? false,
       UISceneConfigurations: {
         ...sceneConfigurations,
-        [ROLE]: nextEntries,
+        [WINDOW_ROLE]: windowEntries,
+        [CARPLAY_ROLE]: nextCarPlayEntries,
       },
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
