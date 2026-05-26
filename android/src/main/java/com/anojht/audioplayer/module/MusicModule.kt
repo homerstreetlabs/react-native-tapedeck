@@ -249,6 +249,12 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
                 // disconnect. Just pause; the receiver takes over audio.
                 musicService.pause()
                 mirroredPlayWhenReady = false
+                // Re-emit the active track so useActiveMediaItem() refreshes
+                // with the full originalItem (including extras, artist, etc.)
+                // — the hook might be holding a stale partial track from a
+                // metadata-merge event or an initial load before extras were
+                // attached. This is a no-op when the track hasn't changed.
+                refreshActiveTrackEvent()
             }
 
             override fun resumeLocalAfterCast(
@@ -266,6 +272,11 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
                     musicService.pause()
                     mirroredPlayWhenReady = false
                 }
+                // Re-emit the active track with the full originalItem so JS
+                // hooks see the correct data after Cast disconnect.
+                refreshActiveTrackEvent()
+                refreshQueueMirror()
+                refreshProgressMirror()
             }
         }
         castBridge.setLocalController(controller)
@@ -371,6 +382,26 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             return
         }
         mirroredQueueBundles = musicService.tracks.map { it.originalItem }
+    }
+
+    /**
+     * Emit a [MusicEvents.PLAYBACK_ACTIVE_TRACK_CHANGED] event with the
+     * full `originalItem` (including `extras`, `artist`, etc.) for the
+     * current track. Called from the Cast connect/disconnect paths so
+     * `useActiveMediaItem()` refreshes with the complete track data.
+     */
+    private fun refreshActiveTrackEvent() {
+        if (!::musicService.isInitialized) return
+        val tracks = musicService.tracks
+        if (tracks.isEmpty()) return
+        val index = musicService.getCurrentTrackIndex()
+        if (index < 0 || index >= tracks.size) return
+        val bundle = Bundle().apply {
+            putDouble("lastPosition", musicService.getPositionInSeconds())
+            putInt("index", index)
+            putBundle("track", tracks[index].originalItem)
+        }
+        musicService.emit(MusicEvents.PLAYBACK_ACTIVE_TRACK_CHANGED, bundle)
     }
 
     /**
