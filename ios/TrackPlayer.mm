@@ -94,7 +94,12 @@ RCT_EXPORT_MODULE()
 - (void)handleCarPlayPlayItemNotification:(NSNotification *)notification {
   NSString *trackId = notification.userInfo[@"id"];
   if (![trackId isKindOfClass:[NSString class]]) return;
-  [self sendEventWithName:@"remote-play-id" body:@{ @"id": trackId }];
+  NSMutableDictionary *body = [NSMutableDictionary dictionaryWithObject:trackId forKey:@"id"];
+  id extras = notification.userInfo[@"extras"];
+  if ([extras isKindOfClass:[NSDictionary class]]) {
+    body[@"extras"] = extras;
+  }
+  [self sendEventWithName:@"remote-play-id" body:body];
 }
 
 // MARK: - RNAudioPlayerCarPlayEventEmitter

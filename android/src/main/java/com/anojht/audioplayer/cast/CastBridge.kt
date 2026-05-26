@@ -321,6 +321,17 @@ internal class CastBridge(
         invokeOnRemoteClient("load") { rmc ->
             val url = trackBundle.getString("url")
                 ?: throw IllegalArgumentException("track has no `url` to cast")
+            // Guard: Cast receivers cannot access local files. Reject
+            // file://, asset://, and bare paths before building MediaInfo.
+            val lowerUrl = url.lowercase()
+            if (lowerUrl.startsWith("file://") ||
+                lowerUrl.startsWith("asset://") ||
+                lowerUrl.startsWith("content://") ||
+                (!lowerUrl.startsWith("http://") && !lowerUrl.startsWith("https://"))
+            ) {
+                Timber.w("Cast: skipping loadMedia — URL is not a network resource: $url")
+                return@invokeOnRemoteClient
+            }
             val explicitContentType = trackBundle.getString("contentType")
             val mime = explicitContentType?.takeIf { it.isNotEmpty() } ?: sniffMimeFromUrl(url)
 
