@@ -57,17 +57,22 @@ export const withCarPlay: ConfigPlugin<CarPlayProps> = (config, props) =>
 
     // Default window scene — required once UIApplicationSceneManifest
     // exists, otherwise iOS won't create the app's main window (black
-    // screen). Omitting UISceneDelegateClassName lets iOS fall back to
-    // the app delegate's application(_:configurationForConnecting:options:)
-    // method, which is the pattern Expo and React Native use. Setting
-    // a delegate class here would crash because ExpoAppDelegate doesn't
-    // conform to UISceneDelegate directly.
+    // screen). The delegate class points at
+    // RNAudioPlayerWindowSceneDelegate (shipped by the library in
+    // ios/Components/WindowScene/) which bridges RN's legacy
+    // UIWindow lifecycle with the modern UIScene lifecycle: it grabs
+    // the UIWindow that AppDelegate already created in
+    // didFinishLaunchingWithOptions and connects it to the UIWindowScene.
+    // The module prefix 'react_native_audio_player' matches the pod
+    // name with hyphens converted to underscores (CocoaPods convention).
     const windowEntries = (sceneConfigurations[WINDOW_ROLE] as
       | Array<Record<string, string>>
       | undefined) ?? [
       {
         UISceneClassName: 'UIWindowScene',
         UISceneConfigurationName: 'Default Configuration',
+        UISceneDelegateClassName:
+          'react_native_audio_player.RNAudioPlayerWindowSceneDelegate',
       },
     ];
 
