@@ -56,6 +56,18 @@ export interface BrowseNode {
   /** Optional eagerly-provided children. Most apps will leave this empty
    *  and supply children lazily via the resolver passed to `setBrowseTree`. */
   children?: BrowseNode[];
+  /**
+   * App-defined metadata to carry with this browse item. When a
+   * playable item is tapped from CarPlay or Android Auto, `extras`
+   * is included in the `RemotePlayId` event payload so the host app
+   * can load the corresponding track with full context (playlist
+   * source, section, analytics tags, etc.) without a separate lookup.
+   *
+   * Same semantics as {@link Track.extras}: values must be
+   * JSON-serialisable, and the object round-trips through native
+   * serialisation unchanged.
+   */
+  extras?: import('./Json').JsonObject;
 }
 
 /**

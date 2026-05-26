@@ -308,7 +308,7 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
     if (browsable) {
       [strongSelf pushBrowseTemplateForParentId:nodeId title:title completion:completion];
     } else if (playable) {
-      [strongSelf playItemWithId:nodeId];
+      [strongSelf playItemWithId:nodeId extras:node[@"extras"]];
       completion();
     } else {
       completion();
@@ -341,17 +341,14 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
   }];
 }
 
-- (void)playItemWithId:(NSString *)trackId {
-  // Bounce the play intent up to the JS layer via a host-app
-  // notification. `TrackPlayer.mm` re-emits this as the existing
-  // `RemotePlayId` event, mirroring how Android Auto's tap-to-play path
-  // already lands on the consumer's `RemotePlayId` listener. We use
-  // NSNotificationCenter rather than holding a TurboModule reference
-  // because the scene delegate has no clean way to reach the RN bridge
-  // instance, and `NSNotificationCenter` keeps the coupling loose.
+- (void)playItemWithId:(NSString *)trackId extras:(id)extras {
+  NSMutableDictionary *userInfo = [NSMutableDictionary dictionaryWithObject:trackId forKey:@"id"];
+  if ([extras isKindOfClass:[NSDictionary class]]) {
+    userInfo[@"extras"] = extras;
+  }
   [[NSNotificationCenter defaultCenter] postNotificationName:RNAudioPlayerCarPlayPlayItemNotification
                                                       object:nil
-                                                    userInfo:@{ @"id": trackId }];
+                                                    userInfo:userInfo];
   // D2b: surface the Now Playing template immediately on tap-to-play so
   // the dashboard transitions out of the browse list rather than waiting
   // for the JS handler to round-trip back through `notifyPlaybackStarted`.
