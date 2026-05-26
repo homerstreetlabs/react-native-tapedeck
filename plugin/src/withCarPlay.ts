@@ -57,16 +57,17 @@ export const withCarPlay: ConfigPlugin<CarPlayProps> = (config, props) =>
 
     // Default window scene — required once UIApplicationSceneManifest
     // exists, otherwise iOS won't create the app's main window (black
-    // screen). Uses Xcode build-variable substitution so it works with
-    // any app name. Expo SDK 55's ExpoAppDelegate already conforms to
-    // UISceneDelegate.
+    // screen). Omitting UISceneDelegateClassName lets iOS fall back to
+    // the app delegate's application(_:configurationForConnecting:options:)
+    // method, which is the pattern Expo and React Native use. Setting
+    // a delegate class here would crash because ExpoAppDelegate doesn't
+    // conform to UISceneDelegate directly.
     const windowEntries = (sceneConfigurations[WINDOW_ROLE] as
       | Array<Record<string, string>>
       | undefined) ?? [
       {
         UISceneClassName: 'UIWindowScene',
         UISceneConfigurationName: 'Default Configuration',
-        UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).AppDelegate',
       },
     ];
 
