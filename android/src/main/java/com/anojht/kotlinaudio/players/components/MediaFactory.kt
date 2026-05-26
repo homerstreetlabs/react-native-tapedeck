@@ -86,7 +86,6 @@ class MediaFactory (
                 val tempFactory = DefaultHttpDataSource.Factory().apply {
                     setUserAgent(userAgent)
                     setAllowCrossProtocolRedirects(true)
-                    setAllowIcyMetadata(true)
 
                     headers?.let {
                         setDefaultRequestProperties(it as HashMap<String, String>)
