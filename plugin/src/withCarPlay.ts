@@ -1,5 +1,5 @@
 import type { ConfigPlugin } from '@expo/config-plugins';
-import { withInfoPlist } from '@expo/config-plugins';
+import { withEntitlementsPlist, withInfoPlist } from '@expo/config-plugins';
 
 export type CarPlayProps = {
   /** UIScene class name. Defaults to `CPTemplateApplicationScene`. */
@@ -17,9 +17,18 @@ export type CarPlayProps = {
 
 const CARPLAY_ROLE = 'CPTemplateApplicationSceneSessionRoleApplication';
 const WINDOW_ROLE = 'UIWindowSceneSessionRoleApplication';
+const CARPLAY_ENTITLEMENT = 'com.apple.developer.carplay-audio';
 
-export const withCarPlay: ConfigPlugin<CarPlayProps> = (config, props) =>
-  withInfoPlist(config, (cfg) => {
+export const withCarPlay: ConfigPlugin<CarPlayProps> = (config, props) => {
+  // Add the CarPlay audio entitlement so the app appears in the
+  // CarPlay dashboard. Without it the simulator (and real CarPlay)
+  // won't list the app even if the scene manifest is present.
+  config = withEntitlementsPlist(config, (cfg) => {
+    cfg.modResults[CARPLAY_ENTITLEMENT] = true;
+    return cfg;
+  });
+
+  config = withInfoPlist(config, (cfg) => {
     const sceneClassName = props.sceneClassName ?? 'CPTemplateApplicationScene';
     const sceneConfigurationName =
       props.sceneConfigurationName ?? 'RNAudioPlayerCarPlayScene';
@@ -92,3 +101,6 @@ export const withCarPlay: ConfigPlugin<CarPlayProps> = (config, props) =>
     cfg.modResults.UIApplicationSceneManifest = nextManifest as any;
     return cfg;
   });
+
+  return config;
+};
