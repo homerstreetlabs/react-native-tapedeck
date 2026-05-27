@@ -5,6 +5,7 @@ import { withBackgroundAudio } from './withBackgroundAudio';
 import { withCarPlay, type CarPlayProps } from './withCarPlay';
 import { withAndroidCast, type AndroidCastProps } from './withAndroidCast';
 import { withAndroidAuto, type AndroidAutoProps } from './withAndroidAuto';
+import { withNetworkPermissions } from './withNetworkPermissions';
 
 const pkg = require('../../package.json') as { name: string; version: string };
 
@@ -76,6 +77,15 @@ const withRNAudioPlayer: ConfigPlugin<RNAudioPlayerPluginProps | void> = (
         ? {}
         : opts.androidAuto
     );
+  }
+
+  // Add iOS network-permission entries for AirPlay and Cast discovery.
+  // Always add NSLocalNetworkUsageDescription (needed for AirPlay);
+  // only add the Chromecast Bonjour service when Cast is enabled.
+  if (opts.iosBackgroundAudio !== false || opts.carPlay) {
+    config = withNetworkPermissions(config, {
+      addCastBonjourService: !!opts.androidCast,
+    });
   }
 
   return config;
