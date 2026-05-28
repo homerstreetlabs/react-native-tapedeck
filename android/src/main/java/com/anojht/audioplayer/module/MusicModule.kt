@@ -37,6 +37,7 @@
 //     an accurate snapshot from the JS thread without a main-thread hop.
 package com.anojht.audioplayer.module
 
+import com.anojht.audioplayer.audioroute.AudioRouteMonitor
 import com.anojht.audioplayer.cast.CastBridge
 import com.anojht.audioplayer.cast.CastPlaybackController
 import com.facebook.react.bridge.ReactApplicationContext
@@ -99,6 +100,21 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     // the Gradle flag is off or the host app didn't wire up the manifest.
     private val castBridge: CastBridge by lazy {
         CastBridge(reactContext.applicationContext, reactContext)
+    }
+
+    // Audio route monitor — watches AudioManager device changes and
+    // mirrors the active output set so the sync getter can read it
+    // without an async hop. Started in `onServiceConnected` so it has
+    // the same lifecycle as the player.
+    private val audioRouteMonitor: AudioRouteMonitor by lazy {
+        AudioRouteMonitor(reactContext.applicationContext).apply {
+            onRouteChanged = { bundle ->
+                this@MusicModule.musicService.emit(
+                    MusicEvents.AUDIO_ROUTE_CHANGED,
+                    bundle
+                )
+            }
+        }
     }
 
     // ----- Sync getter mirrors (A.1.a) -----
@@ -210,6 +226,10 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             // setupPlayer completes still gets a clean handoff once the
             // service binds.
             installCastPlaybackController()
+
+            // Start watching audio device changes so getAudioRoute and the
+            // AudioRouteChanged event have current data. Idempotent.
+            audioRouteMonitor.start()
         }
     }
 
@@ -1189,6 +1209,30 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     // reject with a clear, machine-readable code so JS callers can branch.
     override fun presentAirPlayPicker(callback: Promise) {
         callback.reject("airplay_unsupported", "AirPlay is not supported on Android")
+    }
+
+    /* ****************************** Audio Route ****************************** */
+
+    /**
+     * Sync TurboModule getter — returns the active output devices from
+     * the AudioRouteMonitor mirror.
+     */
+    override fun getAudioRoute(): WritableArray {
+        val list = audioRouteMonitor.snapshotOutputs()
+        val arr = Arguments.createArray()
+        list.forEach { arr.pushMap(Arguments.fromBundle(it)) }
+        return arr
+    }
+
+    /**
+     * Async variant — re-queries the system and returns inputs + outputs.
+     */
+    override fun getAudioRouteAsync(callback: Promise) {
+        try {
+            callback.resolve(Arguments.fromBundle(audioRouteMonitor.snapshotFull()))
+        } catch (e: Exception) {
+            callback.reject("audio_route_failed", e)
+        }
     }
 
     /* ****************************** Cast ****************************** */

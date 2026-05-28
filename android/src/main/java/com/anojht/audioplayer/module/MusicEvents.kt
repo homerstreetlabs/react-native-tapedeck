@@ -73,6 +73,10 @@ class MusicEvents(private val reactContext: ReactContext) : BroadcastReceiver() 
         // `src/constants/Event.ts` and `src/interfaces/Browse.ts`.
         const val BROWSE_CHILDREN_REQUESTED = "browse-children-requested"
 
+        // Audio route — active output device changed (headphones plugged
+        // in, BT speaker connected, etc.). See `src/interfaces/AudioRoute.ts`.
+        const val AUDIO_ROUTE_CHANGED = "audio-route-changed"
+
         const val EVENT_INTENT = "com.anojht.audioplayer.event"
     }
 }

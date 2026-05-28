@@ -126,6 +126,16 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         player.event.currentItem.addListener(self, handleAudioPlayerCurrentItemChange)
         player.event.secondElapse.addListener(self, handleAudioPlayerSecondElapse)
         player.event.playWhenReadyChange.addListener(self, handlePlayWhenReadyChange)
+        // Wire the shared audio-route monitor so route changes fire the
+        // `audio-route-changed` JS event. The monitor itself initialises
+        // on first access; reading `.shared` here forces its
+        // notification subscription before the first emit.
+        AudioRouteMonitor.shared.onRouteChanged = { [weak self] payload in
+            self?.delegate?.sendEvent(
+                name: EventType.AudioRouteChanged.rawValue,
+                body: payload
+            )
+        }
     }
 
     deinit {
@@ -1192,6 +1202,25 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
                 )
             }
         }
+    }
+
+    // MARK: - Audio Route
+
+    /// Synchronous TurboModule getter — returns the current outputs
+    /// from the AudioRouteMonitor mirror.
+    @objc
+    public func getAudioRouteSync() -> NSArray {
+        return AudioRouteMonitor.shared.snapshotOutputs() as NSArray
+    }
+
+    /// Async variant — re-queries AVAudioSession and returns both inputs
+    /// and outputs.
+    @objc
+    public func getAudioRouteAsync(
+        resolve: @escaping RCTPromiseResolveBlock,
+        reject _: @escaping RCTPromiseRejectBlock
+    ) {
+        resolve(AudioRouteMonitor.shared.snapshotFull())
     }
 
     // MARK: - Sleep Timer

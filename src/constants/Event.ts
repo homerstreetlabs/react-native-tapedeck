@@ -199,4 +199,16 @@ export enum Event {
    * Payload: `{ parentId: string; requestId: number }`.
    **/
   BrowseChildrenRequested = 'browse-children-requested',
+  /**
+   * Fired whenever the active audio output route changes — user plugs
+   * in headphones, Bluetooth speaker auto-connects, AirPlay route is
+   * picked from the system route picker, CarPlay session starts, etc.
+   *
+   * Use this to keep a "currently playing on..." UI in sync, or to
+   * pause when the user yanks their headphones out (the system already
+   * does this on iOS, but Android leaves it up to the app).
+   *
+   * Payload: {@link AudioRouteChangedEvent}
+   */
+  AudioRouteChanged = 'audio-route-changed',
 }

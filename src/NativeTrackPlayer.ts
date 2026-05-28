@@ -187,6 +187,15 @@ export interface Spec extends TurboModule {
   // ios methods
   presentAirPlayPicker(): Promise<void>;
 
+  // audio route — currently active output devices. Sync getter reads
+  // from a mirror updated by the native route-change subscription so
+  // initial UI renders don't need to wait for an async hop. The async
+  // variant re-queries the system (Android sometimes needs this on
+  // older API levels) and additionally returns input ports for VoIP
+  // and recording use cases.
+  getAudioRoute(): UnsafeObject[];
+  getAudioRouteAsync(): Promise<UnsafeObject>;
+
   // cast (Chromecast / Google Cast) — cross-platform shape, Android-only impl
   // until C3 lands. iOS and web report `'no-devices'` and reject connect /
   // disconnect with a clear message.

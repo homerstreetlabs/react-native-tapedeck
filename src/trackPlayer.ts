@@ -20,6 +20,7 @@ import { BROWSE_SEARCH_PARENT_ID_PREFIX } from './interfaces/Browse';
 import type {
   AddTrack,
   AudioCacheConfig,
+  AudioOutputPort,
   BrowseNode,
   BrowseResolver,
   CacheStats,
@@ -798,6 +799,41 @@ export async function presentAirPlayPicker(): Promise<void> {
     throw new Error('AirPlay is not supported on ' + Platform.OS);
   }
   return TrackPlayer.presentAirPlayPicker();
+}
+
+/**
+ * Returns the currently active output audio devices (synchronously).
+ *
+ * The value is read from a mirror that native maintains by subscribing
+ * to the system route-change notification (AVAudioSession on iOS,
+ * AudioManager.AudioDeviceCallback on Android), so this is safe to
+ * call from a render path for initial UI.
+ *
+ * Returns an empty array when no audio session is configured yet
+ * (i.e. before {@link setupPlayer}).
+ *
+ * See {@link Event.AudioRouteChanged} for the event that fires
+ * whenever this value changes.
+ */
+export function getAudioRoute(): AudioOutputPort[] {
+  return TrackPlayer.getAudioRoute() as unknown as AudioOutputPort[];
+}
+
+/**
+ * Like {@link getAudioRoute} but re-queries the system fresh and also
+ * returns input ports (microphones). Prefer the sync variant for
+ * render-path reads; use this when you need inputs or when you suspect
+ * the mirror may be stale (Android pre-API 30 can occasionally miss
+ * fast plug-unplug sequences).
+ */
+export async function getAudioRouteAsync(): Promise<{
+  inputs: AudioOutputPort[];
+  outputs: AudioOutputPort[];
+}> {
+  return (await TrackPlayer.getAudioRouteAsync()) as unknown as {
+    inputs: AudioOutputPort[];
+    outputs: AudioOutputPort[];
+  };
 }
 
 /**
