@@ -2,6 +2,7 @@
 // Modified 2026-05-22 for react-native-audio-player: export Json helpers used by Track.extras
 export * from './AndroidOptions';
 export * from './AudioCache';
+export * from './AudioRoute';
 export * from './Browse';
 export * from './Cast';
 export * from './events';

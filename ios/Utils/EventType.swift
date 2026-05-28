@@ -31,6 +31,7 @@ enum EventType: String, CaseIterable {
     case PreloadProgress = "preload-progress"
     case PreloadCompleted = "preload-completed"
     case PreloadFailed = "preload-failed"
+    case AudioRouteChanged = "audio-route-changed"
 
     static func allRawValues() -> [String] {
         return allCases.map { $0.rawValue }

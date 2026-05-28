@@ -464,6 +464,18 @@ static NSString *const RNAPProgressSyncDefaultsKey = @"com.anojht.audioplayer.pr
 }
 
 /*****************************************
+ * Audio route — current output device(s). Sync getter reads from the
+ * AudioRouteMonitor mirror; async getter re-queries and includes inputs.
+ *****************************************/
+- (NSArray *)getAudioRoute {
+  return [nativeTrackPlayer getAudioRouteSync];
+}
+
+- (void)getAudioRouteAsync:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer getAudioRouteAsyncWithResolve:resolve reject:reject];
+}
+
+/*****************************************
  * Cast (Chromecast / Google Cast) — iOS dispatch.
  *
  * The actual SDK integration lives in `RNTPCastBridge` under the `Cast`
