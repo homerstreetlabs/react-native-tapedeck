@@ -37,23 +37,69 @@
 
 #import <CarPlay/CarPlay.h>
 #import <Foundation/Foundation.h>
+#import <ImageIO/ImageIO.h>
+#import <objc/runtime.h>
 
 NSString * const RNAudioPlayerCarPlayPlayItemNotification = @"RNAudioPlayerCarPlayPlayItem";
+
+// Associated-object key used to tag each CPListItem with the URL string
+// it's currently loading, so a late-arriving network completion can
+// detect when the row has been reused for a different node and skip
+// painting the wrong image. The address of the static variable IS the
+// key — see objc_setAssociatedObject docs.
+static const void * RNTPIconUrlKey = &RNTPIconUrlKey;
 
 API_AVAILABLE(ios(13.0))
 @interface RNAudioPlayerCarPlaySceneDelegate () <CPSearchTemplateDelegate>
 @property (nonatomic, strong, nullable) CPInterfaceController *interfaceController;
 @property (nonatomic, strong) NSURLSession *imageSession;
+/// In-memory decoded-image cache. Keyed by URL string. Avoids re-decoding
+/// downsampled thumbnails on every scroll / nav-push.
+@property (nonatomic, strong) NSCache<NSString *, UIImage *> *iconCache;
 @end
+
+/// Decode `data` into a UIImage sized for CarPlay list thumbnails.
+/// Uses CGImageSource thumbnail generation so we don't pay full-res
+/// decode for podcast covers that ship at 1400-3000px. Falls back to
+/// plain UIImage decode if thumbnail generation fails.
+static UIImage * RNTPDownsampledImage(NSData *data, CGFloat maxPixelSize) {
+  CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+  if (!src) {
+    return [UIImage imageWithData:data];
+  }
+  NSDictionary *opts = @{
+    (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+    (id)kCGImageSourceShouldCacheImmediately: @YES,
+    (id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+    (id)kCGImageSourceThumbnailMaxPixelSize: @(maxPixelSize),
+  };
+  CGImageRef thumb = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)opts);
+  CFRelease(src);
+  if (!thumb) {
+    return [UIImage imageWithData:data];
+  }
+  UIImage *image = [UIImage imageWithCGImage:thumb];
+  CGImageRelease(thumb);
+  return image;
+}
 
 @implementation RNAudioPlayerCarPlaySceneDelegate
 
 - (instancetype)init {
   self = [super init];
   if (self) {
-    NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
-    config.timeoutIntervalForRequest = 10.0;
+    // Default (caching) session, not ephemeral — we want HTTP cache
+    // across navigations and launches. Plus a backing NSURLCache with
+    // sensible limits so a long browse session doesn't blow up memory.
+    NSURLSessionConfiguration *config = [NSURLSessionConfiguration defaultSessionConfiguration];
+    config.timeoutIntervalForRequest = 15.0;
+    config.requestCachePolicy = NSURLRequestUseProtocolCachePolicy;
+    config.URLCache = [[NSURLCache alloc] initWithMemoryCapacity:(8 * 1024 * 1024)
+                                                    diskCapacity:(100 * 1024 * 1024)
+                                                        diskPath:@"rntp_carplay_icons"];
     _imageSession = [NSURLSession sessionWithConfiguration:config];
+    _iconCache = [NSCache new];
+    _iconCache.countLimit = 200;
   }
   return self;
 }
@@ -359,16 +405,48 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
 - (void)loadIconForItem:(CPListItem *)item url:(NSString *)urlString {
   NSURL *url = [NSURL URLWithString:urlString];
   if (url == nil) return;
+
+  // 1. Memory-cache fast path: instant, no network, no decode.
+  UIImage *cached = [self.iconCache objectForKey:urlString];
+  if (cached != nil) {
+    item.image = cached;
+    return;
+  }
+
+  // 2. Tag the row with the URL we're trying to load. CPListItem
+  //    instances get reused as the user navigates; if this row's
+  //    target URL changes by the time our download completes, we
+  //    must NOT paint the stale image. The associated-object tag is
+  //    cheap and avoids holding a strong ref outside the closure.
+  objc_setAssociatedObject(item, RNTPIconUrlKey, urlString, OBJC_ASSOCIATION_COPY_NONATOMIC);
+
+  __weak typeof(self) weakSelf = self;
+  __weak CPListItem *weakItem = item;
   NSURLSessionDataTask *task = [self.imageSession dataTaskWithURL:url
                                                 completionHandler:^(NSData * _Nullable data,
                                                                     NSURLResponse * _Nullable response,
                                                                     NSError * _Nullable error) {
     (void)response; (void)error;
-    if (data == nil) return;
-    UIImage *image = [UIImage imageWithData:data];
+    typeof(self) strongSelf = weakSelf;
+    if (strongSelf == nil || data == nil) return;
+
+    // Downsample to roughly CarPlay list-thumbnail size (~120pt at
+    // @3x ≈ 360px). Decoding a 3000px podcast cover for a tiny row
+    // is what made browse navigation slow AND occasionally caused
+    // CarPlay to reject oversized images entirely (blank thumb).
+    UIImage *image = RNTPDownsampledImage(data, 360.0);
     if (image == nil) return;
+
+    [strongSelf.iconCache setObject:image forKey:urlString];
+
     dispatch_async(dispatch_get_main_queue(), ^{
-      [item setImage:image];
+      CPListItem *strongItem = weakItem;
+      if (strongItem == nil) return;
+      // Reuse guard: if the row's target URL changed while we were
+      // downloading, don't paint the stale image.
+      NSString *want = objc_getAssociatedObject(strongItem, RNTPIconUrlKey);
+      if (![want isEqualToString:urlString]) return;
+      strongItem.image = image;
     });
   }];
   [task resume];
