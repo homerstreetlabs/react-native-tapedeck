@@ -14,25 +14,24 @@ struct Metadata {
     private static var currentImageTask: URLSessionDataTask?
 
     static func update(for player: AudioPlayer, with metadata: [String: Any]) {
-        currentImageTask?.cancel()
         var ret: [NowPlayingInfoKeyValue] = []
-        
+
         if let title = metadata["title"] as? String {
             ret.append(MediaItemProperty.title(title))
         }
-        
+
         if let artist = metadata["artist"] as? String {
             ret.append(MediaItemProperty.artist(artist))
         }
-        
+
         if let album = metadata["album"] as? String {
             ret.append(MediaItemProperty.albumTitle(album))
         }
-        
+
         if let duration = metadata["duration"] as? Double {
             ret.append(MediaItemProperty.duration(duration))
         }
-        
+
         if let elapsedTime = metadata["elapsedTime"] as? Double {
             ret.append(NowPlayingInfoProperty.elapsedPlaybackTime(elapsedTime))
         }
@@ -40,9 +39,22 @@ struct Metadata {
         if let isLiveStream = metadata["isLiveStream"] as? Bool {
             ret.append(NowPlayingInfoProperty.isLiveStream(isLiveStream))
         }
-        
+
         player.nowPlayingInfoController.set(keyValues: ret)
-        
+
+        // Only mutate artwork when this update actually carries an
+        // "artwork" field. Partial / stream-driven merges (ICY/ID3 on
+        // most podcast streams deliver title+artist but no embedded
+        // art) must NOT wipe artwork the app already set from the
+        // track. Full track loads and explicit updateMetadataForTrack
+        // calls always include the key, so they keep set/clear
+        // semantics unchanged.
+        guard metadata.keys.contains("artwork") else { return }
+
+        // Cancel any in-flight download only when we know we're about
+        // to either replace it or explicitly clear it.
+        currentImageTask?.cancel()
+
         if let artworkURL = MediaURL(object: metadata["artwork"]) {
             currentImageTask = URLSession.shared.dataTask(with: artworkURL.value, completionHandler: { [weak player] (data, _, error) in
                 if let data = data, let image = UIImage(data: data), error == nil {
@@ -52,7 +64,7 @@ struct Metadata {
                     player?.nowPlayingInfoController.set(keyValue: MediaItemProperty.artwork(artwork))
                 }
             })
-            
+
             currentImageTask?.resume()
         } else {
             player.nowPlayingInfoController.set(keyValue: MediaItemProperty.artwork(nil))

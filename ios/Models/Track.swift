@@ -63,15 +63,24 @@ class Track: AudioItem, TimePitching, AssetOptionsProviding {
     }
 
     func updateMetadata(dictionary: [String: Any]) {
+        // Non-destructive for partial updates: when a field isn't
+        // present in the merge dict, keep what we already have. This
+        // matters for stream-driven merges (ICY/ID3 commonly deliver
+        // just title+artist for podcasts) — they must not wipe artwork
+        // or album the app set when the track was added.
         self.title = (dictionary["title"] as? String) ?? self.title
         self.artist = (dictionary["artist"] as? String) ?? self.artist
-        self.date = dictionary["date"] as? String
-        self.album = dictionary["album"] as? String
-        self.genre = dictionary["genre"] as? String
-        self.desc = dictionary["description"] as? String
-        self.duration = dictionary["duration"] as? Double
-        self.artworkURL = MediaURL(object: dictionary["artwork"])
-        self.isLiveStream = dictionary["isLiveStream"] as? Bool
+        self.date = (dictionary["date"] as? String) ?? self.date
+        self.album = (dictionary["album"] as? String) ?? self.album
+        self.genre = (dictionary["genre"] as? String) ?? self.genre
+        self.desc = (dictionary["description"] as? String) ?? self.desc
+        self.duration = (dictionary["duration"] as? Double) ?? self.duration
+        // Only replace artwork when the update carries the "artwork"
+        // key (present-but-empty still wipes — explicit clear).
+        if dictionary.keys.contains("artwork") {
+            self.artworkURL = MediaURL(object: dictionary["artwork"])
+        }
+        self.isLiveStream = (dictionary["isLiveStream"] as? Bool) ?? self.isLiveStream
 
         self.originalObject = self.originalObject.merging(dictionary) { (_, new) in new }
     }
