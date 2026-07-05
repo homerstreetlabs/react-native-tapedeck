@@ -662,7 +662,15 @@ class MusicService : HeadlessJsMediaService() {
             // route to the same source (and our [findIndex] lookup works
             // across MediaItem instances that share the same id+uri).
             .setMediaId("preload-${track.queueId}-$index")
-        track.cacheKey?.let { builder.setCustomCacheKey(it) }
+        // Only progressive sources may carry a custom cache key. For
+        // adaptive formats (HLS / DASH / SmoothStreaming) a single key
+        // would apply to every segment load and collide them into one
+        // cache entry, corrupting playback ("resource unavailable").
+        // Adaptive segments are cached per-URL instead. Keep this in
+        // sync with the playback path in AudioItem.toMediaItem().
+        if (track.type == MediaType.DEFAULT) {
+            track.cacheKey?.let { builder.setCustomCacheKey(it) }
+        }
         return builder.build()
     }
 

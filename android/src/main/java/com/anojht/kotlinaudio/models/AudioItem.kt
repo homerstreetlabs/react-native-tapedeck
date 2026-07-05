@@ -55,7 +55,17 @@ open class AudioItem(
         // looks up cached spans under the stable key rather than the
         // (potentially rotating) URL. Falls back to URI-based keying
         // when null.
-        options?.cacheKey?.let { builder.setCustomCacheKey(it) }
+        //
+        // IMPORTANT: only progressive (single-file) sources may carry a
+        // custom cache key. Adaptive formats (HLS / DASH / SmoothStreaming)
+        // fetch a manifest plus many segment URLs; a single customCacheKey
+        // applies to ALL of those loads, so every segment collides on one
+        // cache entry — the cache corrupts and playback fails with
+        // "resource unavailable". Leaving the key unset lets ExoPlayer key
+        // each segment by its own URL (cached per-URL).
+        if (type == MediaType.DEFAULT) {
+            options?.cacheKey?.let { builder.setCustomCacheKey(it) }
+        }
         return builder.build()
     }
 
