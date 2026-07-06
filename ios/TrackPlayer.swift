@@ -594,8 +594,34 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     public func reset(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         if (rejectWhenNotInitialized(reject: reject)) { return }
 
+        // Snapshot the outgoing item before clearing so the defensive
+        // event below can report the correct `lastTrack` / `lastIndex`.
+        let lastIndex = player.currentIndex
+        let lastItem: Track? = (lastIndex >= 0 && lastIndex < player.items.count)
+            ? player.items[lastIndex] as? Track
+            : nil
+        let lastPosition = player.currentTime
+
         player.stop()
         player.clear()
+
+        // SwiftAudioEx's `clear()` does not reliably fire the
+        // `currentItem` change event on a bulk clear (it fires on
+        // skip / next transitions), so `useActiveMediaItem` could keep
+        // showing the track that was just removed. Emit the nil-track
+        // transition ourselves. Omitting the `track` key is exactly
+        // what `handleAudioPlayerCurrentItemChange` does when there's
+        // no current item, and the JS hook reads a missing `track` as
+        // "cleared". Idempotent if `clear()` did fire the event.
+        var body: [String: Any] = ["lastPosition": lastPosition]
+        if lastIndex >= 0 {
+            body["lastIndex"] = lastIndex
+        }
+        if let lastTrack = lastItem?.toObject() {
+            body["lastTrack"] = lastTrack
+        }
+        emit(event: EventType.PlaybackActiveTrackChanged, body: body)
+
         resolve(NSNull())
     }
 
@@ -1081,6 +1107,23 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     func handleAudioPlayerTimedMetadataReceived(metadata: [AVTimedMetadataGroup]) {
         let metadataItems = MetadataAdapter.convertToGroupedMetadata(metadataGroups: metadata);
         emit(event: EventType.MetadataTimedReceived, body: ["metadata": metadataItems])
+
+        // ICY `StreamTitle` rotations on a live stream arrive as *timed*
+        // metadata — AVPlayer delivers an item's common metadata only
+        // once at load, so the common-metadata handler fires just once
+        // and the now-playing title would otherwise freeze on the first
+        // track. Route timed updates through the same stream-merge path
+        // so the lock screen / CarPlay title and the `MediaMetadataChanged`
+        // event keep updating as the station's current track changes,
+        // matching Android. Honours the same `mergeStreamMetadata` flag.
+        let flattenedItems = metadata.flatMap { $0.items }
+        if !flattenedItems.isEmpty {
+            let commonMetadata = MetadataAdapter.convertToCommonMetadata(
+                metadata: flattenedItems,
+                skipRaw: true
+            )
+            mergeStreamMetadataIfEnabled(commonMetadata: commonMetadata)
+        }
     }
 
     func handleAudioPlayerFailed(error: Error?) {
