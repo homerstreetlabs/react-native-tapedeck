@@ -1,0 +1,8 @@
+# .npmignore overrides .gitignore for npm pack/publish.
+# We want plugin/build/ in the tarball even though .gitignore excludes it.
+node_modules/
+.claude/
+docs/
+example/
+example-expo/
+.github/
