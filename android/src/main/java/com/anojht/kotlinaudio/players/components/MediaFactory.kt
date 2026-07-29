@@ -92,7 +92,13 @@ class MediaFactory (
                     }
                 }
 
-                enableCaching(tempFactory)
+                // Live (Icecast / Shoutcast) streams are endless — wrapping
+                // them in a CacheDataSource writes forever and fills the
+                // disk, and the bytes are never replayed. Use the raw HTTP
+                // factory so ICY metadata also passes through untouched.
+                val isLiveStream =
+                    mediaItem.mediaMetadata.extras?.getBoolean("is-live-stream", false) == true
+                if (isLiveStream) tempFactory else enableCaching(tempFactory)
             }
         }
 

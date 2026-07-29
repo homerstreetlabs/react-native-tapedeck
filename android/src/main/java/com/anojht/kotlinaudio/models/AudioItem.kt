@@ -36,6 +36,9 @@ open class AudioItem(
             options?.cacheKey?.let {
                 putString("cache-key", it)
             }
+            if (options?.isLiveStream == true) {
+                putBoolean("is-live-stream", true)
+            }
             putString("type", type.toString())
             putString("uri", audioUrl)
         }
@@ -85,6 +88,10 @@ data class AudioItemOptions(
     // `DataSpec.key` so prefetch and playback share one cache key
     // when the host app configures `cacheKeyTransform` JS-side.
     val cacheKey: String? = null,
+    // Live (Icecast / Shoutcast) stream. Endless, so `MediaFactory`
+    // skips the `CacheDataSource` wrap — caching would grow without
+    // bound and the bytes are never replayed.
+    val isLiveStream: Boolean = false,
 )
 
 enum class MediaType(val value: String) {

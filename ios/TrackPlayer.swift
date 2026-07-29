@@ -736,6 +736,12 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         var entries: [(index: Int, url: URL)] = []
         for i in startIndex..<endIndex {
             guard let track = player.items[i] as? Track else { continue }
+            // Live streams are endless — the preloader drives completion
+            // off `loadedTimeRanges` reaching a finite duration, which
+            // never happens for Icecast/Shoutcast radio. Preloading one
+            // would hold an open connection and an observation forever
+            // without ever emitting `preload-completed`. Skip them.
+            if track.isLiveStream == true { continue }
             let urlString = track.getSourceUrl()
             // Local files come back as paths; remote URLs as absoluteString.
             let url: URL

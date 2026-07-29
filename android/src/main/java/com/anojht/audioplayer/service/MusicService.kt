@@ -643,6 +643,12 @@ class MusicService : HeadlessJsMediaService() {
         if (scheme == null || scheme == "android.resource" || scheme == "file" || scheme == "content") {
             return null
         }
+        // Live streams are endless — preloading one holds an open
+        // connection forever and never reaches a "preloaded" state.
+        // Mirrors the same skip on the iOS preloader.
+        if (track.isLiveStream) {
+            return null
+        }
         val extras = Bundle().apply {
             putString("uri", uri.toString())
             track.userAgent?.let { putString("user-agent", it) }
