@@ -21,12 +21,21 @@ Pod::Spec.new do |s|
   # in pay no IPA-size or compile-time cost. The Cast-specific Swift/ObjC
   # files live under ios/Components/CastButton and ios/Support/Cast and are
   # compiled only when the consumer app references the `Cast` subspec.
+  # SwiftAudioEx is vendored under ios/Vendor/SwiftAudioEx (MIT, see the
+  # LICENSE alongside it and the NOTICE at the repo root) rather than
+  # pulled in as a pod dependency. Upstream is unmaintained at 1.1.0,
+  # which carries an iOS 26 live-stream freeze we have to patch — and a
+  # podspec's `s.dependency` can only pin a version, never a git source,
+  # so a patched fork could not be expressed here. Vendoring also matches
+  # how the Android side already carries KotlinAudio as in-tree source.
+  # The `ios/**` glob below picks the vendored files up automatically.
   s.source_files = "ios/**/*.{h,m,mm,swift}"
   s.exclude_files = "ios/Components/CastButton/**/*", "ios/Support/Cast/**/*"
   s.private_header_files = "ios/**/*.h"
-  s.swift_version = "4.2"
-
-  s.dependency "SwiftAudioEx", "1.1.0"
+  # 5.0 to match the vendored SwiftAudioEx sources, which upstream
+  # declared as Swift 5. (Was 4.2, a version modern Xcode no longer
+  # accepts anyway.)
+  s.swift_version = "5.0"
 
   # CarPlay (D2a). The scene delegate at ios/Components/CarPlay imports
   # CarPlay.framework. Listing it as a weak framework keeps the link

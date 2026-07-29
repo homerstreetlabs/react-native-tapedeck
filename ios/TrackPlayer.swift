@@ -19,7 +19,6 @@
 // `configureAudioCache`.
 import Foundation
 import MediaPlayer
-import SwiftAudioEx
 import React
 
 @objc(NativeTrackPlayerImpl)
@@ -814,7 +813,12 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     public func setRepeatMode(repeatMode: NSNumber, resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         if (rejectWhenNotInitialized(reject: reject)) { return }
 
-        player.repeatMode = SwiftAudioEx.RepeatMode(rawValue: repeatMode.intValue) ?? .off
+        // Unqualified: `RepeatMode` used to exist both in this module (a
+        // shadow copy under ios/Vendor/SwiftAudio) and in the SwiftAudioEx
+        // module, so this needed the module prefix to disambiguate. With
+        // SwiftAudioEx vendored there is exactly one, and the prefix no
+        // longer names a module.
+        player.repeatMode = RepeatMode(rawValue: repeatMode.intValue) ?? .off
         resolve(NSNull())
     }
 

@@ -33,7 +33,6 @@
 
 import Foundation
 import AVFoundation
-import SwiftAudioEx
 
 public final class PreloadSwapInController {
     private weak var player: QueuedAudioPlayer?

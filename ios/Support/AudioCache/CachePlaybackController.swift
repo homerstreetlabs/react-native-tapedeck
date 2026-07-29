@@ -29,7 +29,6 @@
 
 import Foundation
 import AVFoundation
-import SwiftAudioEx
 
 public final class CachePlaybackController {
     private weak var player: QueuedAudioPlayer?
