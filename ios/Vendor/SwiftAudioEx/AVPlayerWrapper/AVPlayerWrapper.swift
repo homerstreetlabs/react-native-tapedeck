@@ -23,13 +23,22 @@ public enum PlaybackEndedReason: String {
 class AVPlayerWrapper: AVPlayerWrapperProtocol {
     // MARK: - Properties
     
-    fileprivate var avPlayer = AVPlayer()
+    // [react-native-audio-player] `avPlayer` and `asset` were
+    // `fileprivate` upstream. Widened to internal so library code in
+    // sibling files can reach them directly — the preload swap-in, the
+    // cache-fronting controller and the live-edge seek all need the
+    // underlying AVPlayer. While SwiftAudioEx was a separate module
+    // those were unreachable at any access level, so all three used
+    // `Mirror` reflection instead; vendoring makes honest access
+    // possible. Exposed through `AudioPlayer.underlyingAVPlayer` /
+    // `underlyingAsset` rather than touched directly by callers.
+    internal var avPlayer = AVPlayer()
     private let playerObserver = AVPlayerObserver()
     internal let playerTimeObserver: AVPlayerTimeObserver
     private let playerItemNotificationObserver = AVPlayerItemNotificationObserver()
     private let playerItemObserver = AVPlayerItemObserver()
     fileprivate var timeToSeekToAfterLoading: TimeInterval?
-    fileprivate var asset: AVAsset? = nil
+    internal var asset: AVAsset? = nil
     /// [react-native-audio-player] Asset whose metadata probe has been
     /// deferred until the item reports a finite duration. Cleared once
     /// the probe is issued, so it runs at most once per load. See the

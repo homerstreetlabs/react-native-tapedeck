@@ -7,18 +7,19 @@
 // next track starts playing in <100ms instead of incurring a full asset
 // round-trip.
 //
-// Architectural call: composition (not subclassing). `QueuedAudioPlayer`
-// from SwiftAudioEx 1.1.0 is `public` but not `open`, so Swift refuses
-// cross-module subclasses. Instead, we register an `event.currentItem`
-// listener on the existing player and reach into its private
-// `wrapper -> avPlayer` field via Swift `Mirror` reflection because both
-// hops are `internal`/`fileprivate` and there is no public extension
-// point. This is intentionally minimal — the alternative (vendoring &
-// patching SwiftAudioEx) is a separate, much larger PR.
+// Architectural call: composition (not subclassing). We register an
+// `event.currentItem` listener on the existing player and swap the
+// underlying `AVPlayer`'s current item.
 //
-// Failure semantics: every reflection step is guarded. If any step
-// returns nil the swap-in becomes a no-op and SwiftAudioEx's cold path
-// runs unchanged. Apps that don't call `preloadNext` see zero behavioral
+// Access note: this used to walk `player -> wrapper -> avPlayer` with
+// Swift `Mirror` reflection, because SwiftAudioEx was a separate module
+// and both hops were internal/fileprivate — unreachable at any access
+// level. SwiftAudioEx is now vendored in-tree, so the same path is a
+// plain property read via `AudioPlayer.underlyingAVPlayer`.
+//
+// Failure semantics: `underlyingAVPlayer` is optional, so if it is ever
+// nil the swap-in becomes a no-op and SwiftAudioEx's cold path runs
+// unchanged. Apps that don't call `preloadNext` see zero behavioral
 // difference.
 //
 // Race with SwiftAudioEx's async asset load: SwiftAudioEx's
@@ -39,7 +40,17 @@ public final class PreloadSwapInController {
     private weak var preloader: Preloader?
 
     private var lastSwappedURL: URL?
-    private var cachedAVPlayer: AVPlayer?
+
+    /// Test-only override for the resolved `AVPlayer`. Set exclusively by
+    /// `_testInjectAVPlayer` so unit tests can supply a fake without a
+    /// real player; nil in production, where `avPlayer` reads through to
+    /// the vendored wrapper.
+    private var overrideAVPlayer: AVPlayer?
+
+    /// The underlying `AVPlayer` we swap items into.
+    private var avPlayer: AVPlayer? {
+        overrideAVPlayer ?? player?.underlyingAVPlayer
+    }
 
     public init(player: QueuedAudioPlayer, preloader: Preloader) {
         self.player = player
@@ -76,7 +87,7 @@ public final class PreloadSwapInController {
             lastSwappedURL = nil
             return
         }
-        guard let avPlayer = resolveAVPlayer() else { return }
+        guard let avPlayer = avPlayer else { return }
 
         cancelInFlightColdLoad()
 
@@ -85,28 +96,11 @@ public final class PreloadSwapInController {
         preloader.evictWarmItem(forURL: url)
     }
 
-    /// Read the wrapper's in-flight `AVAsset` (if any) via reflection
-    /// and cancel its async key loads. No-op if reflection misses.
+    /// Cancel the wrapper's in-flight cold load, if any, so the async key
+    /// load we are about to supersede stops fetching. No-op when there is
+    /// no asset in flight.
     private func cancelInFlightColdLoad() {
-        guard let player = player else { return }
-        var mirror: Mirror? = Mirror(reflecting: player)
-        var wrapper: Any?
-        while let m = mirror {
-            for child in m.children where child.label == "wrapper" {
-                wrapper = child.value
-                break
-            }
-            if wrapper != nil { break }
-            mirror = m.superclassMirror
-        }
-        guard let wrapper = wrapper else { return }
-        let wrapperMirror = Mirror(reflecting: wrapper)
-        for child in wrapperMirror.children where child.label == "asset" {
-            if let asset = child.value as? AVAsset {
-                asset.cancelLoading()
-            }
-            return
-        }
+        player?.underlyingAsset?.cancelLoading()
     }
 
     private func resolveURL(for item: AudioItem) -> URL? {
@@ -120,39 +114,6 @@ public final class PreloadSwapInController {
         return URL(string: raw)
     }
 
-    /// Locate the underlying `AVPlayer` via Swift reflection.
-    ///
-    /// Path: `player -> wrapper (AVPlayerWrapperProtocol) -> avPlayer (AVPlayer)`.
-    /// Both intermediate fields are non-public in SwiftAudioEx 1.1.0; if
-    /// a future SwiftAudioEx revision exposes the AVPlayer publicly,
-    /// this helper should be replaced with a direct accessor.
-    private func resolveAVPlayer() -> AVPlayer? {
-        if let cached = cachedAVPlayer { return cached }
-        guard let player = player else { return nil }
-
-        var mirror: Mirror? = Mirror(reflecting: player)
-        var wrapper: Any?
-        while let m = mirror {
-            for child in m.children {
-                if child.label == "wrapper" {
-                    wrapper = child.value
-                    break
-                }
-            }
-            if wrapper != nil { break }
-            mirror = m.superclassMirror
-        }
-        guard let wrapper = wrapper else { return nil }
-
-        let wrapperMirror = Mirror(reflecting: wrapper)
-        for child in wrapperMirror.children {
-            if child.label == "avPlayer", let avPlayer = child.value as? AVPlayer {
-                cachedAVPlayer = avPlayer
-                return avPlayer
-            }
-        }
-        return nil
-    }
 }
 
 // MARK: - Test hooks
@@ -165,9 +126,9 @@ extension PreloadSwapInController {
     }
 
     /// Test-only override: lets tests inject a fake AVPlayer instead of
-    /// going through reflection.
+    /// resolving the real one through the vendored wrapper.
     func _testInjectAVPlayer(_ player: AVPlayer) {
-        cachedAVPlayer = player
+        overrideAVPlayer = player
     }
 }
 #endif
