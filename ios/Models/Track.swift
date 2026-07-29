@@ -15,7 +15,7 @@ import Foundation
 import MediaPlayer
 import AVFoundation
 
-class Track: AudioItem, TimePitching, AssetOptionsProviding {
+class Track: AudioItem, TimePitching, AssetOptionsProviding, DurationProviding {
     let url: MediaURL
 
     @objc var title: String?
@@ -30,6 +30,16 @@ class Track: AudioItem, TimePitching, AssetOptionsProviding {
     var userAgent: String?
     let pitchAlgorithm: String?
     var isLiveStream: Bool?
+
+    /// Adaptive-streaming type declared by the app: `default`, `hls`,
+    /// `dash` or `smoothstreaming`.
+    ///
+    /// This is the authoritative signal for keeping manifests out of the
+    /// byte-range cache. Sniffing the URL suffix misses HLS served from
+    /// an extensionless or redirecting endpoint, and a cache-fronted
+    /// manifest fails to play at all (`source / resource unavailable`),
+    /// so we prefer what the app told us.
+    let type: String?
 
     /// Optional stable cache key (C1 follow-up). When the JS layer has
     /// a `cacheKeyTransform` configured, it computes the resolved key
@@ -50,6 +60,7 @@ class Track: AudioItem, TimePitching, AssetOptionsProviding {
         self.userAgent = dictionary["userAgent"] as? String
         self.pitchAlgorithm = dictionary["pitchAlgorithm"] as? String
         self.cacheKey = dictionary["cacheKey"] as? String
+        self.type = dictionary["type"] as? String
 
         updateMetadata(dictionary: dictionary);
     }
@@ -123,6 +134,16 @@ class Track: AudioItem, TimePitching, AssetOptionsProviding {
         } else {
             handler(nil)
         }
+    }
+
+    // MARK: - DurationProviding Protocol
+
+    /// The duration the app supplied on the track, if any. Lets the
+    /// lock screen show a real length (and a seekable scrubber) before
+    /// playback starts, rather than `--:--`. Superseded by the real
+    /// value once AVFoundation resolves one.
+    func getDuration() -> Double? {
+        return duration
     }
 
     // MARK: - TimePitching Protocol

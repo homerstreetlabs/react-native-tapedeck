@@ -38,6 +38,22 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
         didSet {
             if let item = currentItem {
                 self.enableRemoteCommands(forItem: item)
+            } else {
+                // [react-native-audio-player] Apply the defaults even
+                // when nothing is loaded yet.
+                //
+                // The usual setup order is
+                // `setupPlayer() -> updateOptions() -> add()`, so at the
+                // moment capabilities are configured the queue is still
+                // empty and `currentItem` is nil. Bailing here dropped
+                // them on the floor: MPRemoteCommandCenter kept its
+                // defaults, and the app's real capabilities only took
+                // effect on the *next* item change (via `load(item:)`).
+                // That is what made lock-screen seek/skip buttons look
+                // intermittent — whether they appeared depended on
+                // whether a track had been loaded before options were
+                // set.
+                self.enableRemoteCommands(remoteCommands)
             }
         }
     }
@@ -314,11 +330,22 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
     public func loadNowPlayingMetaValues() {
         guard let item = currentItem else { return }
 
-        nowPlayingInfoController.set(keyValues: [
+        var values: [NowPlayingInfoKeyValue] = [
             MediaItemProperty.artist(item.getArtist()),
             MediaItemProperty.title(item.getTitle()),
             MediaItemProperty.albumTitle(item.getAlbumTitle()),
-        ])
+        ]
+        // [react-native-audio-player] Publish an app-declared duration
+        // straight away. `load(item:)` explicitly nulls duration just
+        // before calling this, and AVFoundation won't report a real one
+        // until enough of the asset has loaded — so without this the
+        // lock screen shows `--:--` (and an unseekable scrubber) until
+        // the user presses play.
+        if let declared = (item as? DurationProviding)?.getDuration(),
+           declared.isFinite, declared > 0 {
+            values.append(MediaItemProperty.duration(declared))
+        }
+        nowPlayingInfoController.set(keyValues: values)
         loadArtwork(forItem: item)
     }
 
@@ -332,10 +359,28 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
      */
     func updateNowPlayingPlaybackValues() {
         nowPlayingInfoController.set(keyValues: [
-            MediaItemProperty.duration(wrapper.duration),
+            MediaItemProperty.duration(resolvedDuration()),
             NowPlayingInfoProperty.playbackRate(wrapper.playWhenReady ? Double(wrapper.rate) : 0),
             NowPlayingInfoProperty.elapsedPlaybackTime(wrapper.currentTime)
         ])
+    }
+
+    /// [react-native-audio-player] Best-known duration for now-playing.
+    ///
+    /// `wrapper.duration` is 0 until AVFoundation has loaded enough of
+    /// the asset. This method runs on every state change, rate change
+    /// and seek, so publishing that 0 would immediately clobber an
+    /// app-declared duration and put the lock screen back to `--:--`.
+    /// Prefer the real value once it exists, otherwise fall back to
+    /// what the item declared.
+    private func resolvedDuration() -> Double {
+        let actual = wrapper.duration
+        if actual.isFinite, actual > 0 { return actual }
+        if let declared = (currentItem as? DurationProviding)?.getDuration(),
+           declared.isFinite, declared > 0 {
+            return declared
+        }
+        return actual
     }
 
     public func clear() {

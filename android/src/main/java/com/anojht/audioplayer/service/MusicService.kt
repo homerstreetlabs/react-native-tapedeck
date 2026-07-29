@@ -301,6 +301,10 @@ class MusicService : HeadlessJsMediaService() {
         resumeLiveAtEdge =
             playerOptions?.getString(LIVE_RESUME_BEHAVIOR_KEY) == LIVE_RESUME_BEHAVIOR_LIVE_EDGE
         player = QueuedAudioPlayer(this@MusicService, options)
+        // Media-session play (Android Auto, notification, Bluetooth) is
+        // served by the forwarding player and never reaches `play()`
+        // below, so the flag has to live on the player too.
+        player.resumeLiveAtEdge = resumeLiveAtEdge
         fakePlayer.release()
         mediaSession.player = player.forwardingPlayer
         observeEvents()
@@ -485,10 +489,16 @@ class MusicService : HeadlessJsMediaService() {
     fun play() {
         // `liveResumeBehavior: 'live-edge'` — catch a live stream up to
         // what's on air before resuming, instead of replaying audio
-        // buffered while paused. Hooking play() rather than each remote
-        // command means every play surface is covered (notification,
-        // Android Auto, media buttons, Bluetooth), since they all
-        // funnel through here.
+        // buffered while paused.
+        //
+        // This covers play originating from JS (including a `RemotePlay`
+        // handler that calls `TrackPlayer.play()`). It does NOT cover
+        // media-session play on its own: Android Auto, the notification
+        // shade and Bluetooth buttons are served by
+        // `InnerForwardingPlayer.play()`, which delegates to JS rather
+        // than calling through here. That override snaps to the live
+        // edge itself for exactly that reason. The seek is idempotent,
+        // so both firing is fine.
         if (resumeLiveAtEdge) {
             player.seekToLiveEdge()
         }

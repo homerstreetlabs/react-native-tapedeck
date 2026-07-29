@@ -137,6 +137,17 @@ import Network
             return
         }
 
+        // Adaptive-streaming manifests are never preloaded — fronting one
+        // with the byte-range cache makes it fail to load. `preloadNext`
+        // already filters these out using the app-declared track type
+        // (the stronger signal, since it catches extensionless and
+        // redirecting endpoints); this is a second line of defence for
+        // any other caller, using what can be told from the URL alone.
+        if AudioCache.isStreamingManifestURL(url) {
+            emit(event: "preload-completed", body: ["trackIndex": trackIndex])
+            return
+        }
+
         // C1 follow-up: if the cache is enabled and this URL is not an
         // HLS/DASH manifest, build the asset against the custom-scheme
         // cache URL and install a `CachingResourceLoaderDelegate`. The

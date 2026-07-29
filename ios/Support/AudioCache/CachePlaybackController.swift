@@ -74,8 +74,11 @@ public final class CachePlaybackController {
         guard let url = resolveURL(for: item) else { return }
         // Local file: nothing to cache.
         if url.isFileURL { return }
-        // HLS/DASH: bypassed in v1 (see design doc).
-        if AudioCache.isStreamingManifestURL(url) { return }
+        // HLS/DASH/SmoothStreaming: never cache a manifest. Prefer the
+        // app-declared track type over URL sniffing — HLS served from an
+        // extensionless or redirecting endpoint has no `.m3u8` suffix to
+        // detect, and cache-fronting it makes the track fail to play.
+        if AudioCache.isStreamingManifest(url: url, trackType: (item as? Track)?.type) { return }
         // Live streams (Icecast / Shoutcast web radio): never cache.
         //
         // Three reasons, any one of which is disqualifying:
