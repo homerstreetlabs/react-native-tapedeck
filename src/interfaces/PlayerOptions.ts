@@ -109,4 +109,32 @@ export interface PlayerOptions {
    * @default false
    */
   cellularPreload?: boolean;
+  /**
+   * What a live stream should do when playback resumes.
+   *
+   * - `'position'` (default) — resume from wherever playback left off.
+   *   For a live stream that means you stay behind the live edge by
+   *   however long you were paused.
+   * - `'live-edge'` — snap back to the current live point on every
+   *   play, so resuming a radio station gives you what's on air now
+   *   rather than replaying buffered audio.
+   *
+   * Only tracks marked {@link TrackMetadataBase.isLiveStream} are
+   * affected; on-demand tracks always resume by position.
+   *
+   * This applies to *every* play trigger, including the ones your JS
+   * never sees directly: the lock screen, the notification, Android
+   * Auto, CarPlay, and web media keys.
+   *
+   * Call {@link seekToLiveEdge} instead if you want to snap to the
+   * live edge on demand without changing resume behaviour.
+   *
+   * Supported on Android, iOS and web.
+   *
+   * @default 'position'
+   */
+  liveResumeBehavior?: LiveResumeBehavior;
 }
+
+/** @see PlayerOptions.liveResumeBehavior */
+export type LiveResumeBehavior = 'position' | 'live-edge';

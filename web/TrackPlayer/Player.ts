@@ -183,6 +183,26 @@ export class Player {
     this.element.currentTime = seconds;
   }
 
+  /**
+   * Snap a live stream back to the live edge — the end of the last
+   * seekable range. Playback state is preserved: assigning
+   * `currentTime` does not start or stop playback.
+   *
+   * No-ops unless the active track is marked `isLiveStream`. That guard
+   * is load-bearing, not just an optimisation: for an on-demand file
+   * `seekable` spans the whole asset, so its end is the track duration
+   * and seeking there would jump to the end of the track.
+   */
+  public seekToLiveEdge() {
+    if (!this.element) throw new SetupNotCalledError();
+    if (this.current?.isLiveStream !== true) return;
+    const seekable = this.element.seekable;
+    if (!seekable || seekable.length === 0) return;
+    const edge = seekable.end(seekable.length - 1);
+    if (!Number.isFinite(edge)) return;
+    this.element.currentTime = edge;
+  }
+
   public setVolume(volume: number) {
     if (!this.element) throw new SetupNotCalledError();
     this.element.volume = volume;

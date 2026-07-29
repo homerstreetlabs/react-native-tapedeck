@@ -858,6 +858,17 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
+    override fun seekToLiveEdge(callback: Promise) = launchInScope {
+        if (verifyServiceBoundOrReject(callback)) return@launchInScope
+
+        // Cast receivers manage their own live edge; there is no
+        // remote equivalent to expose, so this is a local-only op.
+        if (!castBridge.isConnected()) {
+            musicService.seekToLiveEdge()
+        }
+        callback.resolve(null)
+    }
+
     override fun retry(callback: Promise) = launchInScope {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 

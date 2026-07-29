@@ -282,6 +282,23 @@ abstract class BaseAudioPlayer internal constructor(
         exoPlayer.seekTo(positionMs)
     }
 
+    /**
+     * Snap a live stream back to the live edge.
+     *
+     * For a live window ExoPlayer's "default position" *is* the live
+     * edge, so [Player.seekToDefaultPosition] is the idiomatic way to
+     * catch up. No-op when the current item isn't live, so this is safe
+     * to call unconditionally. Playback state is preserved — seeking
+     * does not change `playWhenReady`.
+     *
+     * @return true when a seek was issued.
+     */
+    open fun seekToLiveEdge(): Boolean {
+        if (!exoPlayer.isCurrentMediaItemLive) return false
+        exoPlayer.seekToDefaultPosition()
+        return true
+    }
+
     @UnstableApi
     inner class InnerPlayerListener : Listener {
 

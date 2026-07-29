@@ -35,6 +35,12 @@ class Track
     // by `MediaFactory` so the playback path keys the cache the same
     // way prefetch does. Null falls back to URI-based keying.
     var cacheKey: String? = null
+    // Live (Icecast / Shoutcast) streams are endless. Threaded through
+    // to `AudioItemOptions` so `MediaFactory` can skip wrapping them in
+    // a `CacheDataSource` — caching an endless stream fills the disk
+    // and the bytes are never replayed. Mirrors `Track.isLiveStream`
+    // on iOS. Supplied by JS as `isLiveStream` on the track.
+    var isLiveStream: Boolean = false
 
     override fun setMetadata(context: Context, bundle: Bundle?, ratingType: Int) {
         super.setMetadata(context, bundle, ratingType)
@@ -51,7 +57,7 @@ class Track
             albumTitle = album,
             artwork = artwork.toString(),
             duration = duration,
-            options = AudioItemOptions(headers, userAgent, resourceId, cacheKey),
+            options = AudioItemOptions(headers, userAgent, resourceId, cacheKey, isLiveStream),
             mediaId = mediaId
         )
     }
@@ -78,6 +84,7 @@ class Track
         contentType = bundle.getString("contentType")
         userAgent = bundle.getString("userAgent")
         cacheKey = bundle.getString("cacheKey")
+        isLiveStream = bundle.getBoolean("isLiveStream", false)
         val httpHeaders = bundle.getBundle("headers")
         if (httpHeaders != null) {
             headers = HashMap()

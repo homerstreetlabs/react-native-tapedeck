@@ -9,7 +9,12 @@
 import { DeviceEventEmitter } from 'react-native';
 
 import type { Spec } from '../src/NativeTrackPlayer';
-import type { Track, UpdateOptions, PlaybackState } from '../src/interfaces';
+import type {
+  Track,
+  UpdateOptions,
+  PlaybackState,
+  PlayerOptions,
+} from '../src/interfaces';
 import { Event } from '../src/constants/Event';
 import { State } from '../src/constants/State';
 import { PlaylistPlayer, RepeatMode } from './TrackPlayer';
@@ -18,6 +23,8 @@ import { SetupNotCalledError } from './TrackPlayer/SetupNotCalledError';
 export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   protected emitter = DeviceEventEmitter;
   protected progressUpdateEventInterval: NodeJS.Timeout | undefined;
+  /** @see PlayerOptions.liveResumeBehavior */
+  protected resumeLiveAtEdge = false;
 
   public getConstants() {
     return {
@@ -75,6 +82,24 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
 
   public async updateOptions(options: UpdateOptions) {
     this.setupProgressUpdates(options.progressUpdateEventInterval);
+  }
+
+  public async setupPlayer(options?: PlayerOptions) {
+    this.resumeLiveAtEdge = options?.liveResumeBehavior === 'live-edge';
+    return super.setupPlayer();
+  }
+
+  /**
+   * `liveResumeBehavior: 'live-edge'` — catch a live stream up to what's
+   * on air before resuming, rather than replaying audio buffered while
+   * paused. Hooking `play()` covers media-key and Media Session play
+   * too, since those route through here.
+   */
+  public play() {
+    if (this.resumeLiveAtEdge) {
+      this.seekToLiveEdge();
+    }
+    return super.play();
   }
 
   protected setupProgressUpdates(interval?: number) {
@@ -246,6 +271,9 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   }
   public async seekTo(seconds: number) {
     return super.seekTo(seconds);
+  }
+  public async seekToLiveEdge() {
+    return super.seekToLiveEdge();
   }
   public async setVolume(volume: number) {
     return super.setVolume(volume);

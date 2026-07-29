@@ -239,6 +239,10 @@ RCT_EXPORT_MODULE()
   [nativeTrackPlayer seekByOffset:offset resolve:resolve reject:reject];
 }
 
+- (void)seekToLiveEdge:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  [nativeTrackPlayer seekToLiveEdgeWithResolve:resolve reject:reject];
+}
+
 - (void)seekTo:(double)position resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
   [nativeTrackPlayer seekToTime:position resolve:resolve reject:reject];
 }
