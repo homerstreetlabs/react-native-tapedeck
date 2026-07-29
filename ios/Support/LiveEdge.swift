@@ -10,35 +10,6 @@ import Foundation
 /// seekable range.
 enum LiveEdge {
 
-    /// Locate the underlying `AVPlayer` via Swift reflection.
-    ///
-    /// Path: `player -> wrapper (AVPlayerWrapperProtocol) -> avPlayer`.
-    /// Both fields are non-public in SwiftAudioEx 1.1.0. This mirrors
-    /// the identical helpers in `CachePlaybackController` and
-    /// `PreloadSwapInController`; all three should be consolidated if
-    /// SwiftAudioEx ever exposes the player publicly.
-    static func resolveAVPlayer(from player: AnyObject) -> AVPlayer? {
-        var mirror: Mirror? = Mirror(reflecting: player)
-        var wrapper: Any?
-        while let m = mirror {
-            for child in m.children where child.label == "wrapper" {
-                wrapper = child.value
-                break
-            }
-            if wrapper != nil { break }
-            mirror = m.superclassMirror
-        }
-        guard let wrapper = wrapper else { return nil }
-
-        let wrapperMirror = Mirror(reflecting: wrapper)
-        for child in wrapperMirror.children {
-            if child.label == "avPlayer", let avPlayer = child.value as? AVPlayer {
-                return avPlayer
-            }
-        }
-        return nil
-    }
-
     /// The live edge of `item` — the end of its last seekable range.
     ///
     /// Returns `nil` when the item reports no usable seekable range. A
@@ -61,9 +32,9 @@ enum LiveEdge {
     /// player stays paused (at the edge) and a playing one keeps
     /// playing.
     @discardableResult
-    static func snap(player: AnyObject) -> Bool {
+    static func snap(player: AudioPlayer) -> Bool {
         guard
-            let avPlayer = resolveAVPlayer(from: player),
+            let avPlayer = player.underlyingAVPlayer,
             let item = avPlayer.currentItem,
             let target = edge(of: item)
         else {

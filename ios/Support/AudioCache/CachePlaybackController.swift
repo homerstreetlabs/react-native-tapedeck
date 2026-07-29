@@ -18,10 +18,16 @@
 //  - If no warm item exists, the cache controller does the swap itself.
 //
 // Architectural call (matches PreloadSwapInController): we do not own
-// asset creation in SwiftAudioEx; we observe the current-item event and
-// reach into the underlying `AVPlayer` via Swift `Mirror` reflection.
-// Every reflection step is guarded — failures degrade to a no-op
-// (cache disabled for the playback path; cold-load proceeds unchanged).
+// asset creation in SwiftAudioEx, so we observe the current-item event
+// and replace the underlying `AVPlayer`'s item.
+//
+// Access note: this used to reach the player by walking
+// `player -> wrapper -> avPlayer` with Swift `Mirror` reflection, because
+// SwiftAudioEx was a separate module and both hops were
+// internal/fileprivate. Now that it is vendored in-tree the same path is
+// a plain property read via `AudioPlayer.underlyingAVPlayer`, which is
+// still optional — a nil degrades to a no-op (cache disabled for the
+// playback path; cold-load proceeds unchanged).
 //
 // Apps that never call `configureAudioCache` see zero behavioral
 // difference because `AudioCache.shared.makeCachingURL(from:)` returns
@@ -44,8 +50,15 @@ public final class CachePlaybackController {
     // the same item.
     private var lastSwappedKey: String?
 
-    // Reflected once and cached.
-    private var cachedAVPlayer: AVPlayer?
+    /// Test-only override for the resolved `AVPlayer`. Set exclusively by
+    /// `_testInjectAVPlayer`; nil in production, where `avPlayer` reads
+    /// through to the vendored wrapper.
+    private var overrideAVPlayer: AVPlayer?
+
+    /// The underlying `AVPlayer` we front with the cache.
+    private var avPlayer: AVPlayer? {
+        overrideAVPlayer ?? player?.underlyingAVPlayer
+    }
 
     public init(player: QueuedAudioPlayer, cache: AudioCache) {
         self.player = player
@@ -109,7 +122,7 @@ public final class CachePlaybackController {
             return
         }
 
-        guard let avPlayer = resolveAVPlayer() else { return }
+        guard let avPlayer = avPlayer else { return }
 
         // If the underlying AVPlayer.currentItem is already cache-fronted
         // (e.g. the B3 preload swap-in installed a warm item built by
@@ -140,28 +153,11 @@ public final class CachePlaybackController {
         lastSwappedKey = key
     }
 
-    /// Read the wrapper's in-flight `AVAsset` (if any) via reflection
-    /// and cancel its async key loads. No-op if reflection misses.
+    /// Cancel the wrapper's in-flight cold load, if any, so the async key
+    /// load we are about to supersede stops fetching. No-op when there is
+    /// no asset in flight.
     private func cancelInFlightColdLoad() {
-        guard let player = player else { return }
-        var mirror: Mirror? = Mirror(reflecting: player)
-        var wrapper: Any?
-        while let m = mirror {
-            for child in m.children where child.label == "wrapper" {
-                wrapper = child.value
-                break
-            }
-            if wrapper != nil { break }
-            mirror = m.superclassMirror
-        }
-        guard let wrapper = wrapper else { return }
-        let wrapperMirror = Mirror(reflecting: wrapper)
-        for child in wrapperMirror.children where child.label == "asset" {
-            if let asset = child.value as? AVAsset {
-                asset.cancelLoading()
-            }
-            return
-        }
+        player?.underlyingAsset?.cancelLoading()
     }
 
     private func resolveURL(for item: AudioItem) -> URL? {
@@ -174,37 +170,6 @@ public final class CachePlaybackController {
         }
         return URL(string: raw)
     }
-
-    /// Locate the underlying `AVPlayer` via Swift reflection.
-    ///
-    /// Path: `player -> wrapper (AVPlayerWrapperProtocol) -> avPlayer (AVPlayer)`.
-    /// Mirrors `PreloadSwapInController.resolveAVPlayer()`. Both fields
-    /// are non-public in SwiftAudioEx 1.1.0.
-    private func resolveAVPlayer() -> AVPlayer? {
-        if let cached = cachedAVPlayer { return cached }
-        guard let player = player else { return nil }
-
-        var mirror: Mirror? = Mirror(reflecting: player)
-        var wrapper: Any?
-        while let m = mirror {
-            for child in m.children where child.label == "wrapper" {
-                wrapper = child.value
-                break
-            }
-            if wrapper != nil { break }
-            mirror = m.superclassMirror
-        }
-        guard let wrapper = wrapper else { return nil }
-
-        let wrapperMirror = Mirror(reflecting: wrapper)
-        for child in wrapperMirror.children {
-            if child.label == "avPlayer", let avPlayer = child.value as? AVPlayer {
-                cachedAVPlayer = avPlayer
-                return avPlayer
-            }
-        }
-        return nil
-    }
 }
 
 // MARK: - Test hooks
@@ -216,9 +181,10 @@ extension CachePlaybackController {
         handleCurrentItemChanged(item: item)
     }
 
-    /// Test-only: inject a fake AVPlayer instead of reflecting.
+    /// Test-only: inject a fake AVPlayer instead of resolving the real
+    /// one through the vendored wrapper.
     func _testInjectAVPlayer(_ player: AVPlayer) {
-        cachedAVPlayer = player
+        overrideAVPlayer = player
     }
 
     /// Test-only: peek the strong delegate map.
