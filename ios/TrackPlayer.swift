@@ -55,6 +55,14 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     /// apps. Podcast and audiobook apps will want to flip this so the
     /// gesture jumps within the current episode.
     private var iosNextPreviousCommandsSkip: Bool = false
+
+    /// When true, resuming playback on a live item snaps it to the live
+    /// edge first, so a paused radio station catches up to what's on air
+    /// instead of replaying buffered audio. Set from JS via
+    /// `PlayerOptions.liveResumeBehavior = 'live-edge'`. Default false
+    /// ('position') — resume where playback left off.
+    private var resumeLiveAtEdge: Bool = false
+
     private var forwardJumpInterval: NSNumber? = nil;
     private var backwardJumpInterval: NSNumber? = nil;
     private var sessionCategory: AVAudioSession.Category = .playback
@@ -219,6 +227,11 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         // PlayerOptions.cellularPreload doc comments for App Store rationale.
         if let cellularPreload = config["cellularPreload"] as? Bool {
             preloader.cellularPreload = cellularPreload
+        }
+
+        // Live resume behaviour: 'position' (default) or 'live-edge'.
+        if let liveResume = config["liveResumeBehavior"] as? String {
+            resumeLiveAtEdge = (liveResume == "live-edge")
         }
 
         // configure wether control center metdata should auto update
@@ -642,6 +655,15 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
                 Metadata.update(for: player, with: track.toObject())
             }
         }
+        // `liveResumeBehavior: 'live-edge'` — catch a live stream up to
+        // what's on air before resuming, instead of replaying the audio
+        // buffered while we were paused. Hooking `play()` rather than
+        // the individual remote commands means this covers every play
+        // surface (lock screen, Control Center, CarPlay, headphone
+        // controls), since they all funnel through here.
+        if (resumeLiveAtEdge) {
+            snapToLiveEdgeIfLive()
+        }
         player.play()
         resolve(NSNull())
     }
@@ -706,6 +728,29 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
 
         player.seek(by: offset)
         resolve(NSNull())
+    }
+
+    @objc
+    public func seekToLiveEdge(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+        if (rejectWhenNotInitialized(reject: reject)) { return }
+
+        snapToLiveEdgeIfLive()
+        resolve(NSNull())
+    }
+
+    /// True when the active queue item is marked as a live stream.
+    private var activeTrackIsLive: Bool {
+        let index = player.currentIndex
+        guard index >= 0, index < player.items.count else { return false }
+        return (player.items[index] as? Track)?.isLiveStream == true
+    }
+
+    /// Snap to the live edge, but only for live items. Safe to call
+    /// unconditionally — a no-op for on-demand tracks, for an empty
+    /// queue, and for streams with no seekable range.
+    private func snapToLiveEdgeIfLive() {
+        guard activeTrackIsLive else { return }
+        LiveEdge.snap(player: player)
     }
 
     @objc

@@ -174,6 +174,12 @@ class MusicService : HeadlessJsMediaService() {
     // the host app accepts the App Store / data-cost risk.
     var cellularPreload: Boolean = false
 
+    // Live resume behaviour: when true (`liveResumeBehavior: 'live-edge'`),
+    // play() first snaps a live item to the live edge so resuming a radio
+    // station gives you what's on air now rather than replaying audio
+    // buffered while paused. Default false ('position').
+    var resumeLiveAtEdge: Boolean = false
+
     // Indices of tracks for which a preload has been requested in this lifecycle.
     // Used to dedupe repeated preloadNext() calls (idempotency). Mirrors the
     // active-rank set in [preloadController]; we keep the local set so dedupe
@@ -291,6 +297,9 @@ class MusicService : HeadlessJsMediaService() {
         // Apply cellularPreload from JS options into the service-level flag
         // (not into kotlin-audio's PlayerOptions, see comment above).
         cellularPreload = playerOptions?.getBoolean(CELLULAR_PRELOAD_KEY, false) ?: false
+        // Live resume behaviour: 'position' (default) or 'live-edge'.
+        resumeLiveAtEdge =
+            playerOptions?.getString(LIVE_RESUME_BEHAVIOR_KEY) == LIVE_RESUME_BEHAVIOR_LIVE_EDGE
         player = QueuedAudioPlayer(this@MusicService, options)
         fakePlayer.release()
         mediaSession.player = player.forwardingPlayer
@@ -474,7 +483,26 @@ class MusicService : HeadlessJsMediaService() {
 
     @MainThread
     fun play() {
+        // `liveResumeBehavior: 'live-edge'` — catch a live stream up to
+        // what's on air before resuming, instead of replaying audio
+        // buffered while paused. Hooking play() rather than each remote
+        // command means every play surface is covered (notification,
+        // Android Auto, media buttons, Bluetooth), since they all
+        // funnel through here.
+        if (resumeLiveAtEdge) {
+            player.seekToLiveEdge()
+        }
         player.play()
+    }
+
+    /**
+     * Snap the active item to the live edge. No-op when the current
+     * item isn't a live stream. Does not change whether playback is
+     * running.
+     */
+    @MainThread
+    fun seekToLiveEdge() {
+        player.seekToLiveEdge()
     }
 
     @MainThread
@@ -1416,6 +1444,8 @@ class MusicService : HeadlessJsMediaService() {
         const val SKIP_SILENCE = "androidSkipSilence"
         const val WAKE_MODE = "androidWakeMode"
         const val CELLULAR_PRELOAD_KEY = "cellularPreload"
+        const val LIVE_RESUME_BEHAVIOR_KEY = "liveResumeBehavior"
+        const val LIVE_RESUME_BEHAVIOR_LIVE_EDGE = "live-edge"
 
         const val DEFAULT_JUMP_INTERVAL = 15.0
         const val DEFAULT_STOP_FOREGROUND_GRACE_PERIOD = 5

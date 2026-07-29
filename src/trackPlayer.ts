@@ -456,6 +456,25 @@ export async function seekBy(offset: number): Promise<void> {
 }
 
 /**
+ * Snaps the active live stream back to the live edge — i.e. to whatever
+ * is on air right now, discarding any buffered audio you'd fallen
+ * behind by.
+ *
+ * Playback state is left alone: calling this while paused keeps you
+ * paused (at the live edge), and calling it while playing keeps you
+ * playing.
+ *
+ * No-op when there is no active track, or when the active track isn't
+ * marked {@link TrackMetadataBase.isLiveStream}.
+ *
+ * To catch up automatically on *every* play instead of on demand, set
+ * {@link PlayerOptions.liveResumeBehavior} to `'live-edge'`.
+ */
+export async function seekToLiveEdge(): Promise<void> {
+  return TrackPlayer.seekToLiveEdge();
+}
+
+/**
  * Sets the volume of the player.
  *
  * @param volume The volume as a number between 0 and 1.

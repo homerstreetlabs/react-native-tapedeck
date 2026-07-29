@@ -36,6 +36,12 @@ export interface Spec extends TurboModule {
   getPlayWhenReady(): boolean;
   seekTo(position: number): Promise<void>;
   seekBy(offset: number): Promise<void>;
+  /**
+   * Snap the active item to the live edge. No-op when the active item
+   * isn't a live stream, or when there is no active item. Does not
+   * change whether playback is running.
+   */
+  seekToLiveEdge(): Promise<void>;
   setVolume(level: number): Promise<void>;
   getVolume(): Promise<number>;
   setRate(rate: number): Promise<void>;
