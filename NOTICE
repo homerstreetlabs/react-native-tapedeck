@@ -22,3 +22,33 @@ Apache License, Version 2.0.
 
 Per Apache License §4(c), modified files in this fork carry notices
 identifying them as having been changed from the original.
+
+--------------------------------------------------------------------
+
+This product bundles SwiftAudioEx, which is available under the
+MIT License.
+
+  SwiftAudioEx
+  Copyright (c) 2021 Double Symmetry
+  https://github.com/doublesymmetry/SwiftAudioEx
+  Licensed under the MIT License.
+
+  Vendored at: tag 1.1.0
+               (commit 7b506bebabd68b542256c0e1e55519fab5f4c092)
+  Location:    ios/Vendor/SwiftAudioEx/
+  Full text:   ios/Vendor/SwiftAudioEx/LICENSE
+
+SwiftAudioEx was previously consumed as a CocoaPods dependency. It is
+vendored so the sources can be patched: upstream is unmaintained at
+1.1.0, which carries an iOS 26 live-stream freeze, and a podspec's
+`s.dependency` can only pin a version — never a patched git source.
+
+Modifications to the vendored sources are marked inline with a
+`[react-native-audio-player]` comment. As of vendoring:
+
+  AVPlayerWrapper/AVPlayerWrapper.swift
+    Defer the asset metadata probe (commonMetadata,
+    availableChapterLocales, availableMetadataFormats) until the
+    player item reports a finite duration, so indefinite-duration
+    live streams never issue it. Fixes a ~20s startup freeze and
+    watchdog termination on iOS 26.

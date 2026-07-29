@@ -19,7 +19,6 @@
 // `configureAudioCache`.
 import Foundation
 import MediaPlayer
-import SwiftAudioEx
 import React
 
 @objc(NativeTrackPlayerImpl)
