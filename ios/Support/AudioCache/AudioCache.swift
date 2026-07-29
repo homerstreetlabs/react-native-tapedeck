@@ -329,9 +329,40 @@ import CryptoKit
         return caches.appendingPathComponent("RNAudioPlayer/audio", isDirectory: true)
     }
 
+    /// True for adaptive-streaming manifests, which must never be routed
+    /// through the byte-range cache.
+    ///
+    /// `AVAssetResourceLoaderDelegate` fronting requires a finite
+    /// `Content-Length` so ranges can be served from disk. A manifest
+    /// has no meaningful length and fans out into many segment URLs, so
+    /// a cache-fronted HLS/DASH item fails to load outright
+    /// (`source / resource unavailable`).
+    ///
+    /// Matches on `url.path`, which excludes the query — so a signed
+    /// `master.m3u8?token=…` is still detected. `.m3u` is included
+    /// because some servers use the older extension for HLS playlists.
+    /// This is a *heuristic*: extensionless or redirect-based manifests
+    /// can't be spotted from the URL alone, so callers that know the
+    /// track's declared type should prefer that signal — see
+    /// `isStreamingManifest(url:trackType:)`.
     static func isStreamingManifestURL(_ url: URL) -> Bool {
         let path = url.path.lowercased()
-        return path.hasSuffix(".m3u8") || path.hasSuffix(".mpd")
+        return path.hasSuffix(".m3u8") || path.hasSuffix(".m3u") || path.hasSuffix(".mpd")
+    }
+
+    /// Authoritative adaptive-streaming check.
+    ///
+    /// Prefers the track's declared `type` (`hls` / `dash` /
+    /// `smoothstreaming`), which the app states explicitly and which is
+    /// correct even when the URL carries no recognisable extension —
+    /// the case URL sniffing alone gets wrong. Falls back to the URL
+    /// heuristic when no type was declared.
+    static func isStreamingManifest(url: URL, trackType: String?) -> Bool {
+        if let t = trackType?.lowercased(),
+           t == "hls" || t == "dash" || t == "smoothstreaming" {
+            return true
+        }
+        return isStreamingManifestURL(url)
     }
 
     static func hash(_ s: String) -> String {

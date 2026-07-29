@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { getPlaybackState, addEventListener } from '../trackPlayer';
 import { Event } from '../constants';
 import type { PlaybackState } from '../interfaces';
+import { useResyncOnForeground } from './useResyncOnForeground';
 
 /**
  * Get current playback state and subsequent updates.
@@ -40,6 +41,19 @@ export const usePlaybackState = (): PlaybackState | { state: undefined } => {
       sub.remove();
     };
   }, []);
+
+  // Same staleness window as usePlayWhenReady: while backgrounded on
+  // Android, state changes are delivered to the headless JS runtime, so
+  // this copy can be out of date by the time the user comes back.
+  // Unlike the mount seed above this deliberately overwrites whatever we
+  // hold — on foreground, native is the source of truth.
+  useResyncOnForeground(() => {
+    getPlaybackState()
+      .then(setPlaybackState)
+      .catch(() => {
+        /** Throws only before setup; nothing to resync in that case. */
+      });
+  });
 
   return playbackState;
 };

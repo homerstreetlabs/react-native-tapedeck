@@ -4,6 +4,7 @@ import { getActiveTrack } from '../trackPlayer';
 import { Event } from '../constants';
 import type { Track } from '../interfaces/Track';
 import { useTrackPlayerEvents } from './useTrackPlayerEvents';
+import { useResyncOnForeground } from './useResyncOnForeground';
 
 /**
  * The currently-active queue item (or `undefined` when nothing is
@@ -56,6 +57,19 @@ export const useActiveTrack = (): Track | undefined => {
       setTrack(next ?? undefined);
     }
   );
+
+  // While the app is backgrounded on Android, track transitions are
+  // delivered to the headless JS runtime rather than this one, so a
+  // track advancing (or the queue being cleared) from the notification
+  // shade / Android Auto leaves this stale. Unlike the mount seed above
+  // this overwrites unconditionally — on foreground, native wins.
+  useResyncOnForeground(() => {
+    getActiveTrack()
+      .then((current) => setTrack(current ?? undefined))
+      .catch(() => {
+        // Throws only before setup, which also means no active track.
+      });
+  });
 
   return track;
 };

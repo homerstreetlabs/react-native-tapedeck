@@ -101,6 +101,16 @@ abstract class BaseAudioPlayer internal constructor(
     val isCurrentMediaItemLive: Boolean
         get() = exoPlayer.isCurrentMediaItemLive
 
+    /**
+     * When true, resuming a live item snaps it to the live edge first.
+     *
+     * Mirrors `PlayerOptions.liveResumeBehavior === 'live-edge'`. Held
+     * here as well as on the service because media-session play
+     * (Android Auto, notification, Bluetooth) is handled by
+     * [InnerForwardingPlayer] and never passes through the service.
+     */
+    var resumeLiveAtEdge: Boolean = false
+
     private var oldPosition = 0L
 
     val position: Long
@@ -291,11 +301,18 @@ abstract class BaseAudioPlayer internal constructor(
      * to call unconditionally. Playback state is preserved — seeking
      * does not change `playWhenReady`.
      *
+     * Re-prepares after seeking: while paused, the live window keeps
+     * advancing server-side until the buffer is stale or the source has
+     * ended, and seeking alone will not refetch it. `prepare()` makes
+     * ExoPlayer reconnect so the seek lands on genuinely live media
+     * rather than the tail of what was buffered before the pause.
+     *
      * @return true when a seek was issued.
      */
     open fun seekToLiveEdge(): Boolean {
         if (!exoPlayer.isCurrentMediaItemLive) return false
         exoPlayer.seekToDefaultPosition()
+        exoPlayer.prepare()
         return true
     }
 
@@ -492,6 +509,23 @@ abstract class BaseAudioPlayer internal constructor(
         }
 
         override fun play() {
+            // Media-session surfaces (Android Auto, the notification
+            // shade, Bluetooth and headset buttons, Assistant) land
+            // here, and this override deliberately delegates the actual
+            // transport change to JS rather than driving ExoPlayer.
+            //
+            // That means `MusicService.play()` — which holds the
+            // live-edge branch — is only reached if the app round-trips
+            // the resulting `RemotePlay` event back into
+            // `TrackPlayer.play()`. Apps that handle `RemotePlay`
+            // differently, or not at all, would resume a live stream
+            // from the stale pre-pause buffer. Snapping here covers the
+            // media-session surfaces regardless of what JS does; the
+            // seek is idempotent, so the later round-trip through
+            // `MusicService.play()` is harmless.
+            if (resumeLiveAtEdge) {
+                seekToLiveEdge()
+            }
             playerEventHolder.updateOnPlayerActionTriggeredExternally(MediaSessionCallback.PLAY)
         }
 

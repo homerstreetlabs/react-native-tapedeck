@@ -42,6 +42,19 @@ public protocol AssetOptionsProviding {
     func getAssetOptions() -> [String: Any]
 }
 
+/// [react-native-audio-player] Make your `AudioItem`-subclass conform to
+/// this protocol to declare a duration that is known up-front.
+///
+/// AVFoundation only reports an asset's duration once enough of it has
+/// loaded, so before playback starts `AVPlayerWrapper.duration` is 0 and
+/// the lock screen renders `--:--`. Apps usually know the real duration
+/// from their own catalogue, so publishing that immediately gives a
+/// correct scrubber on load rather than on first play. It is superseded
+/// by the real value as soon as AVFoundation resolves one.
+public protocol DurationProviding {
+    func getDuration() -> Double?
+}
+
 public class DefaultAudioItem: AudioItem {
     
     public var audioUrl: String

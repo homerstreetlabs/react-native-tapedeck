@@ -555,8 +555,16 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
 
         if (rejectWhenNotInitialized(reject: reject)) { return }
 
-        print("Skipping to track:", trackIndex)
-        try? player.jumpToItem(atIndex: trackIndex, playWhenReady: player.playerState == .playing)
+        // Carry the caller's *intent* across the jump, not the momentary
+        // transport state. `playerState` is an AVPlayerWrapperState, so
+        // `.loading` / `.buffering` / `.ready` all compare false against
+        // `.playing` — using it here silently force-paused any skip that
+        // landed while the player was still spinning up (skipping right
+        // after `play()`, or skipping onto a track that hadn't loaded).
+        // `playWhenReady` is the intent flag and stays true across those
+        // transitions, so a skip while playing keeps playing and a skip
+        // while paused stays paused.
+        try? player.jumpToItem(atIndex: trackIndex, playWhenReady: player.playWhenReady)
 
         // if an initialTime is passed the seek to it
         if (initialTime >= 0) {
@@ -796,6 +804,14 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
             } else {
                 continue
             }
+            // Adaptive-streaming manifests (HLS / DASH / SmoothStreaming)
+            // must not be preloaded. The preloader fronts the asset with
+            // the byte-range cache, and a cache-fronted manifest fails
+            // to load outright — the warm item is then swapped in over
+            // the healthy cold one, so the track never plays
+            // (`source / resource unavailable`). AVFoundation does its
+            // own segment buffering for these anyway.
+            if AudioCache.isStreamingManifest(url: url, trackType: track.type) { continue }
             entries.append((index: i, url: url))
         }
         preloader.preload(tracks: entries)
