@@ -101,8 +101,13 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
         let length = dataRequest.requestedLength
         do {
             try handle.seek(toOffset: offset)
-            if let optionalData = try? handle.read(upToCount: length),
-               let data = optionalData,
+            // `FileHandle.read(upToCount:)` is `throws -> Data?`. Under
+            // Swift 4.2 `try?` wrapped that into `Data??`, so this used
+            // to need a second unwrap. Swift 5 flattens nested optionals
+            // produced by `try?` (SE-0230), so one binding is both
+            // sufficient and required — the old double unwrap no longer
+            // compiles.
+            if let data = try? handle.read(upToCount: length),
                !data.isEmpty {
                 dataRequest.respond(with: data)
                 return true
