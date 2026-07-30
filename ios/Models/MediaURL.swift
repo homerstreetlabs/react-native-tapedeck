@@ -10,7 +10,15 @@ import Foundation
 import React
 
 struct MediaURL {
-    let value: URL
+    /// `nil` when the app supplied an empty URL.
+    ///
+    /// An empty `url` is a legitimate, widely-used queue pattern: apps
+    /// stage placeholder entries whose real source is resolved lazily
+    /// (signed CDN URLs, offline lookups) and fill it in via `add()` /
+    /// `load()` just before the track plays. Those entries have to be
+    /// addable, so an empty URL must not fail `Track.init?` — see the
+    /// note on the empty-string branch below.
+    let value: URL?
     let isLocal: Bool
     private let originalObject: Any
 
@@ -40,15 +48,46 @@ struct MediaURL {
             return nil
         }
 
-        // Guard empty / whitespace-only strings. RCTConvert.nsurl("")
-        // returns a degenerate NSURL that succeeds here but crashes
-        // later in URL._bridgeToObjectiveC() when handed to
-        // URLSession.dataTask(with:) — see Track.getArtwork. Failing
-        // the init instead means artworkURL becomes nil, which
-        // getArtwork already handles by calling handler(nil).
-        guard !rawUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else {
-            return nil
+        // Empty / whitespace-only strings resolve to a nil `value`
+        // rather than failing the initializer.
+        //
+        // RCTConvert.nsurl("") does not fail — it falls through to its
+        // "assume a bundle-relative resource path" branch and hands back
+        // a file URL pointing at the app bundle. That degenerate URL
+        // crashes later in URL._bridgeToObjectiveC() when passed to
+        // URLSession.dataTask(with:) (see Track.getArtwork), so it must
+        // not be stored.
+        //
+        // Failing the whole initializer is too blunt, though: `Track`
+        // requires its `url`, so a nil here makes `Track.init?` fail and
+        // `add()` reject the entire batch with `invalid_track_object`.
+        // That breaks placeholder queues — the common pattern of adding
+        // upcoming tracks with `url: ''` and resolving the real source
+        // just before playing. Modelling "no source yet" as a nil
+        // `value` keeps such tracks addable while still keeping the
+        // degenerate URL away from AVFoundation and URLSession:
+        // `getSourceUrl()` returns "", which no consumer can turn into a
+        // loadable URL.
+        //
+        // `isLocal` is false here, and that is load-bearing. It does not
+        // agree with `isRemote("")`, which returns false and would make
+        // the general path below set `isLocal = true` — do not "fix" it
+        // to match. Consumers branch on `isLocal` to choose a parser, and
+        // only the remote branch rejects "":
+        //
+        //     URL(string: "")          -> nil            (skipped)
+        //     URL(fileURLWithPath: "") -> the CWD URL     (non-nil junk)
+        //
+        // So with `isLocal = true`, `getSourceType()` would return `.file`
+        // and both `AVPlayerWrapper.load(from:type:)` and the preload
+        // batching in `TrackPlayer.prefetchNext` would accept that CWD URL
+        // and hand it to AVFoundation — exactly what 6.0.9 did.
+        let trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            self.originalObject = object
+            self.isLocal = false
+            self.value = nil
+            return
         }
 
         // RCTConvert.nsurl is typed URL! — bind through a guard so a

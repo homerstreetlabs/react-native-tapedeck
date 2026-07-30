@@ -54,8 +54,11 @@ struct Metadata {
         // to either replace it or explicitly clear it.
         currentImageTask?.cancel()
 
-        if let artworkURL = MediaURL(object: metadata["artwork"]) {
-            currentImageTask = URLSession.shared.dataTask(with: artworkURL.value, completionHandler: { [weak player] (data, _, error) in
+        // A nil `value` is an empty artwork string — same outcome as no
+        // artwork at all: clear it rather than handing URLSession the
+        // degenerate URL RCTConvert returns for "".
+        if let artworkURL = MediaURL(object: metadata["artwork"])?.value {
+            currentImageTask = URLSession.shared.dataTask(with: artworkURL, completionHandler: { [weak player] (data, _, error) in
                 if let data = data, let image = UIImage(data: data), error == nil {
                     let artwork = MPMediaItemArtwork(boundsSize: image.size, requestHandler: { (size) -> UIImage in
                         return image

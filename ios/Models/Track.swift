@@ -98,7 +98,16 @@ class Track: AudioItem, TimePitching, AssetOptionsProviding, DurationProviding {
     // MARK: - AudioItem Protocol
 
     func getSourceUrl() -> String {
-        return url.isLocal ? url.value.path : url.value.absoluteString
+        // "" for a placeholder track whose source has not been resolved
+        // yet. `URL(string:)` rejects "", so `AVPlayerWrapper.load` takes
+        // its else branch: `clearCurrentItem()` plus an
+        // `.invalidSourceUrl` `PlaybackError`. That is a deliberate loud
+        // failure, not a no-op — a placeholder reaching the player with
+        // its URL still unfilled is a caller bug, and reporting it beats
+        // handing AVFoundation a bogus asset (which is what 6.0.9 did;
+        // see the `isLocal` note in MediaURL's empty-string branch).
+        guard let value = url.value else { return "" }
+        return url.isLocal ? value.path : value.absoluteString
     }
 
     func getArtist() -> String? {
@@ -118,21 +127,26 @@ class Track: AudioItem, TimePitching, AssetOptionsProviding, DurationProviding {
     }
 
     func getArtwork(_ handler: @escaping (UIImage?) -> Void) {
-        if let artworkURL = artworkURL?.value {
-            if(self.artworkURL?.isLocal ?? false){
-                let image = UIImage.init(contentsOfFile: artworkURL.path);
-                handler(image);
-            } else {
-                URLSession.shared.dataTask(with: artworkURL, completionHandler: { (data, _, error) in
-                    if let data = data, let artwork = UIImage(data: data), error == nil {
-                        handler(artwork)
-                    } else {
-                        handler(nil)
-                    }
-                }).resume()
-            }
-        } else {
+        // A nil `value` means the app supplied an empty artwork string.
+        // Bail before it reaches URLSession.dataTask(with:), which
+        // crashes in URL._bridgeToObjectiveC() on the degenerate URL
+        // RCTConvert hands back for "".
+        guard let media = artworkURL, let artworkURL = media.value else {
             handler(nil)
+            return
+        }
+
+        if media.isLocal {
+            let image = UIImage.init(contentsOfFile: artworkURL.path);
+            handler(image);
+        } else {
+            URLSession.shared.dataTask(with: artworkURL, completionHandler: { (data, _, error) in
+                if let data = data, let artwork = UIImage(data: data), error == nil {
+                    handler(artwork)
+                } else {
+                    handler(nil)
+                }
+            }).resume()
         }
     }
 
