@@ -1,10 +1,8 @@
 name: validate
 on:
-  push:
-    branches:
-      - main
   pull_request:
-    types: [opened, synchronize]
+    types: [opened, synchronize, ready_for_review]
+  workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -13,184 +11,175 @@ permissions:
   pull-requests: read
 jobs:
   check-changes:
-    runs-on: [self-hosted, Linux, ARM64]
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      should-build-docs: ${{ steps.filter.outputs.docs || steps.filter.outputs.workflow }}
-      should-build-ios: ${{ steps.filter.outputs.ios || steps.filter.outputs.workflow || steps.filter.outputs.js }}
-      should-build-android: ${{ steps.filter.outputs.android || steps.filter.outputs.workflow || steps.filter.outputs.js }}
-      should-check-types: ${{ steps.filter.outputs.js || steps.filter.outputs.workflow }}
+      js: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.js == 'true' }}
+      ios: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.ios == 'true' }}
+      android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.android == 'true' }}
+      docs: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.docs == 'true' }}
     steps:
-      - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
         id: filter
+        if: github.event_name == 'pull_request'
         with:
           filters: |
-            workflow:
+            ci: &ci
               - '.github/workflows/validate.yml'
-            js:
-              - '.node-version'
-              - '.eslintrc.js'
-              - '.prettierrc.js'
+              - '.nvmrc'
+              - '.yarnrc.yml'
+              - '.yarn/**'
+            native: &native
+              - *ci
               - 'package.json'
-              - 'tsconfig.json'
               - 'yarn.lock'
+              - 'react-native.config.js'
+              - 'example/package.json'
+              - 'example/react-native.config.js'
+              - 'src/NativeTrackPlayer.ts'
+              - 'src/components/AirPlayRoutePickerNativeComponent.ts'
+              - 'src/components/CastButtonNativeComponent.ts'
+            js:
+              - *ci
+              - 'package.json'
+              - 'yarn.lock'
+              - 'scripts/link-self-into-workspaces.js'
+              - '.editorconfig'
+              - '.gitignore'
+              - 'tsconfig.json'
+              - 'eslint.config.mjs'
+              - 'babel.config.js'
               - 'src/**'
+              - 'web/**'
+              - 'plugin/src/**'
+              - 'example/package.json'
+              - 'example/app.json'
+              - 'example/*.{ts,tsx}'
               - 'example/src/**'
-              - 'example/**.json'
-              - 'example/**.js'
+              - 'example-expo/package.json'
+              - 'example-expo/**/*.{ts,tsx}'
             ios:
+              - *native
               - 'ios/**'
+              - '*.podspec'
+              - 'example/Gemfile'
+              - 'example/Gemfile.lock'
               - 'example/ios/**'
             android:
+              - *native
               - 'android/**'
               - 'example/android/**'
             docs:
+              - *ci
               - 'docs/**'
   check-typescript:
-    if: ${{ needs.check-changes.outputs.should-check-types }}
-    # Self-hosted Linux runner. See docs/self-hosted-runners.md for setup.
-    runs-on: [self-hosted, Linux, ARM64]
     needs: check-changes
+    if: needs.check-changes.outputs.js == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout Repo
-        if: ${{ needs.check-changes.outputs.should-check-types }}
         uses: actions/checkout@v4
-      # Self-hosted runners have Node + Yarn 3.6.x baked into the image
-      # (see docker/linux-runner/Dockerfile / docs/self-hosted-runners.md).
-      # No setup step needed.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
       - name: Install Dependencies
-        if: ${{ needs.check-changes.outputs.should-check-types }}
-        run: |-
-          yarn install --frozen-lockfile
-      - name: Install Example Dependencies
-        if: ${{ needs.check-changes.outputs.should-check-types }}
-        run: |-
-          yarn example install --frozen-lockfile
-      - name: Check Lint, Format & Types
-        if: ${{ needs.check-changes.outputs.should-check-types }}
+        run: yarn install --frozen-lockfile
+      - name: Check Lint, Format, Types & Tests
         run: |
           yarn lint
           yarn format
           yarn typecheck
+          yarn test
       - name: Example - Check Lint, Format & Types
-        if: ${{ needs.check-changes.outputs.should-check-types }}
         run: |
           yarn example lint
           yarn example format
           yarn example typecheck
   build-ios:
-    if: ${{ needs.check-changes.outputs.should-build-ios }}
-    # Self-hosted macOS runner (your Mac). Apple Silicon assumed.
-    # See docs/self-hosted-runners.md for setup.
-    runs-on: [self-hosted, macOS, ARM64]
     needs: check-changes
+    if: needs.check-changes.outputs.ios == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - name: Checkout Repo
-        if: ${{ needs.check-changes.outputs.should-build-ios }}
         uses: actions/checkout@v4
-      # Self-hosted runner has Node 24 (nvm) + Yarn 3.6.x (corepack)
-      # + xcbeautify (brew) preinstalled. See docs/self-hosted-runners.md.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
       - name: Setup Ruby
-        if: ${{ needs.check-changes.outputs.should-build-ios }}
         uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.1'
           bundler: '2.5'
           bundler-cache: true
           working-directory: example
-      - name: Install Library Dependencies
-        if: ${{ needs.check-changes.outputs.should-build-ios }}
+      - name: Install Dependencies
         run: yarn install --frozen-lockfile
-      - name: Build Library
-        if: ${{ needs.check-changes.outputs.should-build-ios }}
-        run: yarn build
-      - name: Install Example Dependencies
-        if: ${{ needs.check-changes.outputs.should-build-ios }}
-        run: |-
-          cd example
-          yarn install --frozen-lockfile
-      - name: Bundle Install
-        if: ${{ needs.check-changes.outputs.should-build-ios }}
-        run: |-
-          cd example
-          bundle config set --local path 'vendor/bundle'
-          bundle install
-      - name: Cache Cocoapods Dependencies
-        if: ${{ needs.check-changes.outputs.should-build-ios }}
-        uses: actions/cache@v4
-        with:
-          path: example/ios/Pods
-          key: ${{ runner.os }}-pods-${{ hashFiles('example/ios/Podfile.lock', 'example/package.json', 'yarn.lock') }}
       - name: Install Cocoapods
-        if: ${{ needs.check-changes.outputs.should-build-ios }}
-        run: |-
-          cd example/ios
-          rm -rf Pods
-          bundle exec pod install
+        working-directory: example/ios
+        run: bundle exec pod install
         env:
           BUNDLE_GEMFILE: ${{ github.workspace }}/example/Gemfile
+          RCT_USE_RN_DEP: '1'
+          RCT_USE_PREBUILT_RNCORE: '1'
       - name: Build App
-        if: ${{ needs.check-changes.outputs.should-build-ios }}
-        run: |-
-          cd example/ios
-          set -o pipefail && xcodebuild build -workspace TrackPlayerExample.xcworkspace -scheme TrackPlayerExample -destination 'platform=iOS Simulator,name=iPhone 17 Pro' | xcbeautify --renderer github-actions
+        working-directory: example/ios
+        run: set -o pipefail && xcodebuild build -workspace TrackPlayerExample.xcworkspace -scheme TrackPlayerExample -destination 'platform=iOS Simulator,name=iPhone 17 Pro' | xcbeautify --renderer github-actions
   build-android:
-    if: ${{ needs.check-changes.outputs.should-build-android }}
-    runs-on: [self-hosted, Linux, ARM64]
     needs: check-changes
+    if: needs.check-changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout Repo
-        if: ${{ needs.check-changes.outputs.should-build-android }}
         uses: actions/checkout@v4
-      # Self-hosted runners have Node + Yarn 3.6.x + JDK 17 + Android SDK
-      # baked into the image (see docker/linux-runner/Dockerfile).
-      - name: Install Library Dependencies
-        if: ${{ needs.check-changes.outputs.should-build-android }}
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 17
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Install Dependencies
         run: yarn install --frozen-lockfile
       - name: Build Library
-        if: ${{ needs.check-changes.outputs.should-build-android }}
         run: yarn build
-      - name: Install Mobile Dependencies
-        if: ${{ needs.check-changes.outputs.should-build-android }}
-        run: |-
-          cd example
-          yarn install
-      - name: Cache Gradle Wrapper
-        if: ${{ needs.check-changes.outputs.should-build-android }}
-        uses: actions/cache@v4
-        with:
-          path: ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-wrapper-${{ hashFiles('example/android/gradle/wrapper/gradle-wrapper.properties') }}
-      - name: Cache Gradle Dependencies
-        if: ${{ needs.check-changes.outputs.should-build-android }}
-        uses: actions/cache@v4
-        with:
-          path: ~/.gradle/caches
-          key: ${{ runner.os }}-gradle-caches-${{ hashFiles('example/android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-caches-
       - name: Build App
-        if: ${{ needs.check-changes.outputs.should-build-android }}
-        run: |-
-          cd example/android
-          ./gradlew assembleDebug --no-daemon
+        working-directory: example/android
+        run: ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures=x86_64
   build-docs:
-    if: ${{ needs.check-changes.outputs.should-build-docs }}
-    runs-on: [self-hosted, Linux, ARM64]
     needs: check-changes
+    if: needs.check-changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: docs
     steps:
       - name: Checkout Repo
-        if: ${{ needs.check-changes.outputs.should-build-docs }}
         uses: actions/checkout@v4
-      # Self-hosted runner has Node + Yarn 3.6.x baked in.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+          cache-dependency-path: docs/yarn.lock
       - name: Install Dependencies
-        if: ${{ needs.check-changes.outputs.should-build-docs }}
         run: |-
           yarn install --frozen-lockfile
       - name: Build Docs
-        if: ${{ needs.check-changes.outputs.should-build-docs }}
         run: |-
           yarn build
