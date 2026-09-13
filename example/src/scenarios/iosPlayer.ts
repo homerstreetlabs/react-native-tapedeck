@@ -220,14 +220,15 @@ export const scenarios: Record<string, Scenario> = {
   },
 
   // Plays, then resets at a varying point in the load, so a state callback
-  // queued before reset() can still be pending when it runs. No playing or
-  // ready state may follow the reset's stopped or none, and the last state
-  // is none.
+  // queued before reset() can still be pending when it runs. After reset()
+  // resolves, the position stays 0 for 1 s, no playing or ready state
+  // follows the reset's stopped or none, and the last state is none.
   'ios-n8-reset-leaves-no-late-playing-state': async (t) => {
     const iterations = Number(t.params.iterations ?? 20);
     await setup(t);
     const late: unknown[] = [];
     const notNone: unknown[] = [];
+    const moved: unknown[] = [];
     for (let i = 0; i < iterations; i++) {
       await t.step(`setQueue ${i}`, () =>
         TrackPlayer.setQueue([track(`reset-${i}`)])
@@ -236,7 +237,12 @@ export const scenarios: Record<string, Scenario> = {
       await t.wait((i % 5) * 100);
       const mark = t.events().length;
       await t.step(`reset ${i}`, () => TrackPlayer.reset());
-      await t.wait(500);
+      const positionAtReset = TrackPlayer.getProgress().position;
+      await t.wait(1_000);
+      const positionAfter = TrackPlayer.getProgress().position;
+      if (positionAtReset !== 0 || positionAfter !== 0) {
+        moved.push({ i, positionAtReset, positionAfter });
+      }
       const states = payloadsSince(t, mark, Event.PlaybackState).map(
         (payload) => payload.state
       );
@@ -264,6 +270,11 @@ export const scenarios: Record<string, Scenario> = {
       'every reset ends in none',
       notNone.length === 0,
       notNone.slice(0, 5)
+    );
+    t.check(
+      'position stays 0 for 1 s after the reset',
+      moved.length === 0,
+      moved.slice(0, 5)
     );
   },
 

@@ -93,6 +93,18 @@ describe('iOS wrapper state callbacks', () => {
     const unload = extract(wrapper, /\n {4}func unload\(\) \{[\s\S]*?\n {4}\}/);
     expect(unload).toMatch(/state = \.idle[\s\S]*waitForStateCallbacks\(\)/);
   });
+
+  it('record playing from the observers only while an item is loaded', () => {
+    const status = extract(
+      wrapper,
+      /func player\(didChangeTimeControlStatus status: AVPlayer\.TimeControlStatus\) \{[\s\S]*?\n {4}\}/
+    );
+    expect(status).toMatch(
+      /case \.playing:\s*if self\.asset != nil \{\s*self\.state = \.playing/
+    );
+    const start = extract(wrapper, /func audioDidStart\(\) \{[\s\S]*?\n {4}\}/);
+    expect(start).toMatch(/if asset != nil \{\s*state = \.playing/);
+  });
 });
 
 describe('iOS setQueue', () => {
