@@ -219,6 +219,54 @@ export const scenarios: Record<string, Scenario> = {
     });
   },
 
+  // Plays, then resets at a varying point in the load, so a state callback
+  // queued before reset() can still be pending when it runs. No playing or
+  // ready state may follow the reset's stopped or none, and the last state
+  // is none.
+  'ios-n8-reset-leaves-no-late-playing-state': async (t) => {
+    const iterations = Number(t.params.iterations ?? 20);
+    await setup(t);
+    const late: unknown[] = [];
+    const notNone: unknown[] = [];
+    for (let i = 0; i < iterations; i++) {
+      await t.step(`setQueue ${i}`, () =>
+        TrackPlayer.setQueue([track(`reset-${i}`)])
+      );
+      await t.step(`play ${i}`, () => TrackPlayer.play());
+      await t.wait((i % 5) * 100);
+      const mark = t.events().length;
+      await t.step(`reset ${i}`, () => TrackPlayer.reset());
+      await t.wait(500);
+      const states = payloadsSince(t, mark, Event.PlaybackState).map(
+        (payload) => payload.state
+      );
+      const resetAt = states.findIndex(
+        (state) => state === State.Stopped || state === State.None
+      );
+      if (
+        resetAt !== -1 &&
+        states
+          .slice(resetAt + 1)
+          .some((state) => state === State.Playing || state === State.Ready)
+      ) {
+        late.push({ i, states });
+      }
+      if (states[states.length - 1] !== State.None) {
+        notNone.push({ i, states });
+      }
+    }
+    t.check(
+      'no playing or ready state follows the reset',
+      late.length === 0,
+      late.slice(0, 5)
+    );
+    t.check(
+      'every reset ends in none',
+      notNone.length === 0,
+      notNone.slice(0, 5)
+    );
+  },
+
   'ios-n6-play-empty-queue-is-noop': async (t) => {
     await setup(t);
     await t.step('play on an empty queue', () => TrackPlayer.play());

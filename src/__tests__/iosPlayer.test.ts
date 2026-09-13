@@ -79,6 +79,20 @@ describe('iOS wrapper state callbacks', () => {
     expect(barrier).toMatch(/stateCallbackQueue\.async/);
     expect(barrier).not.toMatch(/self\.delegate\?\.AVWrapper\(didChangeState:/);
   });
+
+  it('are delivered before stop and unload return', () => {
+    const wait = extract(
+      wrapper,
+      /private func waitForStateCallbacks\(\) \{[\s\S]*?\n {4}\}/
+    );
+    expect(wait).toMatch(
+      /stateQueue\.sync \{\s*\}[\s\S]*stateCallbackQueue\.sync \{\s*\}/
+    );
+    const stop = extract(wrapper, /\n {4}func stop\(\) \{[\s\S]*?\n {4}\}/);
+    expect(stop).toMatch(/state = \.stopped[\s\S]*waitForStateCallbacks\(\)/);
+    const unload = extract(wrapper, /\n {4}func unload\(\) \{[\s\S]*?\n {4}\}/);
+    expect(unload).toMatch(/state = \.idle[\s\S]*waitForStateCallbacks\(\)/);
+  });
 });
 
 describe('iOS setQueue', () => {
