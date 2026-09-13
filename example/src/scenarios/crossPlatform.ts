@@ -1,3 +1,252 @@
-import type { Scenario } from './types';
+import { TurboModuleRegistry, type TurboModule } from 'react-native';
+import TrackPlayer, {
+  Event,
+  State,
+  TrackType,
+} from '@anojht/react-native-audio-player';
 
-export const scenarios: Record<string, Scenario> = {};
+import type { Scenario, ScenarioContext } from './types';
+
+// Media comes from a local HTTP server whose base URL is `params.media`. It
+// serves `/vod.m4a` (120 s), `/short.m4a` (5 s), and an EVENT HLS playlist at
+// `/live/<run>/index.m3u8` that gains a 2 s segment every 2 s. On Android,
+// forward the port with `adb reverse`.
+const LIVE_PAUSE_MS = 30_000;
+const LIVE_CATCH_UP_S = 20;
+
+function mediaUrl(t: ScenarioContext, path: string) {
+  const base =
+    typeof t.params.media === 'string'
+      ? t.params.media
+      : 'http://127.0.0.1:8093';
+  return `${base}${path}`;
+}
+
+function position() {
+  return TrackPlayer.getProgress().position;
+}
+
+function settle(promise: Promise<unknown>) {
+  return promise.then(
+    () => 'resolved',
+    (error: { code?: string }) => `rejected: ${error?.code ?? String(error)}`
+  );
+}
+
+async function playAndWait(
+  t: ScenarioContext,
+  label: string,
+  play: () => Promise<unknown> = () => TrackPlayer.play()
+) {
+  const playing = t.waitForEvent(
+    Event.PlaybackState,
+    (payload) => payload.state === State.Playing,
+    30_000
+  );
+  await t.step(label, play);
+  t.check(`${label} reaches playing`, (await playing) !== undefined);
+}
+
+async function pausedLiveStream(t: ScenarioContext, isLiveStream = true) {
+  await t.step('setupPlayer live-edge', () =>
+    TrackPlayer.setupPlayer({ liveResumeBehavior: 'live-edge' })
+  );
+  await t.step(`add live stream, isLiveStream ${isLiveStream}`, () =>
+    TrackPlayer.add({
+      url: mediaUrl(t, `/live/${Date.now()}/index.m3u8`),
+      type: TrackType.HLS,
+      isLiveStream,
+      title: 'Live',
+    })
+  );
+  await playAndWait(t, 'play');
+  await t.wait(4_000);
+  const paused = t.waitForEvent(
+    Event.PlaybackState,
+    (payload) => payload.state === State.Paused
+  );
+  await t.step('pause', () => TrackPlayer.pause());
+  t.check('pause reaches paused', (await paused) !== undefined);
+  const before = await t.step('position while paused', position);
+  await t.wait(LIVE_PAUSE_MS);
+  return before;
+}
+
+// N4: a repeat setupPlayer() resolves. On iOS the native module also resolves
+// a repeat call that bypasses the JS memo, as after a JS reload.
+const setupPlayerRepeat: Scenario = async (t) => {
+  await t.step('setupPlayer', () => TrackPlayer.setupPlayer());
+  const repeat = await t.step('setupPlayer again', () =>
+    settle(TrackPlayer.setupPlayer())
+  );
+  t.check('repeat setupPlayer resolves', repeat === 'resolved', repeat);
+  if (t.platform !== 'ios') return;
+  const native = TurboModuleRegistry.getEnforcing<
+    TurboModule & { setupPlayer(options: object): Promise<void> }
+  >('TrackPlayer');
+  const nativeRepeat = await t.step('native setupPlayer again', () =>
+    settle(native.setupPlayer({}))
+  );
+  t.check(
+    'native repeat setupPlayer resolves',
+    nativeRepeat === 'resolved',
+    nativeRepeat
+  );
+};
+
+// V1: setPlayWhenReady(true) on a paused live item resumes at the live edge.
+const liveEdgeSetPlayWhenReady: Scenario = async (t) => {
+  const before = await pausedLiveStream(t);
+  await playAndWait(t, 'setPlayWhenReady(true)', () =>
+    TrackPlayer.setPlayWhenReady(true)
+  );
+  await t.wait(2_000);
+  const after = await t.step('position after resume', position);
+  t.check(
+    'resume catches up to the live edge',
+    after - before >= LIVE_CATCH_UP_S,
+    {
+      before,
+      after,
+    }
+  );
+};
+
+// V1 (Android): the snap needs both the isLiveStream flag and a live window.
+// A live stream without the flag resumes where it paused.
+const liveEdgeUnmarkedStream: Scenario = async (t) => {
+  if (t.platform !== 'android') {
+    t.log('Android only');
+    return;
+  }
+  const before = await pausedLiveStream(t, false);
+  await playAndWait(t, 'play after pause');
+  await t.wait(2_000);
+  const after = await t.step('position after resume', position);
+  t.check(
+    'unmarked stream stays behind the live edge',
+    after - before < LIVE_CATCH_UP_S,
+    { before, after }
+  );
+};
+
+// V1 (Android): an on-demand item wrongly marked isLiveStream resumes where it
+// paused instead of restarting at 0.
+const liveEdgeMarkedOnDemand: Scenario = async (t) => {
+  if (t.platform !== 'android') {
+    t.log('Android only');
+    return;
+  }
+  await t.step('setupPlayer live-edge', () =>
+    TrackPlayer.setupPlayer({ liveResumeBehavior: 'live-edge' })
+  );
+  await t.step('add on-demand track marked isLiveStream', () =>
+    TrackPlayer.add({
+      url: mediaUrl(t, '/vod.m4a'),
+      isLiveStream: true,
+      title: 'On demand',
+    })
+  );
+  await playAndWait(t, 'play');
+  await t.wait(8_000);
+  const paused = t.waitForEvent(
+    Event.PlaybackState,
+    (payload) => payload.state === State.Paused
+  );
+  await t.step('pause', () => TrackPlayer.pause());
+  t.check('pause reaches paused', (await paused) !== undefined);
+  const before = await t.step('position while paused', position);
+  await playAndWait(t, 'play after pause');
+  await t.wait(1_000);
+  const after = await t.step('position after resume', position);
+  t.check('resume keeps the paused position', after >= before, {
+    before,
+    after,
+  });
+};
+
+// N9: play() after stop() restarts the current item at 0 and keeps the queue.
+// A seek after stop() wins; a seek before stop() does not survive it.
+const stopThenPlay: Scenario = async (t) => {
+  await t.step('setupPlayer', () => TrackPlayer.setupPlayer());
+  await t.step('add two tracks', () =>
+    TrackPlayer.add([
+      { url: mediaUrl(t, '/vod.m4a'), title: 'A' },
+      { url: mediaUrl(t, '/vod.m4a'), title: 'B' },
+    ])
+  );
+  await playAndWait(t, 'play');
+  await t.wait(8_000);
+
+  await t.step('stop', () => TrackPlayer.stop());
+  await t.wait(500);
+  await playAndWait(t, 'play after stop');
+  await t.wait(1_500);
+  const restarted = await t.step('position after stop, play', position);
+  t.check('stop, play restarts at 0', restarted < 4, restarted);
+  const queue = TrackPlayer.getQueue().length;
+  const index = TrackPlayer.getActiveTrackIndex();
+  t.check('queue and index kept', queue === 2 && index === 0, { queue, index });
+
+  await t.wait(4_000);
+  await t.step('stop', () => TrackPlayer.stop());
+  await t.wait(500);
+  await t.step('seekTo(40) while stopped', () => TrackPlayer.seekTo(40));
+  await playAndWait(t, 'play after stop, seek');
+  await t.wait(1_500);
+  const seeked = await t.step('position after stop, seek, play', position);
+  t.check(
+    'stop, seek, play keeps the seek',
+    seeked >= 39 && seeked < 46,
+    seeked
+  );
+
+  await t.step('seekTo(60) while playing', () => TrackPlayer.seekTo(60));
+  await t.wait(1_500);
+  await t.step('stop', () => TrackPlayer.stop());
+  await t.wait(500);
+  await playAndWait(t, 'play after seek, stop');
+  await t.wait(1_500);
+  const reset = await t.step('position after seek, stop, play', position);
+  t.check('seek, stop, play restarts at 0', reset < 4, reset);
+
+  if (t.platform === 'android') {
+    await t.wait(1_000);
+    await t.step('stop', () => TrackPlayer.stop());
+    await t.wait(500);
+    await t.step('seekBy(30) while stopped', () => TrackPlayer.seekBy(30));
+    await playAndWait(t, 'play after stop, seekBy');
+    await t.wait(1_500);
+    const seekedBy = await t.step(
+      'position after stop, seekBy, play',
+      position
+    );
+    t.check(
+      'stop, seekBy, play keeps the seek',
+      seekedBy >= 30 && seekedBy < 40,
+      seekedBy
+    );
+  }
+
+  await t.step('reset', () => TrackPlayer.reset());
+  await t.step('add short clip', () =>
+    TrackPlayer.add({ url: mediaUrl(t, '/short.m4a'), title: 'Short' })
+  );
+  const ended = t.waitForEvent(Event.PlaybackQueueEnded, undefined, 30_000);
+  await playAndWait(t, 'play short clip');
+  t.check('queue ends', (await ended) !== undefined);
+  await t.step('stop after the queue ended', () => TrackPlayer.stop());
+  await t.wait(500);
+  await playAndWait(t, 'play after end, stop');
+  await t.wait(1_000);
+  const replayed = await t.step('position after end, stop, play', position);
+  t.check('ended queue restarts at 0', replayed < 3, replayed);
+};
+
+export const scenarios: Record<string, Scenario> = {
+  'cross-setup-player-repeat': setupPlayerRepeat,
+  'cross-live-edge-set-play-when-ready': liveEdgeSetPlayWhenReady,
+  'cross-live-edge-unmarked-stream': liveEdgeUnmarkedStream,
+  'cross-live-edge-marked-on-demand': liveEdgeMarkedOnDemand,
+  'cross-stop-then-play': stopThenPlay,
+};
