@@ -81,7 +81,7 @@ export function ScenarioRunner({
   );
 }
 
-async function probe(): Promise<ScenarioLaunch | null> {
+export async function probe(): Promise<ScenarioLaunch | null> {
   const platform = Platform.OS;
   if (platform !== 'ios' && platform !== 'android' && platform !== 'web') {
     return null;
