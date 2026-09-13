@@ -516,8 +516,8 @@ export async function setRate(rate: number): Promise<void> {
  *
  * @param tracks The tracks to set as the queue.
  */
-export async function setQueue(tracks: Track[]): Promise<void> {
-  return TrackPlayer.setQueue(tracks);
+export async function setQueue(tracks: AddTrack[]): Promise<void> {
+  return TrackPlayer.setQueue(tracks.map(resolveTrackAssets));
 }
 
 /**
