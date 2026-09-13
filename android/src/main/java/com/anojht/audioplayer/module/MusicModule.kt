@@ -557,22 +557,29 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
 
         playerOptions = Arguments.toBundle(data)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(
-                MusicEvents(context),
-                IntentFilter(EVENT_INTENT), Context.RECEIVER_NOT_EXPORTED
-            )
-        } else {
-            context.registerReceiver(
-                MusicEvents(context),
-                IntentFilter(EVENT_INTENT)
-            )
-        }
-
         val musicModule = this
+        val musicEvents = MusicEvents(context)
         try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(
+                    musicEvents,
+                    IntentFilter(EVENT_INTENT), Context.RECEIVER_NOT_EXPORTED
+                )
+            } else {
+                context.registerReceiver(
+                    musicEvents,
+                    IntentFilter(EVENT_INTENT)
+                )
+            }
             Intent(context, MusicService::class.java).also { intent ->
-                context.bindService(intent, musicModule, Context.BIND_AUTO_CREATE)
+                if (!context.bindService(intent, musicModule, Context.BIND_AUTO_CREATE)) {
+                    // A failed bind still registers the connection, so release it.
+                    context.unbindService(musicModule)
+                    throw RejectionException(
+                        message = "Could not bind the playback service",
+                        code = "service_bind_failed"
+                    )
+                }
                 val sessionToken =
                     SessionToken(context, ComponentName(context, MusicService::class.java))
                 val browserFuture = MediaBrowser.Builder(context, sessionToken).buildAsync()
@@ -580,6 +587,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             }
         } catch (exception: Exception) {
             Timber.w(exception, "Could not initialize service")
+            runCatching { context.unregisterReceiver(musicEvents) }
             isSetupRequested = false
             pendingSetupPromises.forEach { rejectWithException(it, exception) }
             pendingSetupPromises.clear()
