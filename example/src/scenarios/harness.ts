@@ -36,6 +36,18 @@ const harnessSmoke: Scenario = async (t) => {
   await t.step('reset', () => TrackPlayer.reset());
 };
 
+const harnessCheckFails: Scenario = async (t) => {
+  t.check('deliberately failing check', false);
+};
+
+const harnessStepThrows: Scenario = async (t) => {
+  await t.step('deliberately throwing step', () => {
+    throw new Error('deliberate step failure');
+  });
+};
+
 export const scenarios: Record<string, Scenario> = {
   'harness-smoke': harnessSmoke,
+  'harness-check-fails': harnessCheckFails,
+  'harness-step-throws': harnessStepThrows,
 };

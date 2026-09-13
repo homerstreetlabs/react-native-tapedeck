@@ -15,7 +15,7 @@ for (const registry of [
   crossPlatform,
 ]) {
   for (const [name, scenario] of Object.entries(registry)) {
-    if (name in scenarios) {
+    if (Object.hasOwn(scenarios, name)) {
       throw new Error(`Scenario "${name}" is registered twice`);
     }
     scenarios[name] = scenario;

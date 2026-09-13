@@ -140,3 +140,53 @@ it depends on change. Draft PRs skip CI, so open PRs as drafts while
 iterating and mark them ready once the change is verified locally. The
 iOS job bills about 10x a Linux job. Run `scripts/ci-minutes.sh` to see
 this month's billed minutes.
+
+## Run a device scenario
+
+The example app can run a scripted scenario from `example/src/scenarios`
+and send the result to your terminal. First install a Debug build of the
+example app on a booted simulator or emulator, and keep Metro running.
+
+1. Start the collector in a second terminal or in the background. It
+   serves one scenario, waits for one result, and prints the result as
+   JSON.
+
+   ```bash
+   node scripts/scenario.mjs --platform ios --name harness-smoke --out result.json
+   ```
+
+   Use `--platform android` for the Android emulator. Pass scenario
+   parameters with `--params '<json>'`. The collector exits 0 when the
+   scenario passed, 1 when it failed, 2 when no result arrives before
+   `--timeout` (120 seconds by default), and 3 on bad arguments or when
+   its port is busy.
+
+2. Wait until the collector's port accepts connections. The port is 8099
+   for iOS and 8098 for Android.
+
+   ```bash
+   until nc -z 127.0.0.1 8099; do sleep 1; done
+   ```
+
+3. Relaunch the app. At startup the app asks the collector for a scenario
+   once, and the collector answers only the first request. Start a new
+   collector for each run.
+
+   iOS simulator:
+
+   ```bash
+   xcrun simctl terminate booted trackplayer.example; xcrun simctl launch booted trackplayer.example
+   ```
+
+   Android emulator:
+
+   ```bash
+   adb reverse tcp:8098 tcp:8098 && adb shell am force-stop trackplayer.example && adb shell am start -n trackplayer.example/.MainActivity
+   ```
+
+While the scenario runs, the app shows one line of status text, such as
+`scenario harness-smoke: passed`. If no collector is running, the app
+starts normally.
+
+To add a scenario, add it to a registry file in `example/src/scenarios`.
+A scenario calls `setupPlayer` itself.
