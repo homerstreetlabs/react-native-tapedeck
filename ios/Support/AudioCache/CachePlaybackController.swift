@@ -50,14 +50,10 @@ public final class CachePlaybackController {
     // the same item.
     private var lastSwappedKey: String?
 
-    /// Test-only override for the resolved `AVPlayer`. Set exclusively by
-    /// `_testInjectAVPlayer`; nil in production, where `avPlayer` reads
-    /// through to the vendored wrapper.
-    private var overrideAVPlayer: AVPlayer?
-
-    /// The underlying `AVPlayer` we front with the cache.
+    /// The underlying `AVPlayer`, read to tell whether its current item is
+    /// already cache-fronted.
     private var avPlayer: AVPlayer? {
-        overrideAVPlayer ?? player?.underlyingAVPlayer
+        player?.underlyingAVPlayer
     }
 
     public init(player: QueuedAudioPlayer, cache: AudioCache) {
@@ -166,12 +162,6 @@ extension CachePlaybackController {
     /// `QueuedAudioPlayer` queue.
     func _testHandleCurrentItemChanged(item: AudioItem?) {
         handleCurrentItemChanged(item: item)
-    }
-
-    /// Test-only: inject a fake AVPlayer instead of resolving the real
-    /// one through the vendored wrapper.
-    func _testInjectAVPlayer(_ player: AVPlayer) {
-        overrideAVPlayer = player
     }
 
     /// Test-only: peek the strong delegate map.
