@@ -13,8 +13,7 @@ module.exports = {
         podspecPath: __dirname + '/react-native-audio-player.podspec',
       },
       android: {
-        sourceDir: __dirname + '/android',
-        libraryName: 'react-native-audio-player',
+        sourceDir: 'android',
         packageImportPath: 'import com.anojht.audioplayer.TrackPlayerPackage;',
         packageInstance: 'new TrackPlayerPackage()',
       },

@@ -2,12 +2,9 @@ const path = require('path');
 
 const libRoot = path.join(__dirname, '..');
 
-// Scoped npm names break both CocoaPods (splits on '/') and Gradle
-// (derives ':anojht_react-native-audio-player' as the project name).
-//
-// iOS fix: override podspecPath so CocoaPods finds the unscoped podspec.
-// Android fix: disable autolinking here — settings.gradle manually
-// includes ':react-native-audio-player' with the correct projectDir.
+// CocoaPods splits scoped npm names on '/', so iOS points at the unscoped
+// podspec. Android autolinks the library as
+// ':anojht_react-native-audio-player'.
 module.exports = {
   project: {
     ios: {
@@ -21,7 +18,6 @@ module.exports = {
         ios: {
           podspecPath: path.join(libRoot, 'react-native-audio-player.podspec'),
         },
-        android: null,
       },
     },
   },
