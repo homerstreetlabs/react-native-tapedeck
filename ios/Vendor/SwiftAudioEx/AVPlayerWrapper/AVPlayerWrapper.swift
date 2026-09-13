@@ -536,7 +536,9 @@ extension AVPlayerWrapper: AVPlayerObserverDelegate {
                 self.state = .buffering
             }
         case .playing:
-            self.state = .playing
+            if self.asset != nil {
+                self.state = .playing
+            }
         @unknown default:
             break
         }
@@ -558,7 +560,9 @@ extension AVPlayerWrapper: AVPlayerTimeObserverDelegate {
     // MARK: - AVPlayerTimeObserverDelegate
     
     func audioDidStart() {
-        state = .playing
+        if asset != nil {
+            state = .playing
+        }
     }
     
     func timeEvent(time: CMTime) {
