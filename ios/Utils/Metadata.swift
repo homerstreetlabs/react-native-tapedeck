@@ -53,6 +53,9 @@ struct Metadata {
         // Cancel any in-flight download only when we know we're about
         // to either replace it or explicitly clear it.
         currentImageTask?.cancel()
+        // `play()` resends the artwork the lock screen already shows, so
+        // removing the image here would blank it on every play.
+        let artworkRequest = player.nowPlayingInfoController.beginArtworkRequest(clearingArtwork: false)
 
         // A nil `value` is an empty artwork string — same outcome as no
         // artwork at all: clear it rather than handing URLSession the
@@ -63,13 +66,13 @@ struct Metadata {
                     let artwork = MPMediaItemArtwork(boundsSize: image.size, requestHandler: { (size) -> UIImage in
                         return image
                     })
-                    player?.nowPlayingInfoController.set(keyValue: MediaItemProperty.artwork(artwork))
+                    player?.nowPlayingInfoController.set(artwork: artwork, forRequest: artworkRequest)
                 }
             })
 
             currentImageTask?.resume()
         } else {
-            player.nowPlayingInfoController.set(keyValue: MediaItemProperty.artwork(nil))
+            player.nowPlayingInfoController.set(artwork: nil, forRequest: artworkRequest)
         }
     }
 }

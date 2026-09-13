@@ -103,7 +103,7 @@ public struct FeedbackCommand: RemoteCommandProtocol {
     }
 }
 
-public enum RemoteCommand: CustomStringConvertible {
+public enum RemoteCommand: CustomStringConvertible, Equatable {
 
     case play
     

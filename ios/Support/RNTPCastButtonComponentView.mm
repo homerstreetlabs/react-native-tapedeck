@@ -73,21 +73,26 @@ using namespace facebook::react;
     self.hidden = YES;
 #endif
 #ifdef RNAP_CAST_ENABLED
+    // `contentView` is nil until it is assigned, so the button gets its own
+    // container. Constraints to `self` would not survive Fabric moving
+    // subviews into its container view.
+    UIView *container = [[UIView alloc] initWithFrame:self.bounds];
     _button = [[GCKUICastButton alloc] initWithFrame:self.bounds];
     _button.tintColor = [UIColor whiteColor];
     _button.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.contentView addSubview:_button];
+    [container addSubview:_button];
 
     // Default size matches the Paper view manager (24 pt) and the
     // codegen spec's `WithDefault<Int32, 24>`.
     _widthConstraint = [_button.widthAnchor constraintEqualToConstant:24.0];
     _heightConstraint = [_button.heightAnchor constraintEqualToConstant:24.0];
     [NSLayoutConstraint activateConstraints:@[
-      [_button.centerXAnchor constraintEqualToAnchor:self.contentView.centerXAnchor],
-      [_button.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+      [_button.centerXAnchor constraintEqualToAnchor:container.centerXAnchor],
+      [_button.centerYAnchor constraintEqualToAnchor:container.centerYAnchor],
       _widthConstraint,
       _heightConstraint,
     ]];
+    self.contentView = container;
 #endif // RNAP_CAST_ENABLED
   }
   return self;

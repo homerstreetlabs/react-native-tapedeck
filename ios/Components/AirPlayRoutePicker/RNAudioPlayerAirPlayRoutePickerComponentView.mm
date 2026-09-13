@@ -54,18 +54,9 @@ using namespace facebook::react;
       // library is well above iOS 11, so this branch is defensive.
       _routePickerView = [AVRoutePickerView new];
     }
-    // Use autoresizing mask instead of Auto Layout constraints. The
-    // route picker is a fixed-size icon view and Fabric's contentView
-    // is not guaranteed to be fully wired at initWithFrame: time, so
-    // constraining anchors to contentView's anchors can fail with
-    // "Location anchors require being paired" if contentView's
-    // anchors aren't valid yet. Autoresizing mask sidesteps Auto
-    // Layout entirely.
-    _routePickerView.frame = self.contentView.bounds;
-    _routePickerView.translatesAutoresizingMaskIntoConstraints = YES;
-    _routePickerView.autoresizingMask =
-        UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [self.contentView addSubview:_routePickerView];
+    // `contentView` is nil until it is assigned. Fabric adds the content
+    // view and sizes it to the component on layout.
+    self.contentView = _routePickerView;
   }
   return self;
 }
