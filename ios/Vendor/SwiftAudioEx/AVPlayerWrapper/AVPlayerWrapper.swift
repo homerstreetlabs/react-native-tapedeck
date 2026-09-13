@@ -214,6 +214,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         state = .stopped
         clearCurrentItem()
         playWhenReady = false
+        waitForStateCallbacks()
     }
     
     func seek(to seconds: TimeInterval) {
@@ -381,6 +382,17 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         clearCurrentItem()
         url = nil
         state = .idle
+        waitForStateCallbacks()
+    }
+
+    /// [react-native-audio-player] Returns after the state changes made so
+    /// far have reached the delegate: the barriers already submitted run
+    /// first and queue their callbacks, and this then waits for those. The
+    /// delegate takes `QueueManager`'s lock, so a caller must not hold that
+    /// lock or run on `stateQueue` or `stateCallbackQueue`.
+    private func waitForStateCallbacks() {
+        stateQueue.sync {}
+        stateCallbackQueue.sync {}
     }
 
     func reload(startFromCurrentTime: Bool) {
