@@ -47,9 +47,26 @@ describe('iOS sync getters read after pending calls', () => {
     );
   });
 
-  it('drops the unbridged async getQueue', () => {
+  it.each([
+    'getActiveTrackIndex',
+    'getPlayWhenReady',
+    'getProgress',
+    'getQueue',
+  ])('drops the unbridged async %s', (getter) => {
     const swift = repoFile('ios', 'TrackPlayer.swift');
-    expect(swift).not.toMatch(/public func getQueue\(resolve:/);
+    expect(swift).not.toMatch(new RegExp(`public func ${getter}\\(resolve:`));
+    expect(mm).not.toMatch(new RegExp(`${getter}WithResolve:`));
+  });
+});
+
+describe('iOS setQueue', () => {
+  it('resolves nothing, matching Promise<void>', () => {
+    const swift = repoFile('ios', 'TrackPlayer.swift');
+    const fn = extract(
+      swift,
+      /public func setQueue\(\s*trackDicts:[\s\S]*?\n {4}\}/
+    );
+    expect(fn).toMatch(/player\.add\(items: tracks\)\s*resolve\(NSNull\(\)\)/);
   });
 });
 
