@@ -35,9 +35,9 @@ onPan(({ deltaX }) => {
 
 ## Why this is fine to call frequently
 
-The values come from in-memory **mirrors** that the native side keeps fresh:
+Each platform answers from in-memory state:
 
-- **iOS** reads `QueuedAudioPlayer` Swift properties directly (`player.currentTime`, `player.duration`, `player.bufferedPosition`, `player.items`, `player.playerState`, `player.playWhenReady`, `player.currentIndex`). No AVPlayer dispatch.
+- **iOS** reads `QueuedAudioPlayer` Swift properties (`player.currentTime`, `player.duration`, `player.bufferedPosition`, `player.items`, `player.playerState`, `player.playWhenReady`, `player.currentIndex`). Each getter reads with `dispatch_sync` on TrackPlayer's serial method queue, which also runs every other TrackPlayer call. A getter therefore returns after every call JS already made, so a sync `getQueue()` right after `setQueue()` sees the new queue, with or without `await`. While TrackPlayer calls are still queued, the JS thread waits for them to finish.
 - **Android** maintains `@Volatile` mirrors on `MusicModule` that are updated by the existing kotlin-audio event flows (`playWhenReadyChange`, `audioItemTransition`, `stateChange`) plus a 250 ms main-thread position tick while the service is bound. Write paths that mutate the queue (`add` / `remove` / `move` / `setQueue` / `reset` / `load` / `removeUpcomingTracks`) write-through the queue mirror so a sync `getQueue()` immediately after the mutation sees the new state.
 - **Web** reads straight off the `HTMLMediaElement` properties.
 
