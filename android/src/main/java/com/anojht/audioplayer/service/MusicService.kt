@@ -1169,6 +1169,11 @@ class MusicService : HeadlessJsMediaService() {
     }
 
     @MainThread
+    fun startPlaybackServiceTask() {
+        startTask(getTaskConfig(null))
+    }
+
+    @MainThread
     override fun onBind(intent: Intent?): IBinder? {
         val intentAction = intent?.action
         Timber.d("intentAction = $intentAction")

@@ -231,6 +231,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             // AudioRouteChanged event have current data. Idempotent.
             audioRouteMonitor.start()
 
+            musicService.startPlaybackServiceTask()
             pendingSetupPromises.forEach { it.resolve(null) }
             pendingSetupPromises.clear()
         }
