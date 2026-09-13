@@ -26,7 +26,7 @@ This command generates static content into the `build` directory and can be serv
 
 ### Deployment (GitHub Pages)
 
-The site is deployed to GitHub Pages via the `publish-docs` workflow on push to `main` (when `docs/**` or the workflow file change). The site is published to the `gh-pages` branch.
+The site is deployed to GitHub Pages with `yarn deploy`, which publishes to the `gh-pages` branch.
 
 **Repo setup:** In GitHub go to **Settings → Pages → Build and deployment**: Source = **Deploy from a branch**, Branch = **gh-pages**, Folder = **/ (root)**. The site will be available at:
 

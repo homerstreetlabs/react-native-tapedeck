@@ -133,6 +133,4 @@ currently part of the GitHub Actions matrix. The library-side unit test
 `src/__tests__/typedEvents.test.ts` covers the JS contract (no
 `NativeEventEmitter` constructor at module load, ref-count parity,
 typed-payload delivery) and runs on every PR via `yarn test`. Adding a
-detox / maestro pass for the smoke screen is tracked as a follow-up — the
-self-hosted iOS runner can host it once we have appetite for the
-maintenance cost.
+detox / maestro pass for the smoke screen is tracked as a follow-up.
