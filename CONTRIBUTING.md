@@ -147,8 +147,9 @@ The example app can run a scripted scenario from `example/src/scenarios`
 and send the result to your terminal. First install a Debug build of the
 example app on a booted simulator or emulator, and keep Metro running.
 
-1. Start the collector. It serves one scenario, waits for one result, and
-   prints the result as JSON.
+1. Start the collector in a second terminal or in the background. It
+   serves one scenario, waits for one result, and prints the result as
+   JSON.
 
    ```bash
    node scripts/scenario.mjs --platform ios --name harness-smoke --out result.json
@@ -157,9 +158,19 @@ example app on a booted simulator or emulator, and keep Metro running.
    Use `--platform android` for the Android emulator. Pass scenario
    parameters with `--params '<json>'`. The collector exits 0 when the
    scenario passed, 1 when it failed, 2 when no result arrives before
-   `--timeout` (120 seconds by default), and 3 on bad arguments.
+   `--timeout` (120 seconds by default), and 3 on bad arguments or when
+   its port is busy.
 
-2. Relaunch the app. At startup the app asks the collector for a scenario.
+2. Wait until the collector's port accepts connections. The port is 8099
+   for iOS and 8098 for Android.
+
+   ```bash
+   until nc -z 127.0.0.1 8099; do sleep 1; done
+   ```
+
+3. Relaunch the app. At startup the app asks the collector for a scenario
+   once, and the collector answers only the first request. Start a new
+   collector for each run.
 
    iOS simulator:
 
