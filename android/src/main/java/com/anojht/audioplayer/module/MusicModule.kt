@@ -91,7 +91,8 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     private lateinit var browser: MediaBrowser
     private var playerOptions: Bundle? = null
     private var isServiceBound = false
-    private var playerSetUpPromise: Promise? = null
+    private var isSetupRequested = false
+    private val pendingSetupPromises = mutableListOf<Promise>()
     private val scope = MainScope()
     private lateinit var musicService: MusicService
     private val context = reactContext
@@ -204,7 +205,6 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
                 val binder: MusicService.MusicBinder = service as MusicService.MusicBinder
                 musicService = binder.service
                 musicService.setupPlayer(playerOptions)
-                playerSetUpPromise?.resolve(null)
             }
 
             isServiceBound = true
@@ -230,6 +230,9 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             // Start watching audio device changes so getAudioRoute and the
             // AudioRouteChanged event have current data. Idempotent.
             audioRouteMonitor.start()
+
+            pendingSetupPromises.forEach { it.resolve(null) }
+            pendingSetupPromises.clear()
         }
     }
 
@@ -542,19 +545,16 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
-    override fun setupPlayer(data: ReadableMap?, promise: Promise) {
+    override fun setupPlayer(data: ReadableMap?, promise: Promise) = launchInScope {
         if (isServiceBound) {
-            promise.reject(
-                "player_already_initialized",
-                "The player has already been initialized via setupPlayer."
-            )
-            return
+            promise.resolve(null)
+            return@launchInScope
         }
+        pendingSetupPromises.add(promise)
+        if (isSetupRequested) return@launchInScope
+        isSetupRequested = true
 
-        val bundledData = Arguments.toBundle(data)
-
-        playerSetUpPromise = promise
-        playerOptions = bundledData
+        playerOptions = Arguments.toBundle(data)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.registerReceiver(
@@ -579,7 +579,9 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             }
         } catch (exception: Exception) {
             Timber.w(exception, "Could not initialize service")
-            throw exception
+            isSetupRequested = false
+            pendingSetupPromises.forEach { rejectWithException(it, exception) }
+            pendingSetupPromises.clear()
         }
     }
 
