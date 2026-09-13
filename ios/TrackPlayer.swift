@@ -645,9 +645,17 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         resolve(NSNull())
     }
 
+    /// Returns whether playback was requested, so the bridge shows CarPlay's
+    /// Now Playing template only when there is an item to play.
     @objc
-    public func play(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        if (rejectWhenNotInitialized(reject: reject)) { return }
+    public func play(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) -> Bool {
+        if (rejectWhenNotInitialized(reject: reject)) { return false }
+        // An empty queue is a no-op. Setting `playWhenReady` here would
+        // start the next `add()` without a `play()`.
+        guard let track = player.currentItem as? Track else {
+            resolve(NSNull())
+            return false
+        }
         // Eagerly push the active item's metadata to MPNowPlayingInfoCenter
         // before kicking playback. `automaticallyUpdateNowPlayingInfo`
         // publishes via a delegate callback that fires asynchronously
@@ -655,13 +663,8 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         // iOS querying the info center as the lock screen first appears.
         // Pushing it synchronously here means the lock-screen controls
         // appear populated on the very first play instead of needing
-        // a second tap. Safe to no-op when there's no active item.
-        let index = player.currentIndex
-        if (index >= 0 && index < player.items.count) {
-            if let track = player.items[index] as? Track {
-                Metadata.update(for: player, with: track.toObject())
-            }
-        }
+        // a second tap.
+        Metadata.update(for: player, with: track.toObject())
         // `liveResumeBehavior: 'live-edge'` — catch a live stream up to
         // what's on air before resuming, instead of replaying the audio
         // buffered while we were paused. Hooking `play()` rather than
@@ -673,6 +676,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         }
         player.play()
         resolve(NSNull())
+        return true
     }
 
     @objc

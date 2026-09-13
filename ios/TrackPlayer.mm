@@ -248,12 +248,12 @@ RCT_EXPORT_MODULE()
 }
 
 - (void)play:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  [nativeTrackPlayer playWithResolve:resolve reject:reject];
-  // D2b: notify the CarPlay bridge so a connected scene delegate pushes
-  // `CPNowPlayingTemplate` onto its interface controller. Safe to fire
-  // unconditionally — the bridge no-ops when no scene is connected and
-  // the scene delegate's push is idempotent.
-  [[RNAudioPlayerCarPlayBridge sharedInstance] notifyPlaybackStarted];
+  if ([nativeTrackPlayer playWithResolve:resolve reject:reject]) {
+    // D2b: notify the CarPlay bridge so a connected scene delegate pushes
+    // `CPNowPlayingTemplate` onto its interface controller. The bridge
+    // no-ops when no scene is connected and the push is idempotent.
+    [[RNAudioPlayerCarPlayBridge sharedInstance] notifyPlaybackStarted];
+  }
 }
 
 - (void)remove:(nonnull NSArray *)indexes resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
