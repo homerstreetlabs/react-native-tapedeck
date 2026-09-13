@@ -889,14 +889,6 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     }
 
     @objc
-    public func getQueue(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        if (rejectWhenNotInitialized(reject: reject)) { return }
-
-        let serializedQueue = player.items.map { ($0 as! Track).toObject() }
-        resolve(serializedQueue)
-    }
-
-    @objc
     public func setQueue(
         trackDicts: [[String: Any]],
         resolve: RCTPromiseResolveBlock,
@@ -996,8 +988,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     }
 
     /// Synchronous queue snapshot. Iterates `player.items` and calls
-    /// `Track.toObject()` on each — same serialization the async
-    /// `getQueue` uses.
+    /// `Track.toObject()` on each.
     @objc
     public func getQueueSync() -> NSArray {
         if (!hasInitialized) {

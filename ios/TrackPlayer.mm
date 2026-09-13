@@ -50,6 +50,7 @@ extern NSString * const RNAudioPlayerCarPlayPlayItemNotification;
 
 @implementation TrackPlayer {
   NativeTrackPlayerImpl *nativeTrackPlayer;
+  dispatch_queue_t _methodQueue;
   __weak id<RNTPCastBridgeProtocol> _castBridge; // strong ref held by +sharedInstance; we hold weak.
 }
 
@@ -58,6 +59,7 @@ RCT_EXPORT_MODULE()
 - (instancetype) init {
   self = [super init];
   if (self) {
+    _methodQueue = dispatch_queue_create("com.anojht.audioplayer.trackplayer", DISPATCH_QUEUE_SERIAL);
     nativeTrackPlayer = [NativeTrackPlayerImpl new];
     // Critical: Register ourselves as the Objective-C bridge's event emitter
     nativeTrackPlayer.delegate = self;
@@ -131,6 +133,33 @@ RCT_EXPORT_MODULE()
   return NO;
 }
 
+// A private serial queue rather than the TurboModule queue shared with
+// other modules, so a sync getter waits only behind TrackPlayer's own
+// calls. No block on this queue may wait on the main or JS thread: the
+// main thread can wait on JS, and JS may be waiting here in a getter.
+- (dispatch_queue_t)methodQueue {
+  return _methodQueue;
+}
+
+// Runs a sync getter after every call JS already dispatched to this
+// module, so `setQueue(q); getQueue()` without an `await` reads `q`. The
+// not-initialized NSException is rethrown on the JS thread instead of
+// unwinding through libdispatch.
+- (id)readAfterPendingCalls:(id (^)(void))read {
+  __block id result = nil;
+  __block NSException *exception = nil;
+  dispatch_sync(_methodQueue, ^{
+    @try {
+      result = read();
+    } @catch (NSException *e) {
+      exception = e;
+    }
+  });
+  if (exception) {
+    @throw exception;
+  }
+  return result;
+}
 
 - (void)add:(nonnull NSArray *)tracks insertBeforeIndex:(nonnull NSNumber *)insertBeforeIndex resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
   [nativeTrackPlayer addWithTrackDicts:tracks before:insertBeforeIndex resolve:resolve reject:reject];
@@ -145,9 +174,11 @@ RCT_EXPORT_MODULE()
 }
 
 - (id)getActiveTrackIndex {
-  // Synchronous TurboModule getter (A.1.a). Returns NSNumber or NSNull —
-  // both bridge to JS (number | null) without crossing a dispatch boundary.
-  return [nativeTrackPlayer getActiveTrackIndexSync];
+  // Synchronous TurboModule getter (A.1.a). Returns NSNumber or NSNull,
+  // which bridge to JS as number | null.
+  return [self readAfterPendingCalls:^id {
+    return [self->nativeTrackPlayer getActiveTrackIndexSync];
+  }];
 }
 
 - (nonnull facebook::react::ModuleConstants<JS::NativeTrackPlayer::Constants::Builder>)getConstants {
@@ -155,9 +186,10 @@ RCT_EXPORT_MODULE()
 }
 
 - (NSNumber *)getPlayWhenReady {
-  // Synchronous TurboModule getter (A.1.a). Reads `player.playWhenReady`
-  // directly off the QueuedAudioPlayer Swift property — no dispatch.
-  return [nativeTrackPlayer getPlayWhenReadySync];
+  // Synchronous TurboModule getter (A.1.a). Reads `player.playWhenReady`.
+  return [self readAfterPendingCalls:^id {
+    return [self->nativeTrackPlayer getPlayWhenReadySync];
+  }];
 }
 
 - (void)getPlaybackState:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
@@ -166,20 +198,25 @@ RCT_EXPORT_MODULE()
 
 - (NSDictionary *)getProgress {
   // Synchronous TurboModule getter. Reads currentTime / duration /
-  // bufferedPosition off the QueuedAudioPlayer Swift properties — no
-  // AVPlayer dispatch.
-  return [nativeTrackPlayer getProgressSync];
+  // bufferedPosition off the QueuedAudioPlayer Swift properties.
+  return [self readAfterPendingCalls:^id {
+    return [self->nativeTrackPlayer getProgressSync];
+  }];
 }
 
 - (NSArray *)getQueue {
   // Synchronous queue snapshot. Iterates player.items and serialises
-  // each Track via toObject() — same shape the async variant produced.
-  return [nativeTrackPlayer getQueueSync];
+  // each Track via toObject().
+  return [self readAfterPendingCalls:^id {
+    return [self->nativeTrackPlayer getQueueSync];
+  }];
 }
 
 - (NSNumber *)isPlaying {
   // Synchronous TurboModule getter. Returns true iff playerState == .playing.
-  return [nativeTrackPlayer isPlayingSync];
+  return [self readAfterPendingCalls:^id {
+    return [self->nativeTrackPlayer isPlayingSync];
+  }];
 }
 
 - (void)getRate:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
