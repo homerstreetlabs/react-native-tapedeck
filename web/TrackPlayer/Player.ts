@@ -140,8 +140,8 @@ export class Player {
    */
   public async load(track: Track) {
     if (!this.player) throw new SetupNotCalledError();
-    await this.player.load(track.url as string);
     this.current = track;
+    await this.player.load(track.url as string);
   }
 
   public async retry() {

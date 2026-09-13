@@ -17,7 +17,7 @@ import type {
 } from '../src/interfaces';
 import { Event } from '../src/constants/Event';
 import { State } from '../src/constants/State';
-import { PlaylistPlayer, RepeatMode } from './TrackPlayer';
+import { PlaylistPlayer, RepeatMode, type ActiveTrack } from './TrackPlayer';
 import { SetupNotCalledError } from './TrackPlayer/SetupNotCalledError';
 
 export class TrackPlayerModule extends PlaylistPlayer implements Spec {
@@ -25,6 +25,8 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   protected progressUpdateEventInterval: NodeJS.Timeout | undefined;
   /** @see PlayerOptions.liveResumeBehavior */
   protected resumeLiveAtEdge = false;
+  /** A `seekTo()` made while stopped, applied when `play()` reloads that track. */
+  private stoppedSeek?: { track: Track; position: number };
 
   public getConstants() {
     return {
@@ -97,11 +99,30 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
    * paused. Browser and OS media controls reach here through the Media
    * Session play handler that `Player` registers.
    */
-  public play() {
+  public async play() {
+    if (!this.element) throw new SetupNotCalledError();
+    if (this.current === undefined) {
+      if (this.currentIndex === undefined) return;
+      const track = this.playlist[this.currentIndex];
+      const seek = this.stoppedSeek;
+      this.stoppedSeek = undefined;
+      this.playWhenReady = true;
+      return this.goToIndex(
+        this.currentIndex,
+        seek && seek.track === track ? seek.position : undefined
+      );
+    }
     if (this.resumeLiveAtEdge) {
       this.seekToLiveEdge();
     }
     return super.play();
+  }
+
+  public async stop() {
+    await super.stop();
+    this.stoppedSeek = undefined;
+    this.playWhenReady = false;
+    this.state = { state: State.Stopped };
   }
 
   protected setupProgressUpdates(interval?: number) {
@@ -155,22 +176,36 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   }
 
   public async setPlayWhenReady(pwr: boolean): Promise<boolean> {
-    this.playWhenReady = pwr;
+    if (pwr) {
+      await this.play();
+    } else {
+      this.playWhenReady = false;
+    }
     return this.playWhenReady;
   }
 
   public async load(track: Track) {
     if (!this.element) throw new SetupNotCalledError();
-    const lastTrack = this.current;
-    const lastPosition = this.element.currentTime;
+    if (this.currentIndex === undefined) {
+      this.playlist.push(track);
+      this.currentIndex = this.playlist.length - 1;
+    } else {
+      this.playlist[this.currentIndex] = track;
+    }
+    this.reportActiveTrack();
     await super.load(track);
+  }
 
+  protected onActiveTrackChanged(last?: ActiveTrack) {
     this.emitter.emit(Event.PlaybackActiveTrackChanged, {
-      lastTrack,
-      lastPosition,
-      lastIndex: this.lastIndex,
+      lastTrack: last?.track,
+      lastPosition: this.element?.currentTime ?? 0,
+      lastIndex: last?.index,
       index: this.currentIndex,
-      track,
+      track:
+        this.currentIndex === undefined
+          ? undefined
+          : this.playlist[this.currentIndex],
     });
   }
 
@@ -242,12 +277,16 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   }
 
   public async setQueue(queue: Track[]) {
-    await this.stop();
+    await super.stop();
     this.playlist = queue;
+    this.currentIndex = queue.length > 0 ? 0 : undefined;
+    this.reportActiveTrack();
   }
 
   public async getActiveTrack(): Promise<Track | undefined> {
-    return this.current;
+    return this.currentIndex === undefined
+      ? undefined
+      : this.playlist[this.currentIndex];
   }
 
   public getActiveTrackIndex(): number | null {
@@ -272,6 +311,13 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     return super.seekBy(seconds);
   }
   public async seekTo(seconds: number) {
+    if (this.current === undefined && this.currentIndex !== undefined) {
+      this.stoppedSeek = {
+        track: this.playlist[this.currentIndex]!,
+        position: seconds,
+      };
+      return;
+    }
     return super.seekTo(seconds);
   }
   public async seekToLiveEdge() {
