@@ -138,4 +138,5 @@ detox / maestro pass for the smoke screen is tracked as a follow-up.
 CI runs on GitHub-hosted runners, and each job runs only when the paths
 it depends on change. Draft PRs skip CI, so open PRs as drafts while
 iterating and mark them ready once the change is verified locally. The
-iOS job bills about 10x a Linux job.
+iOS job bills about 10x a Linux job. Run `scripts/ci-minutes.sh` to see
+this month's billed minutes.
