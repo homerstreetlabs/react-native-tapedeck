@@ -387,7 +387,23 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
             seek(to: time)
         }
     }
-    
+
+    /// [react-native-audio-player] Plays `item` in place of the item being
+    /// loaded or played, the way the cold-load completion installs its own
+    /// item. The cache and preload controllers swap items in out of band.
+    func replaceCurrentItem(with item: AVPlayerItem) {
+        stopObservingAVPlayerItem()
+        asset?.cancelLoading()
+        // A cold-load completion already queued compares against `asset`
+        // and bails. The deferred probe targets the cancelled cold asset.
+        asset = item.asset
+        pendingMetadataAsset = nil
+        self.item = item
+        avPlayer.replaceCurrentItem(with: item)
+        startObservingAVPlayer(item: item)
+        applyAVPlayerRate()
+    }
+
     // MARK: - Util
 
     private func clearCurrentItem() {

@@ -87,20 +87,11 @@ public final class PreloadSwapInController {
             lastSwappedURL = nil
             return
         }
-        guard let avPlayer = avPlayer else { return }
+        guard avPlayer != nil, let wrapper = player?.wrapper as? AVPlayerWrapper else { return }
 
-        cancelInFlightColdLoad()
-
-        avPlayer.replaceCurrentItem(with: warmItem)
+        wrapper.replaceCurrentItem(with: warmItem)
         lastSwappedURL = url
         preloader.evictWarmItem(forURL: url)
-    }
-
-    /// Cancel the wrapper's in-flight cold load, if any, so the async key
-    /// load we are about to supersede stops fetching. No-op when there is
-    /// no asset in flight.
-    private func cancelInFlightColdLoad() {
-        player?.underlyingAsset?.cancelLoading()
     }
 
     private func resolveURL(for item: AudioItem) -> URL? {

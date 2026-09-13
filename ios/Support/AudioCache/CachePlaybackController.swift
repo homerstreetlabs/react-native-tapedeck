@@ -148,16 +148,8 @@ public final class CachePlaybackController {
         asset.resourceLoader.setDelegate(delegate, queue: DispatchQueue(label: "com.rnap.audiocache.loader.\(AudioCache.hash(key))"))
 
         let newItem = AVPlayerItem(asset: asset)
-        cancelInFlightColdLoad()
-        avPlayer.replaceCurrentItem(with: newItem)
+        (player?.wrapper as? AVPlayerWrapper)?.replaceCurrentItem(with: newItem)
         lastSwappedKey = key
-    }
-
-    /// Cancel the wrapper's in-flight cold load, if any, so the async key
-    /// load we are about to supersede stops fetching. No-op when there is
-    /// no asset in flight.
-    private func cancelInFlightColdLoad() {
-        player?.underlyingAsset?.cancelLoading()
     }
 
     private func resolveURL(for item: AudioItem) -> URL? {
