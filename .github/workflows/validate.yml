@@ -48,6 +48,7 @@ jobs:
               - '.editorconfig'
               - '.gitignore'
               - 'tsconfig.json'
+              - 'tsconfig.web.json'
               - 'eslint.config.mjs'
               - 'babel.config.js'
               - 'src/**'
