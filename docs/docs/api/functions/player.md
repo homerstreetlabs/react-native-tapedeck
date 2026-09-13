@@ -4,6 +4,10 @@
 
 Accepts a [`PlayerOptions`](../objects/player-options.md) object.
 
+A repeat call, including one made while setup is still running, resolves when
+the first setup does and ignores its options. In development it also logs a
+warning.
+
 ## `updateOptions(options)`
 
 Accepts a [`UpdateOptions`](../objects/update-options.md) object. Updates
@@ -17,6 +21,10 @@ Parameters other than those listed below will not be applied.
 
 Plays or resumes the current track.
 
+After `stop()`, `play()` restarts the current track from the beginning. If you
+call `seekTo()` after `stop()`, playback starts from that position instead. On
+web, `play()` with an empty queue does nothing.
+
 ## `pause()`
 
 Pauses the current track.
@@ -25,7 +33,8 @@ Pauses the current track.
 
 Stops playback. Behavior is the same as `TrackPlayer.pause()` where
 `playWhenReady` becomes `false`, but instead of just pausing playback, the item
-is unloaded.
+is unloaded. The queue and the current track are kept, so a later `play()`
+restarts the current track.
 
 This function causes any further loading / buffering to stop.
 
