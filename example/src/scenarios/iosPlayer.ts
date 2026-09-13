@@ -179,6 +179,46 @@ export const scenarios: Record<string, Scenario> = {
     );
   },
 
+  // params: { urls: [first, second], iterations }. From a playing or ready
+  // item, two skips back to back and then a poll of every sync getter. A
+  // wedged TrackPlayer queue freezes the JS thread inside the poll, so no
+  // result arrives.
+  'ios-n8-skip-while-loading-getters-respond': async (t) => {
+    const [first, second] = t.params.urls as [string, string];
+    const iterations = Number(t.params.iterations ?? 120);
+    await setup(t);
+    const queue = Array.from({ length: 20 }, (_, i) => {
+      const url = i % 2 === 0 ? first : second;
+      return track(
+        `n8-skip-${i}`,
+        `${url}${url.includes('?') ? '&' : '?'}item=${i}`
+      );
+    });
+    await t.step('setQueue', () => TrackPlayer.setQueue(queue));
+    await t.step('repeat queue', () =>
+      TrackPlayer.setRepeatMode(RepeatMode.Queue)
+    );
+    await actThenState(t, 'play', () => TrackPlayer.play(), State.Playing);
+    const pending: Promise<void>[] = [];
+    let slowestMs = 0;
+    for (let i = 0; i < iterations; i++) {
+      pending.push(TrackPlayer.skipToNext(), TrackPlayer.skipToNext());
+      const startedAt = performance.now();
+      TrackPlayer.getQueue();
+      TrackPlayer.getActiveTrackIndex();
+      TrackPlayer.getPlayWhenReady();
+      TrackPlayer.getProgress();
+      TrackPlayer.isPlaying();
+      slowestMs = Math.max(slowestMs, performance.now() - startedAt);
+      await t.wait(i % 5 === 4 ? 400 : 60);
+    }
+    await t.step('await every skip', () => Promise.all(pending));
+    t.log('slowest poll of the five sync getters (ms)', slowestMs);
+    t.check('every getter poll returned within 1 s', slowestMs < 1_000, {
+      slowestMs,
+    });
+  },
+
   'ios-n6-play-empty-queue-is-noop': async (t) => {
     await setup(t);
     await t.step('play on an empty queue', () => TrackPlayer.play());

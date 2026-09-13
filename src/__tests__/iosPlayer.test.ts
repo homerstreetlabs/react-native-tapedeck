@@ -59,6 +59,28 @@ describe('iOS sync getters read after pending calls', () => {
   });
 });
 
+describe('iOS wrapper state callbacks', () => {
+  const wrapper = repoFile(
+    'ios/Vendor/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift'
+  );
+
+  it('run on a serial queue after the state barrier', () => {
+    expect(wrapper).toMatch(
+      /stateCallbackQueue = DispatchQueue\(\s*label: "[^"]*"\s*\)/
+    );
+    const setter = extract(
+      wrapper,
+      /var state: AVPlayerWrapperState \{[\s\S]*?\n {4}\}/
+    );
+    const barrier = extract(
+      setter,
+      /stateQueue\.async\(flags: \.barrier\)[\s\S]*?\n {12}\}/
+    );
+    expect(barrier).toMatch(/stateCallbackQueue\.async/);
+    expect(barrier).not.toMatch(/self\.delegate\?\.AVWrapper\(didChangeState:/);
+  });
+});
+
 describe('iOS setQueue', () => {
   it('resolves nothing, matching Promise<void>', () => {
     const swift = repoFile('ios', 'TrackPlayer.swift');
