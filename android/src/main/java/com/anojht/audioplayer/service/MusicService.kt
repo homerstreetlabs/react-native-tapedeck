@@ -492,13 +492,12 @@ class MusicService : HeadlessJsMediaService() {
         // buffered while paused.
         //
         // This covers play originating from JS (including a `RemotePlay`
-        // handler that calls `TrackPlayer.play()`). It does NOT cover
-        // media-session play on its own: Android Auto, the notification
-        // shade and Bluetooth buttons are served by
-        // `InnerForwardingPlayer.play()`, which delegates to JS rather
-        // than calling through here. That override snaps to the live
-        // edge itself for exactly that reason. The seek is idempotent,
-        // so both firing is fine.
+        // handler that calls `TrackPlayer.play()`). Android Auto and the
+        // notification shade are served by `InnerForwardingPlayer.play()`,
+        // which snaps itself because it does not call through here. The
+        // seek is idempotent, so a JS round-trip that snaps again is fine.
+        // Bluetooth and headset play keys go through `onMediaKeyEvent()`,
+        // which only emits to JS.
         if (resumeLiveAtEdge) {
             player.seekToLiveEdge()
         }

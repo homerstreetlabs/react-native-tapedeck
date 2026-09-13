@@ -125,12 +125,13 @@ describe('native branches (source-level pins)', () => {
     expect(snap![0]).toMatch(/activeTrackIsLive/);
   });
 
-  it('Android seekToLiveEdge checks isCurrentMediaItemLive', () => {
+  it('Android seekToLiveEdge requires the isLiveStream flag and a live window', () => {
     const kt = repoFile(
       'android/src/main/java/com/anojht/kotlinaudio/players/BaseAudioPlayer.kt'
     );
     const fn = kt.match(/open fun seekToLiveEdge\(\)[\s\S]*?\n {4}\}/m);
     expect(fn).not.toBeNull();
+    expect(fn![0]).toMatch(/isLiveStream/);
     expect(fn![0]).toMatch(/isCurrentMediaItemLive/);
     expect(fn![0]).toMatch(/seekToDefaultPosition\(\)/);
   });

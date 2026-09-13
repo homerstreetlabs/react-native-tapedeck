@@ -94,8 +94,8 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   /**
    * `liveResumeBehavior: 'live-edge'` — catch a live stream up to what's
    * on air before resuming, rather than replaying audio buffered while
-   * paused. Hooking `play()` covers media-key and Media Session play
-   * too, since those route through here.
+   * paused. Browser and OS media controls reach here through the Media
+   * Session play handler that `Player` registers.
    */
   public play() {
     if (this.resumeLiveAtEdge) {

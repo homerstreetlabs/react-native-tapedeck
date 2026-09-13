@@ -667,10 +667,10 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         Metadata.update(for: player, with: track.toObject())
         // `liveResumeBehavior: 'live-edge'` — catch a live stream up to
         // what's on air before resuming, instead of replaying the audio
-        // buffered while we were paused. Hooking `play()` rather than
-        // the individual remote commands means this covers every play
-        // surface (lock screen, Control Center, CarPlay, headphone
-        // controls), since they all funnel through here.
+        // buffered while we were paused. Remote play commands (lock screen,
+        // Control Center, CarPlay, headphones) only emit `RemotePlay`. The
+        // app's handler then calls `play()` or `setPlayWhenReady(true)`,
+        // and both snap.
         if (resumeLiveAtEdge) {
             snapToLiveEdgeIfLive()
         }
@@ -690,6 +690,9 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     @objc
     public func setPlayWhenReady(playWhenReady: Bool, resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         if (rejectWhenNotInitialized(reject: reject)) { return }
+        if (playWhenReady && resumeLiveAtEdge) {
+            snapToLiveEdgeIfLive()
+        }
         player.playWhenReady = playWhenReady
         resolve(NSNull())
     }
