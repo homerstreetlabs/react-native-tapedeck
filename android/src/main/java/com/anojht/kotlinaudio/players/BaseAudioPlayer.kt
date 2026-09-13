@@ -228,7 +228,16 @@ abstract class BaseAudioPlayer internal constructor(
             exoPlayer.skipSilenceEnabled = value
         }
 
+    /** Set by [stop] and cleared by a seek, so a seek while stopped wins. */
+    private var restartOnPlay = false
+
     fun play() {
+        // stop() keeps the position, so restart the item from its default
+        // position: the start, or the live edge for a live window.
+        if (restartOnPlay && playerState == AudioPlayerState.STOPPED && currentItem != null) {
+            exoPlayer.seekToDefaultPosition()
+        }
+        restartOnPlay = false
         exoPlayer.play()
         if (currentItem != null) {
             exoPlayer.prepare()
@@ -253,6 +262,7 @@ abstract class BaseAudioPlayer internal constructor(
     @CallSuper
     open fun stop() {
         playerState = AudioPlayerState.STOPPED
+        restartOnPlay = true
         exoPlayer.playWhenReady = false
         exoPlayer.stop()
     }
@@ -283,11 +293,13 @@ abstract class BaseAudioPlayer internal constructor(
     }
 
     open fun seek(duration: Long, unit: TimeUnit) {
+        restartOnPlay = false
         val positionMs = TimeUnit.MILLISECONDS.convert(duration, unit)
         exoPlayer.seekTo(positionMs)
     }
 
     open fun seekBy(offset: Long, unit: TimeUnit) {
+        restartOnPlay = false
         val positionMs = exoPlayer.currentPosition + TimeUnit.MILLISECONDS.convert(offset, unit)
         exoPlayer.seekTo(positionMs)
     }
