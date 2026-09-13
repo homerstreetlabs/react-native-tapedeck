@@ -42,12 +42,12 @@ pkg_name_unscoped="${pkg_name##*/}"
 swift_header_underscore="${pkg_name_unscoped//-/_}-Swift.h"
 
 section "1. Merge-conflict markers"
-if grep -rn "<<<<<<<\|>>>>>>> " \
-    --include="*.ts" --include="*.tsx" --include="*.js" --include="*.jsx" \
-    --include="*.kt" --include="*.swift" --include="*.mm" --include="*.m" --include="*.h" \
-    --include="*.json" --include="*.podspec" --include="*.gradle" --include="*.yaml" --include="*.yml" \
-    --include="*.md" \
-    . 2>/dev/null \
+if git grep -n "<<<<<<<\|>>>>>>> " -- \
+    '*.ts' '*.tsx' '*.js' '*.jsx' \
+    '*.kt' '*.swift' '*.mm' '*.m' '*.h' \
+    '*.json' '*.podspec' '*.gradle' '*.yaml' '*.yml' \
+    '*.md' \
+    2>/dev/null \
     | grep -v node_modules | grep -v "^\.git/" | grep -v "\.yarn/releases" | grep -v "\.claude/worktrees" >&2 ; then
   fail "Found merge-conflict markers above"
 else
@@ -60,11 +60,9 @@ old_names_pattern='react_native_track_player\|react-native-track-player'
 #   - doc-link references to upstream (anojht.github.io/react-native-track-player)
 #   - Apache-2.0 modification notices (// Modified … for react-native-track-player: …)
 #   - upstream-original comment headers in vendored files (// react-native-track-player)
-stale=$(grep -rn "$old_names_pattern" \
-    --include="*.ts" --include="*.tsx" --include="*.js" --include="*.kt" \
-    --include="*.swift" --include="*.mm" --include="*.m" --include="*.h" \
-    --include="*.podspec" --include="*.gradle" \
-    src/ ios/ android/src/main/java/com/anojht/audioplayer example/ web/ react-native-audio-player.podspec 2>/dev/null \
+stale=$(git grep -n "$old_names_pattern" -- \
+    {src,ios,android/src/main/java/com/anojht/audioplayer,example,web}/'*'.{ts,tsx,js,kt,swift,mm,m,h,podspec,gradle} \
+    react-native-audio-player.podspec 2>/dev/null \
     | grep -v "Modified.*for react-native-track-player" \
     | grep -v "^[^:]*//[[:space:]]*react-native-track-player[[:space:]]*$" || true)
 if [ -n "$stale" ]; then
