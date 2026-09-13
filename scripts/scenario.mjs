@@ -8,8 +8,8 @@ const PORTS = new Map([
   ['android', 8098],
   ['web', 8097],
 ]);
-const USAGE =
-  "Usage: node scripts/scenario.mjs --platform <ios|android|web> --name <scenario> [--params '<json>'] [--timeout <seconds>] [--out <file>]";
+const USAGE = `Usage: node scripts/scenario.mjs --platform <ios|android|web> --name <scenario> [--params '<json>'] [--timeout <seconds>] [--out <file>]
+Exits 0 when the scenario passed, 1 when it failed, 2 on timeout, and 3 on bad arguments or a port in use.`;
 
 function usageError(message) {
   console.error(`${message}\n${USAGE}`);
@@ -70,9 +70,17 @@ async function report(body) {
   process.exit(result.passed === true ? 0 : 1);
 }
 
+let served = false;
+
 const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   if (req.method === 'GET' && req.url === '/scenario') {
+    if (served) {
+      console.error(`Answered 204, ${options.name} was already served`);
+      res.writeHead(204).end();
+      return;
+    }
+    served = true;
     console.error(`Served ${options.name}`);
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(scenario);
   } else if (req.method === 'POST' && req.url === '/result') {

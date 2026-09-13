@@ -22,6 +22,18 @@ const PORTS: Record<ScenarioPlatform, number> = {
   android: 8098,
   web: 8097,
 };
+const UNSUPPORTED_EVENTS: Partial<Record<ScenarioPlatform, readonly Event[]>> =
+  {
+    ios: [
+      Event.PlayerError,
+      Event.PlaybackResume,
+      Event.RemoteSetRating,
+      Event.RemotePlaySearch,
+      Event.RemoteSkip,
+      Event.AndroidConnectorConnected,
+      Event.AndroidConnectorDisconnected,
+    ],
+  };
 const PROBE_TIMEOUT_MS = 300;
 const EVENT_TIMEOUT_MS = 5_000;
 
@@ -80,7 +92,9 @@ async function probe(): Promise<ScenarioLaunch | null> {
     console.log(`[scenario] no scenario after ${Date.now() - startedAt} ms`);
     return null;
   }
-  const scenario = scenarios[request.name];
+  const scenario = Object.hasOwn(scenarios, request.name)
+    ? scenarios[request.name]
+    : undefined;
   if (!scenario) {
     postResult(platform, unknownScenarioResult(platform, request.name)).catch(
       (error) => console.warn('[scenario] result not delivered', error)
@@ -135,13 +149,16 @@ async function runScenario(
   const logs: LogRecord[] = [];
   const eventWaiters = new Set<(recorded: RecordedEvent) => void>();
 
-  const subscriptions = Object.values(Event).map((event) =>
-    TrackPlayer.addEventListener(event, (payload: unknown) => {
-      const recorded = { event, atMs: elapsed(), payload };
-      events.push(recorded);
-      eventWaiters.forEach((waiter) => waiter(recorded));
-    })
-  );
+  const unsupported = UNSUPPORTED_EVENTS[platform] ?? [];
+  const subscriptions = Object.values(Event)
+    .filter((event) => !unsupported.includes(event))
+    .map((event) =>
+      TrackPlayer.addEventListener(event, (payload: unknown) => {
+        const recorded = { event, atMs: elapsed(), payload };
+        events.push(recorded);
+        eventWaiters.forEach((waiter) => waiter(recorded));
+      })
+    );
 
   const context: ScenarioContext = {
     platform,
