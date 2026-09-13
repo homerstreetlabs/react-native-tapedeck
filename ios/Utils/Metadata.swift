@@ -53,7 +53,8 @@ struct Metadata {
         // Cancel any in-flight download only when we know we're about
         // to either replace it or explicitly clear it.
         currentImageTask?.cancel()
-        // Keep the current image until the new one arrives.
+        // `play()` resends the artwork the lock screen already shows, so
+        // removing the image here would blank it on every play.
         let artworkRequest = player.nowPlayingInfoController.beginArtworkRequest(clearingArtwork: false)
 
         // A nil `value` is an empty artwork string — same outcome as no

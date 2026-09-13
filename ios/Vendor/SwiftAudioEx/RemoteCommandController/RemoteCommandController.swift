@@ -30,8 +30,10 @@ public class RemoteCommandController {
         center = remoteCommandCenter
     }
     
-    /// Item loads call this from several queues. It changes the command
-    /// center only on main, and it skips a command set that has not changed.
+    /// Item loads call this from several queues, and `enabledCommands` and
+    /// `commandTargetPointers` have no lock, so the work runs on main. Each
+    /// skip passes the same commands, and re-targeting them would leave every
+    /// command without a target between the remove and the add.
     internal func enable(commands: [RemoteCommand]) {
         DispatchQueue.main.async {
             guard commands != self.enabledCommands else { return }

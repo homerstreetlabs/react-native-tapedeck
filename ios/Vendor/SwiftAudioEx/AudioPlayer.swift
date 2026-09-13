@@ -245,8 +245,8 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
             if (automaticallyUpdateNowPlayingInfo) {
                 // Reset playback values without updating, because that will happen in
                 // the loadNowPlayingMetaValues call straight after. Rate and elapsed
-                // time stay present: a skip that lands while the wrapper is already
-                // loading gets no state change to publish them again.
+                // time stay present, because a skip that lands while the wrapper is
+                // already loading gets no state change to publish them again.
                 nowPlayingInfoController.setWithoutUpdate(keyValues: [
                     MediaItemProperty.duration(nil),
                     NowPlayingInfoProperty.playbackRate(wrapper.playWhenReady ? Double(wrapper.rate) : 0),
