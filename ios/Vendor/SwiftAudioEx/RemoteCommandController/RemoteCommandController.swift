@@ -30,14 +30,19 @@ public class RemoteCommandController {
         center = remoteCommandCenter
     }
     
+    /// Item loads call this from several queues. It changes the command
+    /// center only on main, and it skips a command set that has not changed.
     internal func enable(commands: [RemoteCommand]) {
-        let commandsToDisable = enabledCommands.filter { command in
-            !commands.contains(where: { $0.description == command.description })
-        }
+        DispatchQueue.main.async {
+            guard commands != self.enabledCommands else { return }
+            let commandsToDisable = self.enabledCommands.filter { command in
+                !commands.contains(where: { $0.description == command.description })
+            }
 
-        enabledCommands = commands
-        commands.forEach { self.enable(command: $0) }
-        disable(commands: commandsToDisable)
+            self.enabledCommands = commands
+            commands.forEach { self.enable(command: $0) }
+            self.disable(commands: commandsToDisable)
+        }
     }
     
     internal func disable(commands: [RemoteCommand]) {
