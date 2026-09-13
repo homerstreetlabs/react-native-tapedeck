@@ -120,11 +120,18 @@ export interface PlayerOptions {
    *   rather than replaying buffered audio.
    *
    * Only tracks marked {@link TrackMetadataBase.isLiveStream} are
-   * affected; on-demand tracks always resume by position.
+   * affected; on-demand tracks always resume by position. On Android the
+   * stream must also report a live window. One exception: on Android,
+   * `play()` after `stop()` restarts a live window at its live edge
+   * whether or not the track is marked.
    *
-   * This applies to *every* play trigger, including the ones your JS
-   * never sees directly: the lock screen, the notification, Android
-   * Auto, CarPlay, and web media keys.
+   * `play()` and `setPlayWhenReady(true)` snap, except on Android while
+   * casting. The Android notification,
+   * Android Auto, and web media keys snap without your code. The iOS lock
+   * screen, Control Center, CarPlay, and Android headset and Bluetooth
+   * keys only emit `RemotePlay` or `RemotePlayPause`, so they snap when
+   * your handler calls `play()` or `setPlayWhenReady(true)`. When iOS
+   * resumes playback on its own after an interruption, it does not snap.
    *
    * Call {@link seekToLiveEdge} instead if you want to snap to the
    * live edge on demand without changing resume behaviour.
