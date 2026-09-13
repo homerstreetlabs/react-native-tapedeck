@@ -355,6 +355,7 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
      */
     public func loadNowPlayingMetaValues() {
         guard let item = currentItem else { return }
+        let artworkRequest = nowPlayingInfoController.beginArtworkRequest(clearingArtwork: true)
 
         var values: [NowPlayingInfoKeyValue] = [
             MediaItemProperty.artist(item.getArtist()),
@@ -372,7 +373,7 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
             values.append(MediaItemProperty.duration(declared))
         }
         nowPlayingInfoController.set(keyValues: values)
-        loadArtwork(forItem: item)
+        loadArtwork(forItem: item, request: artworkRequest)
     }
 
     /**
@@ -427,14 +428,12 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
         )
     }
 
-    private func loadArtwork(forItem item: AudioItem) {
+    private func loadArtwork(forItem item: AudioItem, request: UUID) {
         item.getArtwork { (image) in
-            if let image = image {
-                let artwork = MPMediaItemArtwork(boundsSize: image.size, requestHandler: { _ in image })
-                self.nowPlayingInfoController.set(keyValue: MediaItemProperty.artwork(artwork))
-            } else {
-                self.nowPlayingInfoController.set(keyValue: MediaItemProperty.artwork(nil))
+            let artwork = image.map { image in
+                MPMediaItemArtwork(boundsSize: image.size, requestHandler: { _ in image })
             }
+            self.nowPlayingInfoController.set(artwork: artwork, forRequest: request)
         }
     }
 

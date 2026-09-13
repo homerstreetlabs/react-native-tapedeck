@@ -17,6 +17,7 @@ public class NowPlayingInfoController: NowPlayingInfoControllerProtocol {
     private(set) var infoCenter: NowPlayingInfoCenter
     private(set) var info: [String: Any] = [:]
     private var infoChangedAt = ProcessInfo.processInfo.systemUptime
+    private var artworkRequest: UUID?
     
     public required init() {
         infoCenter = MPNowPlayingInfoCenter.default()
@@ -54,6 +55,26 @@ public class NowPlayingInfoController: NowPlayingInfoControllerProtocol {
             self.update()
         }
     }
+
+    public func beginArtworkRequest(clearingArtwork: Bool) -> UUID {
+        let request = UUID()
+        infoQueue.async(flags: .barrier) { [weak self] in
+            guard let self = self else { return }
+            self.artworkRequest = request
+            if clearingArtwork {
+                self.merge([MediaItemProperty.artwork(nil)])
+            }
+        }
+        return request
+    }
+
+    public func set(artwork: MPMediaItemArtwork?, forRequest request: UUID) {
+        infoQueue.async(flags: .barrier) { [weak self] in
+            guard let self = self, self.artworkRequest == request else { return }
+            self.merge([MediaItemProperty.artwork(artwork)])
+            self.update()
+        }
+    }
    
     private func update() {
         infoCenter.nowPlayingInfo = info
@@ -63,6 +84,7 @@ public class NowPlayingInfoController: NowPlayingInfoControllerProtocol {
         infoQueue.async(flags: .barrier) { [weak self] in
             guard let self = self else { return }
             self.info = [:]
+            self.artworkRequest = nil
             self.infoCenter.nowPlayingInfo = nil
         }
     }
