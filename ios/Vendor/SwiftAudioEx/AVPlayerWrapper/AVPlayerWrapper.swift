@@ -51,6 +51,14 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         label: "AVPlayerWrapper.stateQueue",
         attributes: .concurrent
     )
+    /// [react-native-audio-player] Delivers state changes in the order the
+    /// `stateQueue` barriers made them, but outside those barriers. The
+    /// delegate reads the queue's current item under `QueueManager`'s lock,
+    /// and a queue call can hold that lock while it waits in `state`'s
+    /// getter for a pending barrier.
+    fileprivate let stateCallbackQueue = DispatchQueue(
+        label: "AVPlayerWrapper.stateCallbackQueue"
+    )
 
     public init() {
         playerTimeObserver = AVPlayerTimeObserver(periodicObserverTimeInterval: timeEventFrequency.getTime())
@@ -83,7 +91,9 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
                 let currentState = self._state
                 if (currentState != newValue) {
                     self._state = newValue
-                    self.delegate?.AVWrapper(didChangeState: newValue)
+                    self.stateCallbackQueue.async { [weak self] in
+                        self?.delegate?.AVWrapper(didChangeState: newValue)
+                    }
                 }
             }
         }
