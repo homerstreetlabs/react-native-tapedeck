@@ -85,7 +85,9 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   }
 
   public async setupPlayer(options?: PlayerOptions) {
-    this.resumeLiveAtEdge = options?.liveResumeBehavior === 'live-edge';
+    if (!this.setupPromise) {
+      this.resumeLiveAtEdge = options?.liveResumeBehavior === 'live-edge';
+    }
     return super.setupPlayer();
   }
 

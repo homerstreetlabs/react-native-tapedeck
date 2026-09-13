@@ -117,8 +117,15 @@ describe('Preloading API (B3) — JS layer', () => {
     });
 
     it('omitting cellularPreload leaves the option unset (default = false on native)', async () => {
-      await setupPlayer({});
-      const calls = mockNative.setupPlayer.mock.calls;
+      // setupPlayer() runs native setup once per module, so load a fresh one.
+      let freshSetupPlayer!: typeof setupPlayer;
+      let native!: { setupPlayer: jest.Mock };
+      jest.isolateModules(() => {
+        freshSetupPlayer = require('../trackPlayer').setupPlayer;
+        native = require('react-native').__mockNative;
+      });
+      await freshSetupPlayer({});
+      const calls = native.setupPlayer.mock.calls;
       expect(calls.length).toBeGreaterThan(0);
       const call = calls[0]?.[0];
       expect(call).not.toHaveProperty('cellularPreload');

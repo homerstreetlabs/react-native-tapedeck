@@ -209,7 +209,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     @objc(setupPlayer:resolver:rejecter:)
     public func setupPlayer(config: [String: Any], resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         if hasInitialized {
-            reject("player_already_initialized", "The player has already been initialized via setupPlayer.", nil)
+            resolve(NSNull())
             return
         }
 

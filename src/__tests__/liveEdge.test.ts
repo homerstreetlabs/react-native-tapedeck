@@ -79,8 +79,15 @@ describe('PlayerOptions.liveResumeBehavior', () => {
   });
 
   it('does not invent the option when caller omits it', async () => {
-    await setupPlayer({});
-    const arg = RN.__mockNative.setupPlayer.mock.calls[0][0];
+    // setupPlayer() runs native setup once per module, so load a fresh one.
+    let freshSetupPlayer!: typeof setupPlayer;
+    let native!: { setupPlayer: jest.Mock };
+    jest.isolateModules(() => {
+      freshSetupPlayer = require('../trackPlayer').setupPlayer;
+      native = require('react-native').__mockNative;
+    });
+    await freshSetupPlayer({});
+    const arg = native.setupPlayer.mock.calls[0][0];
     // Must not default to 'live-edge' — that would silently change
     // resume behaviour for every existing app playing live audio.
     expect(arg.liveResumeBehavior).toBeUndefined();
