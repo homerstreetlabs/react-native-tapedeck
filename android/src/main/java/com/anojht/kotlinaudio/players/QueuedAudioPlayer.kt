@@ -7,7 +7,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import com.anojht.kotlinaudio.models.*
 import java.util.*
-import kotlin.math.max
 import kotlin.math.min
 
 class QueuedAudioPlayer(
@@ -202,7 +201,7 @@ class QueuedAudioPlayer(
         exoPlayer.moveMediaItem(fromIndex, toIndex)
         val item = queue[fromIndex]
         queue.removeAt(fromIndex)
-        queue.add(max(0, min(items.size, if (toIndex > fromIndex) toIndex else toIndex - 1)), item)
+        queue.add(min(toIndex, queue.size), item)
     }
 
     /**
