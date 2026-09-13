@@ -34,7 +34,7 @@ const UNSUPPORTED_EVENTS: Partial<Record<ScenarioPlatform, readonly Event[]>> =
       Event.AndroidConnectorDisconnected,
     ],
   };
-const PROBE_TIMEOUT_MS = 300;
+const PROBE_TIMEOUT_MS = 2_000;
 const EVENT_TIMEOUT_MS = 5_000;
 
 interface ScenarioLaunch {
