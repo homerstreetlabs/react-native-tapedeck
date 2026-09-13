@@ -30,8 +30,8 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     // underlying AVPlayer. While SwiftAudioEx was a separate module
     // those were unreachable at any access level, so all three used
     // `Mirror` reflection instead; vendoring makes honest access
-    // possible. Exposed through `AudioPlayer.underlyingAVPlayer` /
-    // `underlyingAsset` rather than touched directly by callers.
+    // possible. Exposed through `AudioPlayer.underlyingAVPlayer` rather
+    // than touched directly by callers.
     internal var avPlayer = AVPlayer()
     private let playerObserver = AVPlayerObserver()
     internal let playerTimeObserver: AVPlayerTimeObserver

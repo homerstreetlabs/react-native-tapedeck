@@ -5,8 +5,8 @@
 //   - Synchronous TurboModule getters for getPlayWhenReady,
 //     getActiveTrackIndex, getProgress, getQueue, isPlaying. On
 //     Android the values come from volatile mirrors maintained by
-//     MusicModule; on iOS they read straight off QueuedAudioPlayer
-//     Swift properties (no AVPlayer dispatch).
+//     MusicModule; on iOS they read QueuedAudioPlayer Swift properties
+//     with dispatch_sync on the TrackPlayer method queue.
 //   - Typed re-export of `EventPayloadByEvent` alongside the codegen
 //     Spec interface so JS callers get fully-typed event payloads
 //     without going through NativeEventEmitter.
@@ -86,8 +86,8 @@ export interface Spec extends TurboModule {
    * queue (serialised Track dictionaries). On Android the snapshot is
    * maintained by MusicModule from the existing add / remove / move /
    * setQueue / audio-item-transition paths; on iOS it reads
-   * `player.items` directly. Throws if the player has not been
-   * initialised.
+   * `player.items` on the TrackPlayer method queue, after every call JS
+   * already made. Throws if the player has not been initialised.
    */
   getQueue(): UnsafeObject[];
   setRepeatMode(mode: number): Promise<number>;

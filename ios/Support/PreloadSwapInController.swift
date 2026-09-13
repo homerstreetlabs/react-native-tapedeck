@@ -8,26 +8,26 @@
 // round-trip.
 //
 // Architectural call: composition (not subclassing). We register an
-// `event.currentItem` listener on the existing player and swap the
-// underlying `AVPlayer`'s current item.
+// `event.currentItem` listener on the existing player and hand the warm
+// item to `AVPlayerWrapper.replaceCurrentItem(with:)`, which observes it
+// and applies the playback rate the way a cold load does.
 //
 // Access note: this used to walk `player -> wrapper -> avPlayer` with
 // Swift `Mirror` reflection, because SwiftAudioEx was a separate module
 // and both hops were internal/fileprivate — unreachable at any access
-// level. SwiftAudioEx is now vendored in-tree, so the same path is a
-// plain property read via `AudioPlayer.underlyingAVPlayer`.
+// level. SwiftAudioEx is now vendored in-tree, so the controller reaches
+// the wrapper with a plain cast.
 //
-// Failure semantics: `underlyingAVPlayer` is optional, so if it is ever
-// nil the swap-in becomes a no-op and SwiftAudioEx's cold path runs
-// unchanged. Apps that don't call `preloadNext` see zero behavioral
-// difference.
+// Failure semantics: if `player.wrapper` is not an `AVPlayerWrapper`, the
+// swap-in is a no-op and SwiftAudioEx's cold path runs unchanged. Apps
+// that don't call `preloadNext` see zero behavioral difference.
 //
 // Race with SwiftAudioEx's async asset load: SwiftAudioEx's
 // `AVPlayerWrapper.load()` kicks off `loadValuesAsynchronously(forKeys:)`
 // when `super.load(item:)` is invoked from `QueuedAudioPlayer
-// .onCurrentItemChanged()`. The completion handler eventually calls
-// `avPlayer.replaceCurrentItem(with: coldItem)`. We cancel that
-// in-flight load before swapping so the cold completion never fires.
+// .onCurrentItemChanged()`. `replaceCurrentItem(with:)` cancels that load
+// and adopts the warm item's asset, so a cold completion that is already
+// queued sees a different asset and bails.
 // Idempotency: we record the URL of the most recent swap-in and skip a
 // second swap for the same URL if the listener fires more than once
 // during a transient state.
@@ -40,17 +40,6 @@ public final class PreloadSwapInController {
     private weak var preloader: Preloader?
 
     private var lastSwappedURL: URL?
-
-    /// Test-only override for the resolved `AVPlayer`. Set exclusively by
-    /// `_testInjectAVPlayer` so unit tests can supply a fake without a
-    /// real player; nil in production, where `avPlayer` reads through to
-    /// the vendored wrapper.
-    private var overrideAVPlayer: AVPlayer?
-
-    /// The underlying `AVPlayer` we swap items into.
-    private var avPlayer: AVPlayer? {
-        overrideAVPlayer ?? player?.underlyingAVPlayer
-    }
 
     public init(player: QueuedAudioPlayer, preloader: Preloader) {
         self.player = player
@@ -87,7 +76,7 @@ public final class PreloadSwapInController {
             lastSwappedURL = nil
             return
         }
-        guard avPlayer != nil, let wrapper = player?.wrapper as? AVPlayerWrapper else { return }
+        guard let wrapper = player?.wrapper as? AVPlayerWrapper else { return }
 
         wrapper.replaceCurrentItem(with: warmItem)
         lastSwappedURL = url
@@ -114,12 +103,6 @@ extension PreloadSwapInController {
     /// without standing up a full `QueuedAudioPlayer` queue.
     func _testHandleCurrentItemChanged(item: AudioItem?) {
         handleCurrentItemChanged(item: item)
-    }
-
-    /// Test-only override: lets tests inject a fake AVPlayer instead of
-    /// resolving the real one through the vendored wrapper.
-    func _testInjectAVPlayer(_ player: AVPlayer) {
-        overrideAVPlayer = player
     }
 }
 #endif

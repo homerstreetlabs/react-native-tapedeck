@@ -94,16 +94,11 @@ public final class CachePlaybackController {
         if AudioCache.isStreamingManifest(url: url, trackType: (item as? Track)?.type) { return }
         // Live streams (Icecast / Shoutcast web radio): never cache.
         //
-        // Three reasons, any one of which is disqualifying:
+        // Two reasons, either one disqualifying:
         //  1. The stream is endless and has no Content-Length, which
         //     `CachingResourceLoaderDelegate` requires to stage bytes
         //     into the cache.
-        //  2. Swapping `AVPlayer.currentItem` out-of-band leaves
-        //     SwiftAudioEx's `AVPlayerItemMetadataOutput` bound to the
-        //     item it created, so ICY `StreamTitle` rotations stop
-        //     reaching `receiveTimedMetadata` — the inline "now playing"
-        //     title and artist freeze on the first song.
-        //  3. Caching a live stream is meaningless: the bytes are never
+        //  2. Caching a live stream is meaningless: the bytes are never
         //     replayed.
         if (item as? Track)?.isLiveStream == true { return }
 

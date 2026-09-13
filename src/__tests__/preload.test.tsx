@@ -8,7 +8,7 @@
 //
 // B3 swap-in follow-up (2026-05-10): the actual `replaceCurrentItem` swap-in
 // is unit-tested at the native layer via the `_testHandleCurrentItemChanged`
-// / `_testInjectAVPlayer` hooks on `PreloadSwapInController` (iOS) and
+// hook on `PreloadSwapInController` (iOS) and
 // the `PRELOAD_MAX_BUFFER_MS` / `PRELOAD_BACK_BUFFER_MS` constants on
 // `Buffer.kt` (Android). Both sets of hooks/constants are gated DEBUG /
 // `internal` so they don't widen the public API.
