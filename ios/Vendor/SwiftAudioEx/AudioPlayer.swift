@@ -244,11 +244,13 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
 
             if (automaticallyUpdateNowPlayingInfo) {
                 // Reset playback values without updating, because that will happen in
-                // the loadNowPlayingMetaValues call straight after:
+                // the loadNowPlayingMetaValues call straight after. Rate and elapsed
+                // time stay present: a skip that lands while the wrapper is already
+                // loading gets no state change to publish them again.
                 nowPlayingInfoController.setWithoutUpdate(keyValues: [
                     MediaItemProperty.duration(nil),
-                    NowPlayingInfoProperty.playbackRate(nil),
-                    NowPlayingInfoProperty.elapsedPlaybackTime(nil)
+                    NowPlayingInfoProperty.playbackRate(wrapper.playWhenReady ? Double(wrapper.rate) : 0),
+                    NowPlayingInfoProperty.elapsedPlaybackTime(0)
                 ])
                 loadNowPlayingMetaValues()
             }
@@ -458,6 +460,15 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
         case .ready, .loading, .playing, .paused:
             if (automaticallyUpdateNowPlayingInfo) {
                 updateNowPlayingPlaybackValues()
+            }
+        case .ended, .stopped, .failed:
+            // `playWhenReady` can still be true in these states, so the rate
+            // is 0 explicitly.
+            if (automaticallyUpdateNowPlayingInfo) {
+                nowPlayingInfoController.set(keyValues: [
+                    NowPlayingInfoProperty.playbackRate(0),
+                    NowPlayingInfoProperty.elapsedPlaybackTime(wrapper.currentTime)
+                ])
             }
         default: break
         }
