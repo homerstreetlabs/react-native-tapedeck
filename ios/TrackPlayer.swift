@@ -694,17 +694,10 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         resolve(NSNull())
     }
 
-    @objc
-    public func getPlayWhenReady(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        if (rejectWhenNotInitialized(reject: reject)) { return }
-        resolve(player.playWhenReady)
-    }
-
-    /// Synchronous variant of `getPlayWhenReady` (A.1.a). Returns the
-    /// in-memory `player.playWhenReady` Swift property — no dispatch,
-    /// no AVPlayer queue hop. Throws via `NSException` if the player
-    /// has not been initialized; the .mm bridge converts that into a
-    /// JS-thread exception so the sync TurboModule call fails loud.
+    /// Synchronous `getPlayWhenReady` (A.1.a). Returns the in-memory
+    /// `player.playWhenReady` Swift property. Throws via `NSException`
+    /// if the player has not been initialized; the .mm bridge rethrows
+    /// it on the JS thread so the sync TurboModule call fails loud.
     @objc
     public func getPlayWhenReadySync() -> NSNumber {
         if (!hasInitialized) {
@@ -911,7 +904,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         }
         player.clear()
         player.add(items: tracks)
-        resolve(index)
+        resolve(NSNull())
     }
 
     @objc
@@ -927,22 +920,9 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         }
     }
 
-    @objc
-    public func getActiveTrackIndex(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        if (rejectWhenNotInitialized(reject: reject)) { return }
-
-        let index = player.currentIndex
-        if index < 0 || index >= player.items.count {
-            resolve(NSNull())
-        } else {
-            resolve(index)
-        }
-    }
-
-    /// Synchronous variant of `getActiveTrackIndex` (A.1.a). Returns the
-    /// in-memory `player.currentIndex` (a Swift property on
-    /// `QueuedAudioPlayer`) wrapped in `NSNumber`, or `NSNull` when no
-    /// track is active. No AVPlayer dispatch.
+    /// Synchronous `getActiveTrackIndex` (A.1.a). Returns the in-memory
+    /// `player.currentIndex` (a Swift property on `QueuedAudioPlayer`)
+    /// wrapped in `NSNumber`, or `NSNull` when no track is active.
     @objc
     public func getActiveTrackIndexSync() -> NSObject {
         if (!hasInitialized) {
@@ -959,22 +939,11 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         return NSNumber(value: index)
     }
 
-    @objc
-    public func getProgress(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        if (rejectWhenNotInitialized(reject: reject)) { return }
-        resolve([
-            "position": player.currentTime,
-            "duration": player.duration,
-            "buffered": player.bufferedPosition
-        ])
-    }
-
-    /// Synchronous variant of `getProgress`. Reads `player.currentTime`,
-    /// `player.duration`, and `player.bufferedPosition` directly off the
-    /// Swift properties on `QueuedAudioPlayer` — no AVPlayer dispatch,
-    /// no main-thread hop. Throws via `NSException` when the player has
-    /// not been initialised; the .mm bridge converts that into a JS
-    /// exception.
+    /// Synchronous `getProgress`. Reads `player.currentTime`,
+    /// `player.duration`, and `player.bufferedPosition` off the Swift
+    /// properties on `QueuedAudioPlayer`. Throws via `NSException` when
+    /// the player has not been initialised; the .mm bridge rethrows it
+    /// on the JS thread.
     @objc
     public func getProgressSync() -> NSDictionary {
         if (!hasInitialized) {
