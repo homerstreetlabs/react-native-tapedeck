@@ -135,7 +135,9 @@ export interface PlayerOptions {
    *
    * The two calls are not interchangeable on an empty queue. `play()` does
    * nothing on iOS and web, while `setPlayWhenReady(true)` still latches
-   * `playWhenReady` on iOS and Android, and web ignores it.
+   * `playWhenReady` on iOS and Android, and web ignores it. On Android while
+   * casting, both calls go to the receiver, so a later `add()` does not start
+   * playing.
    *
    * Call {@link seekToLiveEdge} instead if you want to snap to the
    * live edge on demand without changing resume behaviour.

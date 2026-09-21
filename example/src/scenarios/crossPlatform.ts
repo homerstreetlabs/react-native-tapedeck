@@ -5,6 +5,8 @@ import TrackPlayer, {
   TrackType,
 } from '@anojht/react-native-audio-player';
 
+// @ts-expect-error – sure we can import this
+import pure from '../assets/resources/pure.m4a';
 import type { Scenario, ScenarioContext } from './types';
 
 // Media comes from a local HTTP server whose base URL is `params.media`. It
@@ -243,10 +245,43 @@ const stopThenPlay: Scenario = async (t) => {
   t.check('ended queue restarts at 0', replayed < 3, replayed);
 };
 
+// Android: play() on an empty queue latches playWhenReady, so the next add()
+// starts playing without a second play() call.
+const playEmptyQueueLatches: Scenario = async (t) => {
+  if (t.platform !== 'android') {
+    t.log('Android only');
+    return;
+  }
+  await t.step('setupPlayer', () => TrackPlayer.setupPlayer());
+  const queued = TrackPlayer.getQueue().length;
+  t.check('queue is empty', queued === 0, queued);
+  const latched = t.waitForEvent(
+    Event.PlaybackPlayWhenReadyChanged,
+    (payload) => payload.playWhenReady,
+    10_000
+  );
+  await t.step('play on an empty queue', () => TrackPlayer.play());
+  t.check('play latches playWhenReady', (await latched) !== undefined);
+  t.check('getPlayWhenReady is true', TrackPlayer.getPlayWhenReady());
+  const playing = t.waitForEvent(
+    Event.PlaybackState,
+    (payload) => payload.state === State.Playing,
+    30_000
+  );
+  await t.step('add one track', () =>
+    TrackPlayer.add({ url: pure, title: 'Empty queue' })
+  );
+  t.check(
+    'added track starts without a second play',
+    (await playing) !== undefined
+  );
+};
+
 export const scenarios: Record<string, Scenario> = {
   'cross-setup-player-repeat': setupPlayerRepeat,
   'cross-live-edge-set-play-when-ready': liveEdgeSetPlayWhenReady,
   'cross-live-edge-unmarked-stream': liveEdgeUnmarkedStream,
   'cross-live-edge-marked-on-demand': liveEdgeMarkedOnDemand,
   'cross-stop-then-play': stopThenPlay,
+  'cross-play-empty-queue-latches': playEmptyQueueLatches,
 };

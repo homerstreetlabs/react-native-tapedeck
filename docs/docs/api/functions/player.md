@@ -26,7 +26,8 @@ call `seekTo()` after `stop()`, playback starts from that position instead.
 
 On iOS and web, `play()` with an empty queue does nothing. On Android it
 latches `playWhenReady` instead, so the next `add()` starts playing without a
-further `play()` call.
+further `play()` call. On Android while casting, `play()` goes to the receiver,
+so the next `add()` does not start playing.
 
 ## `pause()`
 
@@ -129,9 +130,21 @@ Gets the current state of `playWhenReady`. **Synchronous**.
 
 ## `setPlayWhenReady(playWhenReady)`
 
-`TrackPlayer.setPlayWhenReady(false)` is the equivalent of `TrackPlayer.pause()`
-and `TrackPlayer.setPlayWhenReady(true)` is the equivalent of
-`TrackPlayer.play()`.
+Sets the `playWhenReady` flag.
+
+With a track in the queue, `setPlayWhenReady(true)` starts playback on iOS and
+Android. On Android after `stop()`, `setPlayWhenReady(true)` sets the flag
+without resuming playback. On web, `setPlayWhenReady(true)` calls `play()`.
+
+With a track in the queue, `setPlayWhenReady(false)` pauses playback on iOS and
+Android. On web, `setPlayWhenReady(false)` clears the flag without pausing
+playback.
+
+`setPlayWhenReady(true)` and `play()` are not interchangeable on an empty
+queue. `play()` does nothing on iOS and web, while `setPlayWhenReady(true)`
+still latches `playWhenReady` on iOS and Android, and web ignores it. On
+Android while casting, both calls go to the receiver, so a later `add()` does
+not start playing.
 
 | Param  | Type     | Description                       |
 | ------ | -------- | --------------------------------- |
