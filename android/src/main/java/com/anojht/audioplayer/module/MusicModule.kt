@@ -926,6 +926,9 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             // paused it at session-CONNECTED). Drive the receiver only.
             castBridge.setPlayWhenReady(playWhenReady)
         } else {
+            if (playWhenReady && musicService.resumeLiveAtEdge) {
+                musicService.seekToLiveEdge()
+            }
             musicService.playWhenReady = playWhenReady
         }
         callback.resolve(null)

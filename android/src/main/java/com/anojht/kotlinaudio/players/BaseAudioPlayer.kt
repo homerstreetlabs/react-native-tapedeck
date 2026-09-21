@@ -106,7 +106,7 @@ abstract class BaseAudioPlayer internal constructor(
      *
      * Mirrors `PlayerOptions.liveResumeBehavior === 'live-edge'`. Held
      * here as well as on the service because media-session play
-     * (Android Auto, notification, Bluetooth) is handled by
+     * (Android Auto, notification) is handled by
      * [InnerForwardingPlayer] and never passes through the service.
      */
     var resumeLiveAtEdge: Boolean = false
@@ -228,7 +228,16 @@ abstract class BaseAudioPlayer internal constructor(
             exoPlayer.skipSilenceEnabled = value
         }
 
+    /** Set by [stop] and cleared by a seek, so a seek while stopped wins. */
+    private var restartOnPlay = false
+
     fun play() {
+        // stop() keeps the position, so restart the item from its default
+        // position: the start, or the live edge for a live window.
+        if (restartOnPlay && playerState == AudioPlayerState.STOPPED && currentItem != null) {
+            exoPlayer.seekToDefaultPosition()
+        }
+        restartOnPlay = false
         exoPlayer.play()
         if (currentItem != null) {
             exoPlayer.prepare()
@@ -253,6 +262,7 @@ abstract class BaseAudioPlayer internal constructor(
     @CallSuper
     open fun stop() {
         playerState = AudioPlayerState.STOPPED
+        restartOnPlay = true
         exoPlayer.playWhenReady = false
         exoPlayer.stop()
     }
@@ -283,11 +293,13 @@ abstract class BaseAudioPlayer internal constructor(
     }
 
     open fun seek(duration: Long, unit: TimeUnit) {
+        restartOnPlay = false
         val positionMs = TimeUnit.MILLISECONDS.convert(duration, unit)
         exoPlayer.seekTo(positionMs)
     }
 
     open fun seekBy(offset: Long, unit: TimeUnit) {
+        restartOnPlay = false
         val positionMs = exoPlayer.currentPosition + TimeUnit.MILLISECONDS.convert(offset, unit)
         exoPlayer.seekTo(positionMs)
     }
@@ -297,9 +309,11 @@ abstract class BaseAudioPlayer internal constructor(
      *
      * For a live window ExoPlayer's "default position" *is* the live
      * edge, so [Player.seekToDefaultPosition] is the idiomatic way to
-     * catch up. No-op when the current item isn't live, so this is safe
-     * to call unconditionally. Playback state is preserved — seeking
-     * does not change `playWhenReady`.
+     * catch up. No-op unless the current item is marked `isLiveStream`
+     * and ExoPlayer reports a live window, so this is safe to call
+     * unconditionally. The window check keeps an on-demand item that is
+     * wrongly marked live from restarting at 0. Playback state is
+     * preserved — seeking does not change `playWhenReady`.
      *
      * Re-prepares after seeking: while paused, the live window keeps
      * advancing server-side until the buffer is stale or the source has
@@ -310,6 +324,7 @@ abstract class BaseAudioPlayer internal constructor(
      * @return true when a seek was issued.
      */
     open fun seekToLiveEdge(): Boolean {
+        if (currentItem?.options?.isLiveStream != true) return false
         if (!exoPlayer.isCurrentMediaItemLive) return false
         exoPlayer.seekToDefaultPosition()
         exoPlayer.prepare()
@@ -510,9 +525,11 @@ abstract class BaseAudioPlayer internal constructor(
 
         override fun play() {
             // Media-session surfaces (Android Auto, the notification
-            // shade, Bluetooth and headset buttons, Assistant) land
-            // here, and this override deliberately delegates the actual
-            // transport change to JS rather than driving ExoPlayer.
+            // shade, Assistant) land here, and this override deliberately
+            // delegates the actual transport change to JS rather than
+            // driving ExoPlayer. Bluetooth and headset play keys never
+            // reach here: `MusicService.onMediaKeyEvent` consumes them and
+            // emits to JS, where `play()` or `setPlayWhenReady(true)` snaps.
             //
             // That means `MusicService.play()` — which holds the
             // live-edge branch — is only reached if the app round-trips

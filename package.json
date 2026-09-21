@@ -57,7 +57,7 @@
     "example": "yarn workspace @anojht/react-native-audio-player-example",
     "example-expo": "yarn workspace @anojht/react-native-audio-player-example-expo",
     "test": "jest",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p tsconfig.web.json",
     "lint": "eslint src web --max-warnings=0",
     "format": "prettier --check src web",
     "format:fix": "prettier --write src web",

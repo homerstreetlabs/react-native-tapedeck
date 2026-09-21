@@ -4,12 +4,18 @@ import { State } from '../../src/constants/State';
 import type { Track } from '../../src/interfaces';
 import { RepeatMode } from './RepeatMode';
 
+export interface ActiveTrack {
+  index: number;
+  track: Track;
+}
+
 export class PlaylistPlayer extends Player {
   // TODO: use immer to make the `playlist` immutable
   protected playlist: Track[] = [];
-  protected lastIndex?: number;
-  protected _currentIndex?: number;
+  protected currentIndex?: number;
   protected repeatMode: RepeatMode = RepeatMode.Off;
+  /** The active track as of the last `onActiveTrackChanged` call. */
+  private reportedTrack?: ActiveTrack;
 
   protected async onStateUpdate(state: Exclude<State, State.Error>) {
     super.onStateUpdate(state);
@@ -50,13 +56,28 @@ export class PlaylistPlayer extends Player {
     console.warn('`onPlaylistEnded` is currently unimplemented');
   }
 
-  protected get currentIndex() {
-    return this._currentIndex;
+  /** Called when the active track changes, with the previous active track. */
+  protected onActiveTrackChanged(_last?: ActiveTrack) {}
+
+  /** Calls `onActiveTrackChanged` if the active track differs from the last one reported. */
+  protected reportActiveTrack() {
+    const index = this.currentIndex;
+    const track = index === undefined ? undefined : this.playlist[index];
+    const last = this.reportedTrack;
+    if (last?.index === index && last?.track === track) {
+      return;
+    }
+    this.reportedTrack =
+      index === undefined || track === undefined ? undefined : { index, track };
+    this.onActiveTrackChanged(last);
   }
 
-  protected set currentIndex(current: number | undefined) {
-    this.lastIndex = this.currentIndex;
-    this._currentIndex = current;
+  /** Moves the active index when a queue edit shifts the active track. */
+  private shiftCurrentIndex(index: number) {
+    this.currentIndex = index;
+    if (this.reportedTrack) {
+      this.reportedTrack = { index, track: this.reportedTrack.track };
+    }
   }
 
   protected async goToIndex(index: number, initialPosition?: number) {
@@ -66,9 +87,10 @@ export class PlaylistPlayer extends Player {
       throw new Error('playlist_exhausted');
     }
 
-    if (this.currentIndex !== index) {
+    if (this.currentIndex !== index || this.current !== track) {
       this.currentIndex = index;
-      await this.load(track);
+      this.reportActiveTrack();
+      await super.load(track);
     }
 
     if (initialPosition) {
@@ -83,6 +105,12 @@ export class PlaylistPlayer extends Player {
   public async add(tracks: Track[], insertBeforeIndex?: number) {
     if (insertBeforeIndex !== -1 && insertBeforeIndex !== undefined) {
       this.playlist.splice(insertBeforeIndex, 0, ...tracks);
+      if (
+        this.currentIndex !== undefined &&
+        insertBeforeIndex <= this.currentIndex
+      ) {
+        this.shiftCurrentIndex(this.currentIndex + tracks.length);
+      }
     } else {
       this.playlist.push(...tracks);
     }
@@ -130,41 +158,42 @@ export class PlaylistPlayer extends Player {
   }
 
   public async remove(indexes: number[]) {
-    const idxMap = indexes.reduce<Record<number, boolean>>((acc, elem) => {
-      acc[elem] = true;
-      return acc;
-    }, {});
-    let isCurrentRemoved = false;
-    this.playlist = this.playlist.filter((_track, idx) => {
-      const keep = !idxMap[idx];
+    const removed = new Set(indexes);
+    const current = this.currentIndex;
+    this.playlist = this.playlist.filter((_track, idx) => !removed.has(idx));
 
-      if (!keep && idx === this.currentIndex) {
-        isCurrentRemoved = true;
-      }
-
-      return keep;
-    });
-
-    if (this.currentIndex === undefined) {
+    if (current === undefined) {
       return;
     }
 
-    const hasItems = this.playlist.length > 0;
-    if (isCurrentRemoved && hasItems) {
-      await this.goToIndex(this.currentIndex % this.playlist.length);
-    } else if (isCurrentRemoved) {
-      await this.stop();
+    const index =
+      current - [...removed].filter((idx) => idx >= 0 && idx < current).length;
+    if (!removed.has(current)) {
+      if (index !== current) {
+        this.shiftCurrentIndex(index);
+      }
+      return;
     }
-  }
 
-  public async stop() {
-    await super.stop();
-    this.currentIndex = undefined;
+    if (this.playlist.length === 0) {
+      this.currentIndex = undefined;
+      this.reportActiveTrack();
+      if (this.current !== undefined) {
+        await this.stop();
+      }
+    } else if (this.current === undefined) {
+      this.currentIndex = index % this.playlist.length;
+      this.reportActiveTrack();
+    } else {
+      await this.goToIndex(index % this.playlist.length);
+    }
   }
 
   public async reset() {
     await this.stop();
     this.playlist = [];
+    this.currentIndex = undefined;
+    this.reportActiveTrack();
   }
 
   public async removeUpcomingTracks() {
@@ -173,35 +202,25 @@ export class PlaylistPlayer extends Player {
   }
 
   public async move(fromIndex: number, toIndex: number): Promise<void> {
-    if (!this.playlist[fromIndex]) {
+    const track = this.playlist[fromIndex];
+    if (!track) {
       throw new Error('index out of bounds');
     }
 
-    if (this.currentIndex === fromIndex) {
-      throw new Error('you cannot move the currently playing track');
-    }
-
-    if (this.currentIndex === toIndex) {
-      throw new Error('you cannot replace the currently playing track');
-    }
-
-    // calculate `currentIndex` after move
-    let shift: number | undefined;
-    if (this.currentIndex) {
-      if (fromIndex < this.currentIndex && toIndex > this.currentIndex) {
-        shift = -1;
-      } else if (fromIndex > this.currentIndex && toIndex < this.currentIndex) {
-        shift = 1;
-      }
-    }
-
-    // move the track
-    const fromItem = this.playlist[fromIndex];
     this.playlist.splice(fromIndex, 1);
-    this.playlist.splice(toIndex, 0, fromItem);
+    this.playlist.splice(toIndex, 0, track);
 
-    if (this.currentIndex && shift) {
-      this.currentIndex = this.currentIndex + shift;
+    const current = this.currentIndex;
+    if (current === undefined) {
+      return;
+    }
+    const to = Math.min(toIndex, this.playlist.length - 1);
+    if (fromIndex === current) {
+      this.shiftCurrentIndex(to);
+    } else if (fromIndex < current && to >= current) {
+      this.shiftCurrentIndex(current - 1);
+    } else if (fromIndex > current && to <= current) {
+      this.shiftCurrentIndex(current + 1);
     }
   }
 

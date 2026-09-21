@@ -161,13 +161,31 @@ function resolveTrackAssets(track: AddTrack) {
 
 // MARK: - General API
 
+let setupPromise: Promise<void> | undefined;
+
 /**
  * Initializes the player with the specified options.
+ *
+ * A repeat call, including one made while setup is still running, resolves
+ * when the first setup does and ignores its options. In development it also
+ * logs a warning.
  *
  * @param options The options to initialize the player with.
  */
 export async function setupPlayer(options: PlayerOptions = {}): Promise<void> {
-  return TrackPlayer.setupPlayer(options);
+  if (setupPromise) {
+    if (__DEV__) {
+      console.warn(
+        'TrackPlayer.setupPlayer() was called again. The player is already set up, so these options are ignored.'
+      );
+    }
+    return setupPromise;
+  }
+  setupPromise = TrackPlayer.setupPlayer(options).catch((error: unknown) => {
+    setupPromise = undefined;
+    throw error;
+  });
+  return setupPromise;
 }
 
 /**
@@ -498,8 +516,8 @@ export async function setRate(rate: number): Promise<void> {
  *
  * @param tracks The tracks to set as the queue.
  */
-export async function setQueue(tracks: Track[]): Promise<void> {
-  return TrackPlayer.setQueue(tracks);
+export async function setQueue(tracks: AddTrack[]): Promise<void> {
+  return TrackPlayer.setQueue(tracks.map(resolveTrackAssets));
 }
 
 /**

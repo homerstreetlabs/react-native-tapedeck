@@ -3,7 +3,7 @@ import type { PlaybackState, Progress, Track } from '../../src/interfaces';
 import { SetupNotCalledError } from './SetupNotCalledError';
 
 export class Player {
-  protected hasInitialized = false;
+  protected setupPromise?: Promise<void>;
   protected element?: HTMLMediaElement;
   protected player?: shaka.Player;
   protected _current?: Track = undefined;
@@ -34,16 +34,17 @@ export class Player {
     this._playWhenReady = pwr;
   }
 
-  async setupPlayer() {
+  public setupPlayer(): Promise<void> {
+    this.setupPromise ??= this.createPlayer().catch((error: unknown) => {
+      this.setupPromise = undefined;
+      throw error;
+    });
+    return this.setupPromise;
+  }
+
+  private async createPlayer() {
     // shaka only runs in a browser
     if (typeof window === 'undefined') return;
-    if (this.hasInitialized === true) {
-      // TODO: double check the structure of this error message
-      throw {
-        code: 'player_already_initialized',
-        message: 'The player has already been initialized via setupPlayer.',
-      };
-    }
 
     // @ts-ignore
     const shaka = (await import('shaka-player/dist/shaka-player.ui')).default;
@@ -101,10 +102,15 @@ export class Player {
       }
     });
 
+    // Browser and OS media controls call play() instead of playing the
+    // element directly, so liveResumeBehavior applies to them.
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.setActionHandler('play', () => this.play());
+    }
+
     // Attach player to the window to make it easy to access in the JS console.
     // @ts-ignore
     window.rntp = this.player;
-    this.hasInitialized = true;
   }
 
   /**
@@ -134,8 +140,8 @@ export class Player {
    */
   public async load(track: Track) {
     if (!this.player) throw new SetupNotCalledError();
-    await this.player.load(track.url as string);
     this.current = track;
+    await this.player.load(track.url as string);
   }
 
   public async retry() {
