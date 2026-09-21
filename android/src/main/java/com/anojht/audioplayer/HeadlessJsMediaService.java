@@ -28,6 +28,7 @@
  import com.facebook.react.ReactInstanceEventListener;
  import com.facebook.react.ReactNativeHost;
  import com.facebook.react.ReactApplication;
+ import java.lang.ref.WeakReference;
  import java.util.Set;
  import java.util.concurrent.CopyOnWriteArraySet;
 
@@ -50,15 +51,13 @@
    private final Set<Integer> mActiveTasks = new CopyOnWriteArraySet<>();
    public static @Nullable PowerManager.WakeLock sWakeLock;
 
-   private boolean initialized = false;
+   private static WeakReference<ReactContext> sTaskContext = new WeakReference<>(null);
 
    @Override
    public int onStartCommand(Intent intent, int flags, int startId) {
        super.onStartCommand(intent, flags, startId);
        HeadlessJsTaskConfig taskConfig = getTaskConfig(intent);
-       if (!initialized && taskConfig != null) {
-           // HACK: ensure headlessJsMediaService tasks are only registered once.
-           initialized = true;
+       if (taskConfig != null) {
            startTask(taskConfig);
            return START_REDELIVER_INTENT;
        }
@@ -121,15 +120,24 @@
    }
  
    private void invokeStartTask(ReactContext reactContext, final HeadlessJsTaskConfig taskConfig) {
+     if (UiThreadUtil.isOnUiThread()) {
+       startTaskOnce(reactContext, taskConfig);
+     } else {
+       UiThreadUtil.runOnUiThread(() -> startTaskOnce(reactContext, taskConfig));
+     }
+   }
+
+   /** Runs the task at most once per React context, so once per JS runtime. */
+   private void startTaskOnce(ReactContext reactContext, final HeadlessJsTaskConfig taskConfig) {
+     if (sTaskContext.get() == reactContext) {
+       return;
+     }
+     sTaskContext = new WeakReference<>(reactContext);
      final HeadlessJsTaskContext headlessJsTaskContext =
          HeadlessJsTaskContext.getInstance(reactContext);
      headlessJsTaskContext.addTaskEventListener(this);
- 
-     UiThreadUtil.runOnUiThread(
-             () -> {
-               int taskId = headlessJsTaskContext.startTask(taskConfig);
-               mActiveTasks.add(taskId);
-             });
+     int taskId = headlessJsTaskContext.startTask(taskConfig);
+     mActiveTasks.add(taskId);
    }
  
    @Override
