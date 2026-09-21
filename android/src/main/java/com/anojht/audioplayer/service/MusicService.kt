@@ -33,6 +33,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
+import androidx.annotation.RequiresApi
 import androidx.media.utils.MediaConstants
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
@@ -47,6 +48,7 @@ import androidx.media3.common.util.BitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionResult
@@ -161,6 +163,13 @@ class MusicService : HeadlessJsMediaService() {
             Timber.w(t, "Failed to publish MediaSessionCompat.Token for Auto")
         }
         super.onCreate()
+        setListener(object : MediaSessionService.Listener {
+            @RequiresApi(Build.VERSION_CODES.S)
+            override fun onForegroundServiceStartNotAllowedException() {
+                Timber.w("Foreground service start not allowed")
+                onForegroundServiceStartRefused()
+            }
+        })
     }
 
     enum class AppKilledPlaybackBehavior(val string: String) {
@@ -171,7 +180,6 @@ class MusicService : HeadlessJsMediaService() {
 
     private var appKilledPlaybackBehavior =
         AppKilledPlaybackBehavior.STOP_PLAYBACK_AND_REMOVE_NOTIFICATION
-    private var stopForegroundGracePeriod: Int = DEFAULT_STOP_FOREGROUND_GRACE_PERIOD
 
     // Preloading (B3): when false, preloadNext() short-circuits over metered
     // networks and emits PreloadFailed reason='cellular-blocked'. When true,
@@ -226,6 +234,7 @@ class MusicService : HeadlessJsMediaService() {
 
     private var latestOptions: Bundle? = null
     private var commandStarted = false
+    private var needsFirstForegroundStart = true
 
     /**
      * Stream-driven metadata merger toggle (default `true`). When `true`,
@@ -340,7 +349,7 @@ class MusicService : HeadlessJsMediaService() {
             ) ?: AppKilledPlaybackBehavior.CONTINUE_PLAYBACK
 
         BundleUtils.getIntOrNull(androidOptions, STOP_FOREGROUND_GRACE_PERIOD_KEY)
-            ?.let { stopForegroundGracePeriod = it }
+            ?.let { setForegroundServiceTimeoutMs(it * 1000L) }
 
         player.alwaysPauseOnInterruption =
             androidOptions?.getBoolean(PAUSE_ON_INTERRUPTION_KEY) ?: false
@@ -1190,9 +1199,20 @@ class MusicService : HeadlessJsMediaService() {
         return super.onUnbind(intent)
     }
 
+    // A service that was only bound never gets onTaskRemoved, so its notification outlives the
+    // process (https://github.com/androidx/media/issues/843). Start in the foreground once to make
+    // it a started service, then let media3 decide.
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        // https://github.com/androidx/media/issues/843#issuecomment-1860555950
-        super.onUpdateNotification(session, true)
+        super.onUpdateNotification(session, startInForegroundRequired || needsFirstForegroundStart)
+        if (isPlaybackOngoing()) needsFirstForegroundStart = false
+    }
+
+    // Android refused a foreground start. A service that never reached the foreground was never
+    // started, so a notification would outlive its process (androidx/media#843). Post nothing for
+    // it, as media3 does. Otherwise post the notification without the foreground state.
+    private fun onForegroundServiceStartRefused() {
+        if (needsFirstForegroundStart) return
+        scope.launch { onUpdateNotification(mediaSession, false) }
     }
 
     @MainThread
@@ -1533,6 +1553,5 @@ class MusicService : HeadlessJsMediaService() {
         const val LIVE_RESUME_BEHAVIOR_LIVE_EDGE = "live-edge"
 
         const val DEFAULT_JUMP_INTERVAL = 15.0
-        const val DEFAULT_STOP_FOREGROUND_GRACE_PERIOD = 5
     }
 }

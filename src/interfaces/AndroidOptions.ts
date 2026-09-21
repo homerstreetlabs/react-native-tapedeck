@@ -14,10 +14,14 @@ export interface AndroidOptions {
   alwaysPauseOnInterruption?: boolean;
 
   /**
-   * Time in seconds to wait once the player should transition to not
-   * considering the service as in the foreground. If playback resumes within
-   * this grace period, the service remains in the foreground state.
-   * Defaults to 5 seconds.
+   * Time in seconds that the service stays in the foreground after playback
+   * pauses, stops, fails, or ends. If playback resumes within this period, the
+   * service stays in the foreground. After it, the notification becomes
+   * dismissible and the system can stop the service.
+   * Defaults to 600 seconds. Larger values are clamped to 600, and `0` leaves
+   * the foreground as soon as playback pauses. Fractions are truncated to whole
+   * seconds. The value stays in effect when a later `updateOptions` call omits
+   * it, and a new value does not change a period that is already running.
    */
   stopForegroundGracePeriod?: number;
 
