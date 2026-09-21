@@ -1,4 +1,4 @@
-import { TurboModuleRegistry } from 'react-native';
+import { DevSettings, TurboModuleRegistry } from 'react-native';
 import TrackPlayer, {
   Event,
   RepeatMode,
@@ -291,5 +291,45 @@ export const scenarios: Record<string, Scenario> = {
     await t.step('add', () => TrackPlayer.add([track('A'), track('B')]));
     t.check('ready', (await ready) !== undefined);
     await t.wait(2000);
+  },
+
+  // Host-driven, two phases. Phase 1 starts playback, so the service starts on
+  // every build, and reloads JS after posting its result. The host starts the
+  // phase 2 collector before the reload. Phase 2 runs in the new JS runtime and
+  // waits for the host to send `adb shell cmd media_session dispatch pause`.
+  'android-service-factory-after-reload': async (t) => {
+    let factoryRuns = 0;
+    let remotePauses = 0;
+    TrackPlayer.registerPlaybackService(() => async () => {
+      factoryRuns += 1;
+      TrackPlayer.addEventListener(Event.RemotePause, () => {
+        remotePauses += 1;
+      });
+    });
+    await t.step('setup', () => nativeModule().setupPlayer({}));
+
+    if (t.params.phase !== 2) {
+      await startPlaying(t, ['A']);
+      await t.wait(2000);
+      t.check('factory ran once before the reload', factoryRuns === 1, {
+        factoryRuns,
+      });
+      const reloadMs = Number(t.params.reloadMs ?? 5000);
+      setTimeout(() => DevSettings.reload(), reloadMs);
+      return;
+    }
+
+    await t.wait(2000);
+    t.check('factory ran once in the reloaded runtime', factoryRuns === 1, {
+      factoryRuns,
+    });
+    console.log(`${LOG_TAG} reload phase 2 ready for remote pause`);
+    const deadline = Date.now() + Number(t.params.remoteWaitMs ?? 60000);
+    while (remotePauses === 0 && Date.now() < deadline) {
+      await t.wait(250);
+    }
+    t.check('remote pause reached the new handler', remotePauses > 0, {
+      remotePauses,
+    });
   },
 };
