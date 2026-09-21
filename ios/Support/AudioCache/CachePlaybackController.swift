@@ -50,14 +50,10 @@ public final class CachePlaybackController {
     // the same item.
     private var lastSwappedKey: String?
 
-    /// Test-only override for the resolved `AVPlayer`. Set exclusively by
-    /// `_testInjectAVPlayer`; nil in production, where `avPlayer` reads
-    /// through to the vendored wrapper.
-    private var overrideAVPlayer: AVPlayer?
-
-    /// The underlying `AVPlayer` we front with the cache.
+    /// The underlying `AVPlayer`, read to tell whether its current item is
+    /// already cache-fronted.
     private var avPlayer: AVPlayer? {
-        overrideAVPlayer ?? player?.underlyingAVPlayer
+        player?.underlyingAVPlayer
     }
 
     public init(player: QueuedAudioPlayer, cache: AudioCache) {
@@ -94,16 +90,11 @@ public final class CachePlaybackController {
         if AudioCache.isStreamingManifest(url: url, trackType: (item as? Track)?.type) { return }
         // Live streams (Icecast / Shoutcast web radio): never cache.
         //
-        // Three reasons, any one of which is disqualifying:
+        // Two reasons, either one disqualifying:
         //  1. The stream is endless and has no Content-Length, which
         //     `CachingResourceLoaderDelegate` requires to stage bytes
         //     into the cache.
-        //  2. Swapping `AVPlayer.currentItem` out-of-band leaves
-        //     SwiftAudioEx's `AVPlayerItemMetadataOutput` bound to the
-        //     item it created, so ICY `StreamTitle` rotations stop
-        //     reaching `receiveTimedMetadata` — the inline "now playing"
-        //     title and artist freeze on the first song.
-        //  3. Caching a live stream is meaningless: the bytes are never
+        //  2. Caching a live stream is meaningless: the bytes are never
         //     replayed.
         if (item as? Track)?.isLiveStream == true { return }
 
@@ -148,16 +139,8 @@ public final class CachePlaybackController {
         asset.resourceLoader.setDelegate(delegate, queue: DispatchQueue(label: "com.rnap.audiocache.loader.\(AudioCache.hash(key))"))
 
         let newItem = AVPlayerItem(asset: asset)
-        cancelInFlightColdLoad()
-        avPlayer.replaceCurrentItem(with: newItem)
+        (player?.wrapper as? AVPlayerWrapper)?.replaceCurrentItem(with: newItem)
         lastSwappedKey = key
-    }
-
-    /// Cancel the wrapper's in-flight cold load, if any, so the async key
-    /// load we are about to supersede stops fetching. No-op when there is
-    /// no asset in flight.
-    private func cancelInFlightColdLoad() {
-        player?.underlyingAsset?.cancelLoading()
     }
 
     private func resolveURL(for item: AudioItem) -> URL? {
@@ -179,12 +162,6 @@ extension CachePlaybackController {
     /// `QueuedAudioPlayer` queue.
     func _testHandleCurrentItemChanged(item: AudioItem?) {
         handleCurrentItemChanged(item: item)
-    }
-
-    /// Test-only: inject a fake AVPlayer instead of resolving the real
-    /// one through the vendored wrapper.
-    func _testInjectAVPlayer(_ player: AVPlayer) {
-        overrideAVPlayer = player
     }
 
     /// Test-only: peek the strong delegate map.

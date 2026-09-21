@@ -225,8 +225,11 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
     }
 
     func onSkippedToSameCurrentItem() {
-        if (wrapper.playbackActive) {
+        guard wrapper.playbackActive else { return }
+        if (wrapper.playWhenReady) {
             replay()
+        } else {
+            seek(to: 0)
         }
     }
 

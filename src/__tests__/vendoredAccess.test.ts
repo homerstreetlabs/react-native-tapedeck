@@ -29,21 +29,19 @@ const CALL_SITES = [
 ] as const;
 
 describe('vendored player access', () => {
-  it('exposes the AVPlayer and in-flight asset through AudioPlayer', () => {
+  it('exposes the AVPlayer through AudioPlayer', () => {
     const audioPlayer = repoFile('ios/Vendor/SwiftAudioEx/AudioPlayer.swift');
     expect(audioPlayer).toMatch(/var underlyingAVPlayer: AVPlayer\? \{/);
-    expect(audioPlayer).toMatch(/var underlyingAsset: AVAsset\? \{/);
   });
 
-  it('keeps the wrapper fields reachable from sibling files', () => {
-    // Upstream had these fileprivate; widened to internal so the
-    // accessors above can read them. If they narrow again the accessors
-    // stop compiling, but pin it so the intent is explicit.
+  it('keeps the wrapper AVPlayer reachable from sibling files', () => {
+    // Upstream had this fileprivate; widened to internal so the accessor
+    // above can read it. If it narrows again the accessor stops
+    // compiling, but pin it so the intent is explicit.
     const wrapper = repoFile(
       'ios/Vendor/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift'
     );
     expect(wrapper).toMatch(/internal var avPlayer = AVPlayer\(\)/);
-    expect(wrapper).toMatch(/internal var asset: AVAsset\? = nil/);
   });
 
   it('keeps avPlayer off the wrapper protocol', () => {
@@ -61,7 +59,7 @@ describe('vendored player access', () => {
       const src = repoFile(file);
       expect(src).not.toMatch(/Mirror\(reflecting:/);
       expect(src).not.toMatch(/superclassMirror/);
-      expect(src).toMatch(/underlying(AVPlayer|Asset)/);
+      expect(src).toMatch(/underlyingAVPlayer|wrapper as\? AVPlayerWrapper/);
     }
   );
 

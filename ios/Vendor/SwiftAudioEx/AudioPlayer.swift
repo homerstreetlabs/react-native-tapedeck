@@ -17,27 +17,17 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
     /// [react-native-audio-player] The underlying `AVPlayer`.
     ///
     /// Escape hatch for library code that has to operate below the
-    /// wrapper: `PreloadSwapInController` and `CachePlaybackController`
-    /// swap `currentItem` out-of-band, and `LiveEdge` needs the item's
-    /// seekable range. `nil` only if `wrapper` has been substituted for
-    /// a non-`AVPlayerWrapper` conformer (e.g. a test double), so
-    /// callers should degrade gracefully rather than force-unwrap.
+    /// wrapper: `CachePlaybackController` checks whether the current item
+    /// is already cache-fronted, and `LiveEdge` needs the item's seekable
+    /// range. `nil` only if `wrapper` has been substituted for a
+    /// non-`AVPlayerWrapper` conformer (e.g. a test double), so callers
+    /// should degrade gracefully rather than force-unwrap.
     ///
     /// Deliberately not on `AVPlayerWrapperProtocol` — the protocol is
     /// the seam that lets the wrapper be faked, and putting a concrete
     /// `AVPlayer` on it would defeat that.
     var underlyingAVPlayer: AVPlayer? {
         (wrapper as? AVPlayerWrapper)?.avPlayer
-    }
-
-    /// [react-native-audio-player] The wrapper's in-flight `AVAsset`.
-    ///
-    /// Used to cancel a cold load that is about to be superseded by a
-    /// swapped-in warm or cache-fronted item, so the abandoned load
-    /// stops consuming bandwidth. Same nil-degradation note as
-    /// `underlyingAVPlayer`.
-    var underlyingAsset: AVAsset? {
-        (wrapper as? AVPlayerWrapper)?.asset
     }
 
     public let nowPlayingInfoController: NowPlayingInfoControllerProtocol

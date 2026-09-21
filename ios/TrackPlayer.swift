@@ -645,9 +645,17 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         resolve(NSNull())
     }
 
+    /// Returns whether playback was requested, so the bridge shows CarPlay's
+    /// Now Playing template only when there is an item to play.
     @objc
-    public func play(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        if (rejectWhenNotInitialized(reject: reject)) { return }
+    public func play(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) -> Bool {
+        if (rejectWhenNotInitialized(reject: reject)) { return false }
+        // An empty queue is a no-op. Setting `playWhenReady` here would
+        // start the next `add()` without a `play()`.
+        guard let track = player.currentItem as? Track else {
+            resolve(NSNull())
+            return false
+        }
         // Eagerly push the active item's metadata to MPNowPlayingInfoCenter
         // before kicking playback. `automaticallyUpdateNowPlayingInfo`
         // publishes via a delegate callback that fires asynchronously
@@ -655,13 +663,8 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         // iOS querying the info center as the lock screen first appears.
         // Pushing it synchronously here means the lock-screen controls
         // appear populated on the very first play instead of needing
-        // a second tap. Safe to no-op when there's no active item.
-        let index = player.currentIndex
-        if (index >= 0 && index < player.items.count) {
-            if let track = player.items[index] as? Track {
-                Metadata.update(for: player, with: track.toObject())
-            }
-        }
+        // a second tap.
+        Metadata.update(for: player, with: track.toObject())
         // `liveResumeBehavior: 'live-edge'` — catch a live stream up to
         // what's on air before resuming, instead of replaying the audio
         // buffered while we were paused. Hooking `play()` rather than
@@ -673,6 +676,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         }
         player.play()
         resolve(NSNull())
+        return true
     }
 
     @objc
@@ -690,17 +694,10 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         resolve(NSNull())
     }
 
-    @objc
-    public func getPlayWhenReady(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        if (rejectWhenNotInitialized(reject: reject)) { return }
-        resolve(player.playWhenReady)
-    }
-
-    /// Synchronous variant of `getPlayWhenReady` (A.1.a). Returns the
-    /// in-memory `player.playWhenReady` Swift property — no dispatch,
-    /// no AVPlayer queue hop. Throws via `NSException` if the player
-    /// has not been initialized; the .mm bridge converts that into a
-    /// JS-thread exception so the sync TurboModule call fails loud.
+    /// Synchronous `getPlayWhenReady` (A.1.a). Returns the in-memory
+    /// `player.playWhenReady` Swift property. Throws via `NSException`
+    /// if the player has not been initialized; the .mm bridge rethrows
+    /// it on the JS thread so the sync TurboModule call fails loud.
     @objc
     public func getPlayWhenReadySync() -> NSNumber {
         if (!hasInitialized) {
@@ -889,14 +886,6 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     }
 
     @objc
-    public func getQueue(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        if (rejectWhenNotInitialized(reject: reject)) { return }
-
-        let serializedQueue = player.items.map { ($0 as! Track).toObject() }
-        resolve(serializedQueue)
-    }
-
-    @objc
     public func setQueue(
         trackDicts: [[String: Any]],
         resolve: RCTPromiseResolveBlock,
@@ -915,7 +904,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         }
         player.clear()
         player.add(items: tracks)
-        resolve(index)
+        resolve(NSNull())
     }
 
     @objc
@@ -931,22 +920,9 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         }
     }
 
-    @objc
-    public func getActiveTrackIndex(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        if (rejectWhenNotInitialized(reject: reject)) { return }
-
-        let index = player.currentIndex
-        if index < 0 || index >= player.items.count {
-            resolve(NSNull())
-        } else {
-            resolve(index)
-        }
-    }
-
-    /// Synchronous variant of `getActiveTrackIndex` (A.1.a). Returns the
-    /// in-memory `player.currentIndex` (a Swift property on
-    /// `QueuedAudioPlayer`) wrapped in `NSNumber`, or `NSNull` when no
-    /// track is active. No AVPlayer dispatch.
+    /// Synchronous `getActiveTrackIndex` (A.1.a). Returns the in-memory
+    /// `player.currentIndex` (a Swift property on `QueuedAudioPlayer`)
+    /// wrapped in `NSNumber`, or `NSNull` when no track is active.
     @objc
     public func getActiveTrackIndexSync() -> NSObject {
         if (!hasInitialized) {
@@ -963,22 +939,11 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         return NSNumber(value: index)
     }
 
-    @objc
-    public func getProgress(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        if (rejectWhenNotInitialized(reject: reject)) { return }
-        resolve([
-            "position": player.currentTime,
-            "duration": player.duration,
-            "buffered": player.bufferedPosition
-        ])
-    }
-
-    /// Synchronous variant of `getProgress`. Reads `player.currentTime`,
-    /// `player.duration`, and `player.bufferedPosition` directly off the
-    /// Swift properties on `QueuedAudioPlayer` — no AVPlayer dispatch,
-    /// no main-thread hop. Throws via `NSException` when the player has
-    /// not been initialised; the .mm bridge converts that into a JS
-    /// exception.
+    /// Synchronous `getProgress`. Reads `player.currentTime`,
+    /// `player.duration`, and `player.bufferedPosition` off the Swift
+    /// properties on `QueuedAudioPlayer`. Throws via `NSException` when
+    /// the player has not been initialised; the .mm bridge rethrows it
+    /// on the JS thread.
     @objc
     public func getProgressSync() -> NSDictionary {
         if (!hasInitialized) {
@@ -996,8 +961,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     }
 
     /// Synchronous queue snapshot. Iterates `player.items` and calls
-    /// `Track.toObject()` on each — same serialization the async
-    /// `getQueue` uses.
+    /// `Track.toObject()` on each.
     @objc
     public func getQueueSync() -> NSArray {
         if (!hasInitialized) {

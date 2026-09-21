@@ -23,22 +23,13 @@ public enum PlaybackEndedReason: String {
 class AVPlayerWrapper: AVPlayerWrapperProtocol {
     // MARK: - Properties
     
-    // [react-native-audio-player] `avPlayer` and `asset` were
-    // `fileprivate` upstream. Widened to internal so library code in
-    // sibling files can reach them directly — the preload swap-in, the
-    // cache-fronting controller and the live-edge seek all need the
-    // underlying AVPlayer. While SwiftAudioEx was a separate module
-    // those were unreachable at any access level, so all three used
-    // `Mirror` reflection instead; vendoring makes honest access
-    // possible. Exposed through `AudioPlayer.underlyingAVPlayer` /
-    // `underlyingAsset` rather than touched directly by callers.
     internal var avPlayer = AVPlayer()
     private let playerObserver = AVPlayerObserver()
     internal let playerTimeObserver: AVPlayerTimeObserver
     private let playerItemNotificationObserver = AVPlayerItemNotificationObserver()
     private let playerItemObserver = AVPlayerItemObserver()
     fileprivate var timeToSeekToAfterLoading: TimeInterval?
-    internal var asset: AVAsset? = nil
+    private var asset: AVAsset? = nil
     /// [react-native-audio-player] Asset whose metadata probe has been
     /// deferred until the item reports a finite duration. Cleared once
     /// the probe is issued, so it runs at most once per load. See the
@@ -50,6 +41,14 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     fileprivate let stateQueue = DispatchQueue(
         label: "AVPlayerWrapper.stateQueue",
         attributes: .concurrent
+    )
+    /// [react-native-audio-player] Delivers state changes in the order the
+    /// `stateQueue` barriers made them, but outside those barriers. The
+    /// delegate reads the queue's current item under `QueueManager`'s lock,
+    /// and a queue call can hold that lock while it waits in `state`'s
+    /// getter for a pending barrier.
+    fileprivate let stateCallbackQueue = DispatchQueue(
+        label: "AVPlayerWrapper.stateCallbackQueue"
     )
 
     public init() {
@@ -83,7 +82,9 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
                 let currentState = self._state
                 if (currentState != newValue) {
                     self._state = newValue
-                    self.delegate?.AVWrapper(didChangeState: newValue)
+                    self.stateCallbackQueue.async { [weak self] in
+                        self?.delegate?.AVWrapper(didChangeState: newValue)
+                    }
                 }
             }
         }
@@ -204,6 +205,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         state = .stopped
         clearCurrentItem()
         playWhenReady = false
+        waitForStateCallbacks()
     }
     
     func seek(to seconds: TimeInterval) {
@@ -369,7 +371,19 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
 
     func unload() {
         clearCurrentItem()
+        url = nil
         state = .idle
+        waitForStateCallbacks()
+    }
+
+    /// [react-native-audio-player] Returns after the state changes made so
+    /// far have reached the delegate: the barriers already submitted run
+    /// first and queue their callbacks, and this then waits for those. The
+    /// delegate takes `QueueManager`'s lock, so a caller must not hold that
+    /// lock or run on `stateQueue` or `stateCallbackQueue`.
+    private func waitForStateCallbacks() {
+        stateQueue.sync {}
+        stateCallbackQueue.sync {}
     }
 
     func reload(startFromCurrentTime: Bool) {
@@ -386,7 +400,23 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
             seek(to: time)
         }
     }
-    
+
+    /// [react-native-audio-player] Plays `item` in place of the item being
+    /// loaded or played, the way the cold-load completion installs its own
+    /// item. The cache and preload controllers swap items in out of band.
+    func replaceCurrentItem(with item: AVPlayerItem) {
+        stopObservingAVPlayerItem()
+        asset?.cancelLoading()
+        // A cold-load completion already queued compares against `asset`
+        // and bails. The deferred probe targets the cancelled cold asset.
+        asset = item.asset
+        pendingMetadataAsset = nil
+        self.item = item
+        avPlayer.replaceCurrentItem(with: item)
+        startObservingAVPlayer(item: item)
+        applyAVPlayerRate()
+    }
+
     // MARK: - Util
 
     private func clearCurrentItem() {
@@ -506,7 +536,9 @@ extension AVPlayerWrapper: AVPlayerObserverDelegate {
                 self.state = .buffering
             }
         case .playing:
-            self.state = .playing
+            if self.asset != nil {
+                self.state = .playing
+            }
         @unknown default:
             break
         }
@@ -528,7 +560,9 @@ extension AVPlayerWrapper: AVPlayerTimeObserverDelegate {
     // MARK: - AVPlayerTimeObserverDelegate
     
     func audioDidStart() {
-        state = .playing
+        if asset != nil {
+            state = .playing
+        }
     }
     
     func timeEvent(time: CMTime) {
