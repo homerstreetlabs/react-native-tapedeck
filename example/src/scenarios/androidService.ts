@@ -1,9 +1,15 @@
 import { TurboModuleRegistry } from 'react-native';
-import TrackPlayer, { Event, State } from '@anojht/react-native-audio-player';
+import TrackPlayer, {
+  Event,
+  RepeatMode,
+  State,
+} from '@anojht/react-native-audio-player';
 
 // @ts-expect-error – sure we can import this
 import localTrack from '../assets/resources/pure.m4a';
 import type { Scenario } from './types';
+
+type ScenarioContext = Parameters<Scenario>[0];
 
 const LOG_TAG = '[androidService]';
 
@@ -14,6 +20,20 @@ const track = (title: string, artwork?: string) => ({
   duration: 28,
   ...(artwork ? { artwork } : {}),
 });
+
+// With an artworkBase param, each track gets its own artwork URI, such as
+// `${artworkBase}/a.png` for track A.
+function scenarioTracks(t: ScenarioContext, titles: string[]) {
+  const base = t.params.artworkBase;
+  return titles.map((title) =>
+    track(
+      title,
+      typeof base === 'string'
+        ? `${base}/${title.toLowerCase()}.png`
+        : undefined
+    )
+  );
+}
 
 interface NativeSetup {
   setupPlayer(options: object): Promise<void>;
@@ -32,6 +52,45 @@ const settleWithin = <T>(promise: Promise<T>, ms: number) =>
     ),
     new Promise<string>((resolve) => setTimeout(() => resolve('pending'), ms)),
   ]);
+
+async function startPlaying(t: ScenarioContext, titles: string[]) {
+  await t.step('add', () => TrackPlayer.add(scenarioTracks(t, titles)));
+  const playing = t.waitForEvent(
+    Event.PlaybackState,
+    (e) => e.state === State.Playing,
+    8000
+  );
+  await t.step('play', () => TrackPlayer.play());
+  t.check('playing', (await playing) !== undefined);
+}
+
+// The native sleep timer fires while the app is in the background, where JS
+// timers stall, so its listener runs the background action.
+function armSleepTimerAction(t: ScenarioContext) {
+  const ms = Number(t.params.bgActionMs ?? 0);
+  const action = String(t.params.bgAction ?? '');
+  if (!(ms > 0) || !action) return;
+  TrackPlayer.addEventListener(Event.SleepTimerExpired, async () => {
+    console.log(`${LOG_TAG} sleep timer expired, running ${action}`);
+    try {
+      if (action === 'play') {
+        await TrackPlayer.play();
+      } else if (action === 'add') {
+        await TrackPlayer.add(scenarioTracks(t, ['A', 'B']));
+      } else {
+        await TrackPlayer.updateMetadataForTrack(0, {
+          title: `bg-update-${Date.now()}`,
+        });
+      }
+      console.log(`${LOG_TAG} ${action} resolved`);
+    } catch (error) {
+      console.log(`${LOG_TAG} ${action} failed ${String(error)}`);
+    }
+  });
+  return t.step('arm sleep timer', () =>
+    TrackPlayer.setSleepTimer({ type: 'duration', ms })
+  );
+}
 
 export const scenarios: Record<string, Scenario> = {
   'android-move-mirror': async (t) => {
@@ -187,5 +246,50 @@ export const scenarios: Record<string, Scenario> = {
       ranAt,
       resolvedAt,
     });
+  },
+
+  // Host-driven: the host reads foreground and notification state with dumpsys.
+  'android-pause-for-host': async (t) => {
+    await t.step('setup', () => TrackPlayer.setupPlayer({}));
+    if (t.params.grace !== undefined) {
+      await t.step('updateOptions', () =>
+        TrackPlayer.updateOptions({
+          android: { stopForegroundGracePeriod: Number(t.params.grace) },
+        })
+      );
+    }
+    if (t.params.repeat) {
+      await t.step('repeat track', () =>
+        TrackPlayer.setRepeatMode(RepeatMode.Track)
+      );
+    }
+    await startPlaying(t, ['A', 'B']);
+    await t.wait(2000);
+    if (t.params.pause !== false) {
+      await t.step('pause', () => TrackPlayer.pause());
+      t.log('paused', { at: Date.now() });
+    }
+    await armSleepTimerAction(t);
+  },
+
+  // Host-driven: sets up in the foreground, then the sleep timer adds tracks
+  // after the host sends the app to the background.
+  'android-background-add': async (t) => {
+    await t.step('setup', () => TrackPlayer.setupPlayer({}));
+    await armSleepTimerAction(t);
+  },
+
+  // Host-driven: the host swipes the app from recents and checks for a stale
+  // notification.
+  'android-add-without-play': async (t) => {
+    await t.step('setup', () => TrackPlayer.setupPlayer({}));
+    const ready = t.waitForEvent(
+      Event.PlaybackState,
+      (e) => e.state === State.Ready,
+      5000
+    );
+    await t.step('add', () => TrackPlayer.add([track('A'), track('B')]));
+    t.check('ready', (await ready) !== undefined);
+    await t.wait(2000);
   },
 };
