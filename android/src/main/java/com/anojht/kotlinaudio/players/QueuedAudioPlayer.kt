@@ -142,7 +142,9 @@ class QueuedAudioPlayer(
     /**
      * Add multiple items to the queue.
      * @param items The [AudioItem]s to add.
-     * @param atIndex  Index to insert items at, if no items loaded this will not automatically start playback.
+     * @param atIndex Index to insert items at. This overload never changes
+     * `playWhenReady`. With no items loaded and `playWhenReady` already true,
+     * the insertion starts playback.
      */
     fun add(items: List<AudioItem>, atIndex: Int) {
         val mediaItems = items.map { (it).toMediaItem() }
