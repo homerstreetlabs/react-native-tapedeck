@@ -130,9 +130,15 @@ Gets the current state of `playWhenReady`. **Synchronous**.
 
 ## `setPlayWhenReady(playWhenReady)`
 
-With a track in the queue, `TrackPlayer.setPlayWhenReady(false)` is the
-equivalent of `TrackPlayer.pause()` and `TrackPlayer.setPlayWhenReady(true)` is
-the equivalent of `TrackPlayer.play()`.
+Sets the `playWhenReady` flag.
+
+With a track in the queue, `setPlayWhenReady(true)` starts playback on iOS and
+Android. On Android after `stop()`, `setPlayWhenReady(true)` sets the flag
+without resuming playback. On web, `setPlayWhenReady(true)` calls `play()`.
+
+With a track in the queue, `setPlayWhenReady(false)` pauses playback on iOS and
+Android. On web, `setPlayWhenReady(false)` clears the flag without pausing
+playback.
 
 `setPlayWhenReady(true)` and `play()` are not interchangeable on an empty
 queue. `play()` does nothing on iOS and web, while `setPlayWhenReady(true)`

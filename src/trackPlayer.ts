@@ -433,9 +433,15 @@ export async function stop(): Promise<void> {
 
 /**
  * Sets whether the player will play automatically when it is ready to do so.
- * With a track in the queue, this is the equivalent of calling
- * `TrackPlayer.play()` when `playWhenReady = true` or `TrackPlayer.pause()`
- * when `playWhenReady = false`.
+ *
+ * With a track in the queue, `setPlayWhenReady(true)` starts playback on iOS
+ * and Android. On Android after `stop()`, `setPlayWhenReady(true)` sets the
+ * flag without resuming playback. On web, `setPlayWhenReady(true)` calls
+ * `play()`.
+ *
+ * With a track in the queue, `setPlayWhenReady(false)` pauses playback on iOS
+ * and Android. On web, `setPlayWhenReady(false)` clears the flag without
+ * pausing playback.
  *
  * `setPlayWhenReady(true)` and `play()` are not interchangeable on an empty
  * queue. `play()` does nothing on iOS and web, while `setPlayWhenReady(true)`
