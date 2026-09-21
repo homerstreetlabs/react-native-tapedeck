@@ -22,8 +22,11 @@ Parameters other than those listed below will not be applied.
 Plays or resumes the current track.
 
 After `stop()`, `play()` restarts the current track from the beginning. If you
-call `seekTo()` after `stop()`, playback starts from that position instead. On
-web, `play()` with an empty queue does nothing.
+call `seekTo()` after `stop()`, playback starts from that position instead.
+
+On iOS and web, `play()` with an empty queue does nothing. On Android it
+latches `playWhenReady` instead, so the next `add()` starts playing without a
+further `play()` call.
 
 ## `pause()`
 

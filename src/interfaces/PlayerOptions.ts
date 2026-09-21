@@ -133,6 +133,10 @@ export interface PlayerOptions {
    * your handler calls `play()` or `setPlayWhenReady(true)`. When iOS
    * resumes playback on its own after an interruption, it does not snap.
    *
+   * The two calls are not interchangeable on an empty queue. `play()` does
+   * nothing on iOS and web, while `setPlayWhenReady(true)` still latches
+   * `playWhenReady` on iOS and Android, and web ignores it.
+   *
    * Call {@link seekToLiveEdge} instead if you want to snap to the
    * live edge on demand without changing resume behaviour.
    *
