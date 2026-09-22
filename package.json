@@ -1,6 +1,6 @@
 {
   "name": "@anojht/react-native-audio-player",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "description": "Apache-2.0 audio player for React Native and Expo apps. Fork of react-native-track-player at v5.0.0-alpha0 (last Apache-2.0 commit).",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
@@ -20,6 +20,7 @@
     "ios",
     "cpp",
     "web/**/*",
+    "CHANGELOG.md",
     "NOTICE",
     "*.podspec",
     "app.plugin.js",

@@ -1,6 +1,6 @@
 # Changelog
 
-## 7.1.0 (unreleased)
+## 7.1.0 (2026-09-21)
 
 Both known issues from 7.0.0 are resolved. Two related defects remain and are recorded under known issues below. Both fixes were written from this fork's own code.
 
