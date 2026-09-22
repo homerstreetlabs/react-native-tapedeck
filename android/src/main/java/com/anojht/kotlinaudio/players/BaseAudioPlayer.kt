@@ -86,10 +86,31 @@ abstract class BaseAudioPlayer internal constructor(
             }
         }
 
+    /**
+     * Whether playback runs as soon as the player is ready, mirroring
+     * media3's own `playWhenReady`.
+     *
+     * Assigning `true` while [stop] has left the player stopped routes
+     * through [play], because [stop] unloads the item and an unloaded
+     * player never reaches ready, so a bare assignment would set a
+     * flag that playback can never honour. Going through [play] also
+     * consumes the pending restart, so the resume point is the one
+     * [play] would have picked instead of leaving a later [play] to
+     * jump back to the start mid-playback.
+     *
+     * Every other state assigns the flag and nothing else, keeping a
+     * resume from [pause] on media3's own path. An empty queue reaches
+     * the stopped branch after reset() and still only latches the flag,
+     * because [play] seeks and prepares only when an item is loaded.
+     */
     var playWhenReady: Boolean
         get() = exoPlayer.playWhenReady
         set(value) {
-            exoPlayer.playWhenReady = value
+            if (value && playerState == AudioPlayerState.STOPPED) {
+                play()
+            } else {
+                exoPlayer.playWhenReady = value
+            }
         }
 
     val duration: Long

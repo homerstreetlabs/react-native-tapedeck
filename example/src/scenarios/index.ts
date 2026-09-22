@@ -1,3 +1,4 @@
+import { scenarios as androidPlayer } from './androidPlayer';
 import { scenarios as androidService } from './androidService';
 import { scenarios as crossPlatform } from './crossPlatform';
 import { scenarios as harness } from './harness';
@@ -11,6 +12,7 @@ for (const registry of [
   harness,
   iosPlayer,
   iosLockScreen,
+  androidPlayer,
   androidService,
   crossPlatform,
 ]) {
