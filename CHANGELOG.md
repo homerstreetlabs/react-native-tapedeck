@@ -6,7 +6,7 @@ Both known issues from 7.0.0 are resolved. One related Android defect remains an
 
 ### Fixed, web
 
-- `setPlayWhenReady(false)` pauses the audio element. It used to clear the flag and leave the audio playing, so `getPlayWhenReady()` reported `false` while the track kept going. Before `setupPlayer()`, the call now rejects, as every other control method does, where it used to resolve silently.
+- `setPlayWhenReady(false)` pauses the audio element. It used to clear the flag and leave the audio playing, so `getPlayWhenReady()` reported `false` while the track kept going. Before `setupPlayer()`, `setPlayWhenReady(false)` used to resolve silently. It now rejects, as `setPlayWhenReady(true)` and every other control method already did.
 
 ### Fixed, Android
 

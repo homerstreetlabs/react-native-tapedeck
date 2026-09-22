@@ -434,11 +434,11 @@ export async function stop(): Promise<void> {
 /**
  * Sets whether the player will play automatically when it is ready to do so.
  *
- * `setPlayWhenReady(false)` pauses playback on iOS, Android and web, the same
- * as `pause()`.
+ * `setPlayWhenReady(false)` has the same effect on playback as `pause()` on
+ * iOS, Android and web.
  *
- * `setPlayWhenReady(true)` starts or resumes playback on iOS, Android and web,
- * the same as `play()`. After `stop()`, it restarts the current track the way
+ * `setPlayWhenReady(true)` has the same effect on playback as `play()` on iOS,
+ * Android and web. After `stop()`, it restarts the current track the way
  * `play()` does. Two cases differ from `play()`:
  *
  * - On Android while the playback state is `State.Error`,
@@ -447,8 +447,10 @@ export async function stop(): Promise<void> {
  *   and resume.
  * - On an empty queue, `play()` does nothing on iOS and web, while
  *   `setPlayWhenReady(true)` still latches `playWhenReady` on iOS and Android,
- *   and web ignores it. On Android while casting, both calls go to the
- *   receiver, so the next `add()` does not start playing.
+ *   and web ignores it. On iOS while CarPlay is connected,
+ *   `setPlayWhenReady(true)` also shows the CarPlay Now Playing screen with
+ *   nothing playing, and `play()` does not. On Android while casting, both
+ *   calls go to the receiver, so the next `add()` does not start playing.
  */
 export async function setPlayWhenReady(
   playWhenReady: boolean
