@@ -434,20 +434,21 @@ export async function stop(): Promise<void> {
 /**
  * Sets whether the player will play automatically when it is ready to do so.
  *
- * With a track in the queue, `setPlayWhenReady(true)` starts playback on iOS
- * and Android. On Android after `stop()`, `setPlayWhenReady(true)` sets the
- * flag without resuming playback. On web, `setPlayWhenReady(true)` calls
- * `play()`.
+ * `setPlayWhenReady(false)` pauses playback on iOS, Android and web, the same
+ * as `pause()`.
  *
- * With a track in the queue, `setPlayWhenReady(false)` pauses playback on iOS
- * and Android. On web, `setPlayWhenReady(false)` clears the flag without
- * pausing playback.
+ * `setPlayWhenReady(true)` starts or resumes playback on iOS, Android and web,
+ * the same as `play()`. After `stop()`, it restarts the current track the way
+ * `play()` does. Two cases differ from `play()`:
  *
- * `setPlayWhenReady(true)` and `play()` are not interchangeable on an empty
- * queue. `play()` does nothing on iOS and web, while `setPlayWhenReady(true)`
- * still latches `playWhenReady` on iOS and Android, and web ignores it. On
- * Android while casting, both calls go to the receiver, so a later `add()`
- * does not start playing.
+ * - On Android while the playback state is `State.Error`,
+ *   `setPlayWhenReady(true)` sets the flag and playback does not resume.
+ *   `play()` reloads the current track and resumes. On iOS, both calls reload
+ *   and resume.
+ * - On an empty queue, `play()` does nothing on iOS and web, while
+ *   `setPlayWhenReady(true)` still latches `playWhenReady` on iOS and Android,
+ *   and web ignores it. On Android while casting, both calls go to the
+ *   receiver, so the next `add()` does not start playing.
  */
 export async function setPlayWhenReady(
   playWhenReady: boolean
