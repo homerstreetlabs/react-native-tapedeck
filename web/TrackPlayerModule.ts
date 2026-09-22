@@ -175,11 +175,16 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     return this.playWhenReady;
   }
 
+  /**
+   * The pause belongs here rather than in the `playWhenReady` setter, because
+   * `play()`, `pause()` and `stop()` all assign that flag themselves and must
+   * not pick up a pause as a side effect.
+   */
   public async setPlayWhenReady(pwr: boolean): Promise<boolean> {
     if (pwr) {
       await this.play();
     } else {
-      this.playWhenReady = false;
+      await this.pause();
     }
     return this.playWhenReady;
   }
