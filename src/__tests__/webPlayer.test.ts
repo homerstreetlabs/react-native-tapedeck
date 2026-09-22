@@ -490,9 +490,44 @@ describe('web setPlayWhenReady()', () => {
     expect(element.currentTime).toBe(100);
   });
 
-  it('rejects before setupPlayer()', async () => {
+  it('pauses the element and clears the flag when set to false', async () => {
+    const player = await playingSecondTrack(['a', 'b']);
+    expect(player.getPlayWhenReady()).toBe(true);
+    expect(element.pause).not.toHaveBeenCalled();
+
+    await expect(player.setPlayWhenReady(false)).resolves.toBe(false);
+    expect(element.pause).toHaveBeenCalledTimes(1);
+    expect(player.getPlayWhenReady()).toBe(false);
+  });
+
+  it('reports the change once when set to false', async () => {
+    const player = await playingSecondTrack(['a', 'b']);
+    await player.setPlayWhenReady(false);
+    expect(
+      emit.mock.calls.filter(
+        ([event]) => event === Event.PlaybackPlayWhenReadyChanged
+      )
+    ).toEqual([[Event.PlaybackPlayWhenReadyChanged, { playWhenReady: false }]]);
+  });
+
+  it('pauses without unloading, so setting it back to true resumes', async () => {
+    const player = await playingSecondTrack(['a', 'b']);
+    await player.setPlayWhenReady(false);
+    element.play.mockClear();
+
+    await expect(player.setPlayWhenReady(true)).resolves.toBe(true);
+    expect(lastShakaPlayer().load).not.toHaveBeenCalled();
+    expect(lastShakaPlayer().unload).not.toHaveBeenCalled();
+    expect(element.play).toHaveBeenCalledTimes(1);
+    expect(player.getActiveTrackIndex()).toBe(1);
+  });
+
+  it('rejects before setupPlayer(), for either value', async () => {
     await expect(
       new TrackPlayerModule().setPlayWhenReady(true)
+    ).rejects.toThrow(SetupNotCalledError);
+    await expect(
+      new TrackPlayerModule().setPlayWhenReady(false)
     ).rejects.toThrow(SetupNotCalledError);
   });
 });
