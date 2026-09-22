@@ -121,9 +121,9 @@ export interface PlayerOptions {
    *
    * Only tracks marked {@link TrackMetadataBase.isLiveStream} are
    * affected; on-demand tracks always resume by position. On Android the
-   * stream must also report a live window. One exception: on Android,
-   * `play()` after `stop()` restarts a live window at its live edge
-   * whether or not the track is marked.
+   * stream must also report a live window. The one exception is Android,
+   * where `play()` or `setPlayWhenReady(true)` after `stop()` restarts a
+   * live window at its live edge whether or not the track is marked.
    *
    * `play()` and `setPlayWhenReady(true)` snap, except on Android while
    * casting. The Android notification,
@@ -136,7 +136,7 @@ export interface PlayerOptions {
    * The two calls are not interchangeable on an empty queue. `play()` does
    * nothing on iOS and web, while `setPlayWhenReady(true)` still latches
    * `playWhenReady` on iOS and Android, and web ignores it. On Android while
-   * casting, both calls go to the receiver, so a later `add()` does not start
+   * casting, both calls go to the receiver, so the next `add()` does not start
    * playing.
    *
    * Call {@link seekToLiveEdge} instead if you want to snap to the
