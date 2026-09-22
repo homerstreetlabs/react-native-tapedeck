@@ -1,5 +1,26 @@
 # Changelog
 
+## 7.1.0 (unreleased)
+
+Both known issues from 7.0.0 are resolved. One related Android defect remains and is recorded under known issues below. Both fixes were written from this fork's own code.
+
+### Fixed, web
+
+- `setPlayWhenReady(false)` pauses the audio element. It used to clear the flag and leave the audio playing, so `getPlayWhenReady()` reported `false` while the track kept going. Before `setupPlayer()`, the call now rejects, as every other control method does, where it used to resolve silently.
+
+### Fixed, Android
+
+- After `stop()`, `setPlayWhenReady(true)` resumes playback, restarting the current track the way `play()` does. It used to set the flag and leave the player stopped, so `getPlayWhenReady()` returned `true` while `getPlaybackState()` stayed stopped and the position never moved.
+- After that resume, a later `play()` continues from the current position instead of jumping back to the start. The resume consumes the restart that `stop()` arms, the same way `play()` does.
+
+### Added
+
+- `CHANGELOG.md` ships inside the published package, so release notes can be read from `node_modules`. Earlier versions did not include it.
+
+### Known issues
+
+- On Android while the playback state is `State.Error`, `setPlayWhenReady(true)` sets the flag and playback does not resume, because only `play()` reloads the current track. iOS reloads on either call. This predates 7.0.0.
+
 ## 7.0.0 (2026-09-21)
 
 Four runtime behaviours change for existing callers, which is why this is a major version. The rest of the release is defect fixes across iOS, Android and web.
