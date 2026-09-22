@@ -2,7 +2,7 @@
 
 ## 7.1.0 (unreleased)
 
-Both known issues from 7.0.0 are resolved. One related Android defect remains and is recorded under known issues below. Both fixes were written from this fork's own code.
+Both known issues from 7.0.0 are resolved. Two related defects remain and are recorded under known issues below. Both fixes were written from this fork's own code.
 
 ### Fixed, web
 
@@ -20,6 +20,7 @@ Both known issues from 7.0.0 are resolved. One related Android defect remains an
 ### Known issues
 
 - On Android while the playback state is `State.Error`, `setPlayWhenReady(true)` sets the flag and playback does not resume, because only `play()` reloads the current track. iOS reloads on either call. This predates 7.0.0.
+- On iOS while CarPlay is connected, `setPlayWhenReady(true)` on an empty queue shows the CarPlay Now Playing screen with nothing playing, where `play()` does not. This predates 7.0.0.
 
 ## 7.0.0 (2026-09-21)
 
