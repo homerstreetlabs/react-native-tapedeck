@@ -65,7 +65,6 @@ import com.facebook.react.bridge.*
 import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionToken
-import com.anojht.kotlinaudio.models.AudioItemTransitionReason
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -1575,7 +1574,8 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         sleepTimerTransitionJob = scope.launch {
             try {
                 musicService.event.audioItemTransition.collect { reason ->
-                    if (reason is AudioItemTransitionReason.REPEAT) return@collect
+                    // A repeat-one loop counts as the end of the track, so
+                    // a timer armed on a repeating track still fires.
                     if (reason == null) return@collect
                     sleepTimerTracksElapsed += 1
                     val kind = sleepTimerKind as? SleepTimerKind.EndOfTrack ?: return@collect

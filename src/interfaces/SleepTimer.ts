@@ -3,7 +3,8 @@
  *
  * - `duration`: Pause playback after `ms` milliseconds.
  * - `endOfTrack`: Pause playback after the current (`tracksRemaining`
- *   defaulting to `1`) or the Nth upcoming track ends.
+ *   defaulting to `1`) or the Nth upcoming track ends. Each loop of a track
+ *   playing with `RepeatMode.Track` counts as that track ending.
  *
  * Both modes accept an optional `fadeMs` that enables an `x²` curve
  * volume fade-out applied during the last `fadeMs` milliseconds before

@@ -519,9 +519,8 @@ describe('Android PlaybackActiveTrackChanged', () => {
     expect(fn).toMatch(/putString\("reason", "playlistChanged"\)/);
   });
 
-  it('other transition consumers keep their own repeat handling', () => {
-    // The end-of-track sleep timer must not count repeat loops.
-    expect(moduleKt()).toMatch(
+  it('the end-of-track sleep timer counts repeat-one loops, as iOS does', () => {
+    expect(moduleKt()).not.toMatch(
       /if \(reason is AudioItemTransitionReason\.REPEAT\) return@collect/
     );
   });
