@@ -463,6 +463,13 @@ describe('CarPlay in-place updates', () => {
     const src = scene();
     const reload = method(src, '- (void)reloadTemplate:');
     expect(reload).toContain('[strongTemplate updateSections:');
+    // A timed-out refresh answers empty; it must not blank the list.
+    expect(reload.indexOf('if (children.count == 0) return;')).toBeGreaterThan(
+      -1
+    );
+    expect(reload.indexOf('if (children.count == 0) return;')).toBeLessThan(
+      reload.indexOf('[strongTemplate updateSections:')
+    );
     const listRoot = method(src, '- (void)installListRootTemplate {');
     // The root list is installed once and populated in place.
     expect(listRoot.match(/setRootTemplate:/g)).toHaveLength(1);

@@ -48,7 +48,9 @@
 //   - Limitations: pushed lists opened from search results are refreshed
 //     but never validated; a node pushed twice under different parents is
 //     tracked per push. A different root id, or switching between single
-//     list and tab bar, still rebuilds the root template.
+//     list and tab bar, still rebuilds the root template. An empty answer
+//     leaves a list as it is, because a timed-out request without a
+//     snapshot also answers empty; to empty a list, publish a new root.
 
 #import "RNAudioPlayerCarPlaySceneDelegate.h"
 
@@ -249,6 +251,10 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
     typeof(self) strongSelf = weakSelf;
     CPListTemplate *strongTemplate = weakTemplate;
     if (!strongSelf || !strongTemplate || strongSelf.interfaceController == nil) return;
+    // An empty answer is also what a timed-out request with no snapshot
+    // gets. Keep what the driver is looking at rather than blanking the
+    // list and popping every screen opened from it.
+    if (children.count == 0) return;
     [strongTemplate updateSections:[strongSelf sectionsForChildren:children containerParentId:parentId]];
     [strongSelf popPushedNodesMissingFromChildren:children containerParentId:parentId];
   }];
