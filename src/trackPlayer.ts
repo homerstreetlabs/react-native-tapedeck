@@ -961,7 +961,9 @@ function browseNodeToWire(node: BrowseNode): Record<string, unknown> {
  * On Android, this wires up the `MediaBrowserService` so Android Auto can
  * browse and play content provided by your app. On iOS it drives the
  * CarPlay scene delegate: the root list (or the tabs configured with
- * {@link setCarPlayTabs}) is populated from the resolver.
+ * {@link setCarPlayTabs}) is populated from the resolver. Calling this
+ * again with the same `rootId` while CarPlay is connected refreshes the
+ * visible lists in place instead of resetting the navigation stack.
  *
  * The `resolver` is invoked in JS in response to native
  * `BrowseChildrenRequested` events. It must return the children of the
@@ -970,6 +972,14 @@ function browseNodeToWire(node: BrowseNode): Record<string, unknown> {
  * browser service additionally keeps an in-memory cache of answers for
  * ~30 seconds per parent id (cleared whenever this is called); iOS asks
  * the resolver every time a list is shown.
+ *
+ * Both platforms persist the root id and a bounded snapshot of the last
+ * answer per parent id. When the car asks for children while JS is not
+ * running (cold start) or the resolver does not answer within 10 seconds,
+ * native serves that snapshot (or an empty list) so the dashboard never
+ * hangs; a later answer from JS is not delivered to that request but
+ * refreshes the snapshot. Listen for {@link Event.BrowseRefreshRequested}
+ * to refresh content when a car starts browsing.
  *
  * @param rootId Identifier of the root node. Returned from the native
  *               `onGetRoot()`.
@@ -1025,7 +1035,8 @@ export async function setBrowseTree(
 /**
  * Removes the browse tree. After this returns, the Android Auto dashboard
  * will see an empty/unbrowsable surface for this app and CarPlay shows an
- * empty list. Existing playback is unaffected.
+ * empty list. The persisted root id, CarPlay tabs and children snapshots
+ * are deleted as well. Existing playback is unaffected.
  */
 export async function clearBrowseTree(): Promise<void> {
   browseResolverSubscription?.remove();
@@ -1116,7 +1127,10 @@ function validateCarPlayTabs(tabs: CarPlayTab[]): CarPlayTab[] {
  * native side is a no-op.
  *
  * The tab list is applied to the live CarPlay scene immediately when one
- * is connected; otherwise it is cached and applied on next connect. CarPlay
+ * is connected; otherwise it is stored and applied on next connect. It is
+ * persisted across launches. With an unchanged root id, a changed tab set
+ * is applied in place (`CPTabBarTemplate updateTemplates:`) and an
+ * identical one just refreshes the visible lists. CarPlay
  * scenes only attach when the host app declares the
  * `com.apple.developer.carplay-audio` entitlement, so calling this on a
  * non-entitled build is safe — the tabs are stored but never displayed.

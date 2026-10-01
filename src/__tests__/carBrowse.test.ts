@@ -419,3 +419,67 @@ describe('CarPlay persistence and timeouts', () => {
     expect(setRoot).toContain('[self persistRootId:rootId];');
   });
 });
+
+describe('CarPlay in-place updates', () => {
+  const scene = () => carPlayPath('RNAudioPlayerCarPlaySceneDelegate.m');
+  const method = (src: string, signature: string) => {
+    const start = src.indexOf(signature);
+    expect(start).toBeGreaterThan(-1);
+    const next = src.indexOf('\n- (', start + signature.length);
+    return src.slice(start, next === -1 ? undefined : next);
+  };
+
+  it('rebuilds the root only when the root id or root kind changes', () => {
+    const refresh = method(scene(), '- (void)refreshRootTemplate {');
+    expect(refresh).toContain(
+      'if (!self.hasInstalledRoot || !sameRoot || wantsTabs != hasTabs) {'
+    );
+    expect(refresh).toContain('[self installRootTemplate];');
+    expect(refresh).toContain('[self refreshVisibleTemplatesInPlace];');
+    expect(refresh).not.toContain('setRootTemplate:');
+  });
+
+  it('updates the tab bar with updateTemplates only when the tab set changed', () => {
+    const src = scene();
+    const refresh = method(src, '- (void)refreshRootTemplate {');
+    expect(refresh).toContain(
+      'if (wantsTabs && ![tabs isEqualToArray:self.installedTabs]) {'
+    );
+    const update = method(src, '- (void)updateTabBarWithTabs:');
+    expect(update).toContain('[tabBar updateTemplates:templates];');
+    // Existing tab templates are reused by id.
+    expect(update).toContain('[self.tabTemplatesById objectForKey:tabId]');
+  });
+
+  it('refreshes visible lists with updateSections instead of replacing them', () => {
+    const src = scene();
+    const reload = method(src, '- (void)reloadTemplate:');
+    expect(reload).toContain('[strongTemplate updateSections:');
+    const listRoot = method(src, '- (void)installListRootTemplate {');
+    // The root list is installed once and populated in place.
+    expect(listRoot.match(/setRootTemplate:/g)).toHaveLength(1);
+    const inPlace = method(src, '- (void)refreshVisibleTemplatesInPlace {');
+    expect(inPlace).toContain('self.rootListTemplate');
+    expect(inPlace).toContain('self.tabTemplatesById');
+    expect(inPlace).toContain('self.pushedNodes');
+  });
+
+  it('tracks pushed lists weakly and pops only when their node vanished', () => {
+    const src = scene();
+    expect(src).toContain(
+      '@property (nonatomic, weak, nullable) CPListTemplate *listTemplate;'
+    );
+    expect(src).toContain('[NSMapTable strongToWeakObjectsMapTable]');
+    const pop = method(src, '- (void)popPushedNodesMissingFromChildren:');
+    expect(pop).toContain('[childId isEqualToString:node.nodeId]');
+    expect(pop).toContain('[childTitle isEqualToString:node.title]');
+    expect(pop).toContain('[self popToContainerOfPushedNode:node];');
+    const popTo = method(src, '- (void)popToContainerOfPushedNode:');
+    expect(popTo).toContain('[controller.templates containsObject:container]');
+  });
+
+  it('documents the limitations of in-place updates', () => {
+    expect(scene()).toContain('// In-place updates (`refreshRootTemplate`)');
+    expect(scene()).toContain('//   - Limitations:');
+  });
+});

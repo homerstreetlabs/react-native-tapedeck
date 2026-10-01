@@ -166,11 +166,30 @@ not at all. To keep the dashboard usable:
   as on Android, then falls back to the snapshot or an empty list. A late
   answer is ignored for that request and refreshes the snapshot.
 
+## Updating content while CarPlay is connected
+
+Call `setBrowseTree` (or `setCarPlayTabs`) again to publish new content.
+When the root id is unchanged and the root stays a single list (or stays a
+tab bar), the scene delegate does not rebuild the root template, so the
+driver keeps their place:
+
+- The root list, every tab, and every list pushed on the stack ask your
+  resolver again and update in place (`CPListTemplate updateSections:`).
+- A changed tab set is applied with `CPTabBarTemplate updateTemplates:`,
+  reusing the list of every tab id that is still present.
+- A pushed list is popped back to the list it was opened from only when
+  its node is missing from that list's new children or its title changed.
+
+A different root id, or switching between a single list and tabs, still
+rebuilds the root template and returns to the top. Lists opened from
+search results are refreshed but never popped by an update.
+
 ## Refreshing when CarPlay connects
 
 `Event.BrowseRefreshRequested` fires with `{ platform: 'ios' }` once per
 CarPlay connection (`templateApplicationScene:didConnectInterfaceController:`),
-if JS is running. Refresh your content and call `setBrowseTree` again:
+if JS is running. Refresh your content and call `setBrowseTree` again with the same root id
+to update the lists in place:
 
 ```ts
 TrackPlayer.addEventListener(Event.BrowseRefreshRequested, async () => {

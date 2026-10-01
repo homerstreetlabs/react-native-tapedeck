@@ -60,8 +60,10 @@ FOUNDATION_EXPORT NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout;
  * always-compiled TurboModule free of the entitlement-guarded surface.
  */
 @protocol RNAudioPlayerCarPlaySceneHandle <NSObject>
-/// Called when JS has registered (or replaced) the browse-tree root id.
-/// The scene delegate should rebuild its root template.
+/// Called when JS has registered (or replaced) the browse-tree root id or
+/// the tab list. With an unchanged root id and root kind (single list vs
+/// tab bar) the scene delegate updates the visible templates in place and
+/// keeps the navigation stack; otherwise it rebuilds its root template.
 - (void)refreshRootTemplate;
 /// Called when JS clears the browse tree. The scene delegate should swap
 /// to an empty/inactive list.

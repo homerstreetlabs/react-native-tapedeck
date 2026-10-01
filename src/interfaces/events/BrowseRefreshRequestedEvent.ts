@@ -9,7 +9,9 @@
  *
  * Fired at most once per connection. Use it to refresh whatever your
  * browse resolver serves (recently played, downloads, …) and then call
- * `setBrowseTree(...)` again with the same root id.
+ * `setBrowseTree(...)` again with the same root id: Android Auto drops its
+ * cached lists and asks again, CarPlay keeps its navigation stack and
+ * updates the visible lists in place.
  *
  * The event is only delivered when the JS runtime is up.
  */

@@ -287,6 +287,7 @@ static NSUInteger const kRNTPCarPlayMaxTimedOutRequests = 32;
     typeof(self) strongSelf = weakSelf;
     if (!strongSelf) return;
     [strongSelf reemitPendingRequests];
+    // Same root id: the scene delegate refreshes in place.
     [strongSelf.sceneHandle refreshRootTemplate];
   });
 }

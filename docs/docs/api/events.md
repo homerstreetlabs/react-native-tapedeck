@@ -199,7 +199,8 @@ interface controller connects. It fires at most once per connection, and only
 while the JS runtime is running.
 
 Refresh the content your resolver serves, then call `setBrowseTree` again with
-the same root id so cached lists are dropped.
+the same root id. Android Auto drops its cached lists and asks again; CarPlay
+keeps its navigation stack and updates the visible lists in place.
 
 ```ts
 TrackPlayer.addEventListener(Event.BrowseRefreshRequested, async ({ platform }) => {
