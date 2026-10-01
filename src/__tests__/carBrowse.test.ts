@@ -483,3 +483,50 @@ describe('CarPlay in-place updates', () => {
     expect(scene()).toContain('//   - Limitations:');
   });
 });
+
+describe('Android Auto cold-start JS (opt-in)', () => {
+  const service = () => ktPath('auto', 'RNAudioPlayerBrowserService.kt');
+
+  it('is gated by an application meta-data flag that defaults to off', () => {
+    const src = service();
+    expect(src).toContain(
+      'const val AUTO_START_JS_META_DATA = "com.anojht.audioplayer.AUTO_START_JS"'
+    );
+    expect(src).toContain(
+      'info.metaData?.getBoolean(AUTO_START_JS_META_DATA, false) ?: false'
+    );
+    // The library manifest must not turn it on for every app.
+    expect(read('android', 'src', 'main', 'AndroidManifest.xml')).not.toContain(
+      'AUTO_START_JS'
+    );
+  });
+
+  it('binds the playback service instead of starting a foreground service', () => {
+    const src = service();
+    const start = src.slice(
+      src.indexOf('private fun maybeStartJs()'),
+      src.indexOf('private fun isAutoStartJsEnabled()')
+    );
+    expect(start).toContain(
+      'if (currentRootId != null || jsStartConnection != null) return'
+    );
+    expect(start).toContain('Context.BIND_AUTO_CREATE');
+    expect(start).toContain('musicBinder.service.startPlaybackServiceTask()');
+    expect(start).not.toMatch(/startForegroundService|startService\(/);
+    // The binding is released with the browser service.
+    const onDestroy = src.slice(
+      src.indexOf('override fun onDestroy()'),
+      src.indexOf('override fun onGetRoot(')
+    );
+    expect(onDestroy).toContain('unbindService(connection)');
+  });
+
+  it('is exposed through the Expo config plugin', () => {
+    const plugin = read('plugin', 'src', 'withAndroidAuto.ts');
+    expect(plugin).toContain('autoStartJs?: boolean;');
+    expect(plugin).toContain(
+      "const AUTO_START_JS_META = 'com.anojht.audioplayer.AUTO_START_JS';"
+    );
+    expect(plugin).toContain('removeMetaDataItemFromMainApplication');
+  });
+});

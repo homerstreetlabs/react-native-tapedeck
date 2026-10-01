@@ -143,6 +143,48 @@ Browse events reach JS only after `setupPlayer()` has run, because that
 is where the library starts listening for native events. Call
 `setupPlayer()` before `setBrowseTree()`.
 
+## Starting JS on a cold start (opt-in)
+
+Persistence keeps the app browsable after a process kill, but the lists
+stay at the last snapshot until JS runs. To let Android Auto start your
+JS, add this to the `<application>` element of your app's
+`AndroidManifest.xml`:
+
+```xml
+<meta-data
+    android:name="com.anojht.audioplayer.AUTO_START_JS"
+    android:value="true" />
+```
+
+Expo apps set `{ "androidAuto": { "autoStartJs": true } }` in the config
+plugin options instead (see `docs/expo-config-plugin.md`). The default is
+off.
+
+With the flag on, when a browser client other than your app asks for the
+root and no browse tree is registered in the process, the browser service
+binds the playback service (`MusicService`) and starts the headless task
+you registered with `registerPlaybackService`. Binding works from the
+background and never starts a foreground service, so the Android 12+
+restrictions on starting foreground services from the background do not
+apply. The task runs at most once per JS runtime. Your playback service
+(or code it imports) should call `setupPlayer()` and then
+`setBrowseTree()`:
+
+```ts
+// service.ts, registered with TrackPlayer.registerPlaybackService
+export async function PlaybackService() {
+  await ensurePlayerSetUp(); // your idempotent setupPlayer() wrapper
+  await TrackPlayer.setBrowseTree('root', resolveBrowse);
+  // ...remote event listeners
+}
+```
+
+Until JS registers the tree, Android Auto is served the snapshot; once it
+does, waiting requests go to your resolver and Android Auto reloads the
+lists it shows. This path cannot be exercised in CI; verify it on a
+device or the DHU by killing the backgrounded app process (for example
+`adb shell am kill <package>`) and then browsing it in Android Auto.
+
 ## Refreshing when the car connects
 
 `Event.BrowseRefreshRequested` fires when a media browser client such as

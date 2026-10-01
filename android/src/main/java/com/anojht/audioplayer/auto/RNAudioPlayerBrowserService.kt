@@ -12,8 +12,11 @@ package com.anojht.audioplayer.auto
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.support.v4.media.MediaBrowserCompat
@@ -65,6 +68,13 @@ import java.util.concurrent.atomic.AtomicInteger
  * or an empty list. A late JS answer is not sent to Auto (the request is
  * already answered) but refreshes the cache and snapshot, and Auto is told
  * the list changed.
+ *
+ * Cold start (opt-in): with the `com.anojht.audioplayer.AUTO_START_JS`
+ * application meta-data set to true, a browser client asking for the root
+ * while JS has not registered a tree binds [MusicService] (a plain bind,
+ * never a foreground start) and asks it to start the headless playback
+ * task, so the app's `registerPlaybackService` code runs and can call
+ * `setupPlayer` / `setBrowseTree`.
  */
 class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
 
@@ -106,6 +116,11 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
         val expiresAtMs: Long,
     )
 
+    /** Binding to [MusicService] made to start the headless JS task on a
+     *  cold start. At most one per service lifetime; released in
+     *  [onDestroy]. Main thread only. */
+    private var jsStartConnection: ServiceConnection? = null
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -128,6 +143,14 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
         timedOutRequests.clear()
         loadedParents.clear()
         childrenCache.clear()
+        jsStartConnection?.let { connection ->
+            try {
+                unbindService(connection)
+            } catch (t: Throwable) {
+                Timber.w(t, "Failed to unbind MusicService")
+            }
+        }
+        jsStartConnection = null
     }
 
     override fun onGetRoot(
@@ -140,6 +163,8 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
         // when no tree is set yet, so a running app can respond by calling
         // setBrowseTree.
         emitBrowseRefreshRequested(clientPackageName)
+        // Opt-in: wake JS so it can register its tree and answer requests.
+        if (clientPackageName != packageName) maybeStartJs()
         // Fall back to the persisted root id: after a process kill the
         // in-memory one stays null until JS runs setBrowseTree again.
         val rootId = effectiveRootId(this)
@@ -322,6 +347,62 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
     }
 
     /**
+     * Opt-in cold-start support. When JS has not registered a browse tree
+     * in this process and the app enabled [AUTO_START_JS_META_DATA], bind
+     * [MusicService] and start its headless task. Binding is allowed from
+     * the background and does not start a foreground service; it is the
+     * same bind `setupPlayer` performs. `startPlaybackServiceTask` starts
+     * the React instance if needed and runs the task at most once per
+     * React context, so a later `setupPlayer` does not run it twice.
+     */
+    private fun maybeStartJs() {
+        if (currentRootId != null || jsStartConnection != null) return
+        if (!isAutoStartJsEnabled()) return
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                val musicBinder = binder as? MusicService.MusicBinder ?: return
+                if (currentRootId != null) return
+                try {
+                    musicBinder.service.startPlaybackServiceTask()
+                    Timber.d("RNAudioPlayerBrowserService: started the playback service task")
+                } catch (t: Throwable) {
+                    Timber.w(t, "Failed to start the playback service task")
+                }
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {}
+        }
+        try {
+            val bound = bindService(
+                Intent(this, MusicService::class.java),
+                connection,
+                Context.BIND_AUTO_CREATE,
+            )
+            if (bound) {
+                jsStartConnection = connection
+            } else {
+                // A failed bind still registers the connection.
+                try {
+                    unbindService(connection)
+                } catch (ignored: Throwable) {
+                    // Nothing was registered.
+                }
+            }
+        } catch (t: Throwable) {
+            Timber.w(t, "Failed to bind MusicService to start JS")
+        }
+    }
+
+    private fun isAutoStartJsEnabled(): Boolean =
+        try {
+            @Suppress("DEPRECATION")
+            val info = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+            info.metaData?.getBoolean(AUTO_START_JS_META_DATA, false) ?: false
+        } catch (t: Throwable) {
+            false
+        }
+
+    /**
      * Emit `BrowseRefreshRequested` for a new browser connection.
      * `onGetRoot` runs once per `MediaBrowser.connect()`, so this already
      * fires once per connection; the per-package window additionally
@@ -432,6 +513,11 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
 
         /** Cap on remembered timed-out request ids (late-answer handling). */
         private const val MAX_TIMED_OUT_REQUESTS = 32
+
+        /** Application `<meta-data>` flag (boolean, default false) that lets
+         *  a browser connection start the headless JS task on a cold start.
+         *  Set by the Expo config plugin's `androidAuto.autoStartJs`. */
+        const val AUTO_START_JS_META_DATA = "com.anojht.audioplayer.AUTO_START_JS"
 
         /** Reserved prefix used to encode the voice-search query in a
          *  parentId. Mirrors the JS-side `BROWSE_SEARCH_PARENT_ID_PREFIX`
