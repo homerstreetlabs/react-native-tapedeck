@@ -68,8 +68,12 @@ lookup.
 
 The transform runs **JS-side** because TurboModules cannot serialize a JS
 function across the bridge. We apply it in `src/trackPlayer.ts` before every
-call to native (`prefetch`, `evictFromCache`). The transformed key is the
-only thing native ever sees.
+call to native (`prefetch`, `evictFromCache`). `evictFromCache` sends only
+the key. `prefetch` sends both the original URL and the key: native
+downloads from the URL and stores the bytes under the key. (The key is
+usually not fetchable — a transform that strips a signature produces a URL
+the server rejects.) The preloader uses the track's `cacheKey` too, so
+bytes warmed by `preloadNext` are found again at playback.
 
 **Worked example — consumer app's signed URL pattern:**
 

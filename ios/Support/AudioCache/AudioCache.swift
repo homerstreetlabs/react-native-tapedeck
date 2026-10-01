@@ -99,6 +99,16 @@ import CryptoKit
     // MARK: - Public API
 
     @objc public func prefetch(url urlString: String, completion: @escaping (Error?) -> Void) {
+        prefetch(url: urlString, cacheKey: nil, completion: completion)
+    }
+
+    /// Downloads `urlString` into the cache under `cacheKey` (the URL
+    /// itself when nil). The two differ when the app configured a
+    /// `cacheKeyTransform`: the key is then stable across signed-URL
+    /// rotation, but it is usually not a fetchable URL (e.g. the
+    /// transform strips the auth token), so the network request must
+    /// use the real URL.
+    @objc public func prefetch(url urlString: String, cacheKey: String?, completion: @escaping (Error?) -> Void) {
         guard enabled else { completion(nil); return }
         guard let url = URL(string: urlString) else {
             completion(NSError(domain: "AudioCache", code: -1, userInfo: [NSLocalizedDescriptionKey: "invalid URL"]))
@@ -109,7 +119,7 @@ import CryptoKit
             completion(nil)
             return
         }
-        let key = urlString
+        let key = (cacheKey?.isEmpty == false ? cacheKey : nil) ?? urlString
         queue.async {
             // If we already have it, count as a hit and bail.
             if self.manifest[key] != nil, self.fileExists(forKey: key) {

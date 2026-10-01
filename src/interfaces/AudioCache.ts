@@ -46,9 +46,10 @@ export interface AudioCacheConfig {
    * IMPORTANT: this function is **applied JS-side** before each call to
    * native (`prefetch`, `evictFromCache`). TurboModule cannot serialize a
    * JS function across the bridge, so the transform runs in the JS thread
-   * and only the resulting key is passed to native. The same transform is
-   * applied to track URLs at playback time (see the design doc for the
-   * playback-path strategy).
+   * and the resulting key is passed to native. `prefetch` still downloads
+   * from the original URL; only the cache entry uses the key. The same
+   * transform is applied to track URLs at playback time (see the design
+   * doc for the playback-path strategy).
    */
   cacheKeyTransform?: (url: string) => string;
 }

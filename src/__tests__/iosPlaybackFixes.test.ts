@@ -119,6 +119,34 @@ describe('caching resource loader', () => {
   });
 });
 
+describe('cache keys', () => {
+  it('the preloader keys the cache like playback does', () => {
+    const preloader = repoFile('ios/Support/Preloader.swift');
+    expect(preloader).toMatch(/let key = cacheKey \?\? url\.absoluteString/);
+    const tp = repoFile('ios', 'TrackPlayer.swift');
+    expect(tp).toMatch(
+      /entries\.append\(\(index: i, url: url, cacheKey: track\.cacheKey\)\)/
+    );
+    const cpc = repoFile(
+      'ios/Support/AudioCache/CachePlaybackController.swift'
+    );
+    expect(cpc).toMatch(
+      /\(item as\? Track\)\?\.cacheKey \?\? url\.absoluteString/
+    );
+  });
+
+  it('prefetch downloads the real URL and stores it under the key', () => {
+    const ts = repoFile('src', 'trackPlayer.ts');
+    expect(ts).toMatch(/TrackPlayer\.prefetch\(url, resolveCacheKey\(url\)\)/);
+    const mm = repoFile('ios', 'TrackPlayer.mm');
+    expect(mm).toMatch(/prefetchWithUrl:url cacheKey:cacheKey completion:/);
+    const cache = repoFile('ios/Support/AudioCache/AudioCache.swift');
+    expect(cache).toMatch(
+      /public func prefetch\(url urlString: String, cacheKey: String\?/
+    );
+  });
+});
+
 describe('prefetch and preload of live streams', () => {
   const cache = repoFile('ios/Support/AudioCache/AudioCache.swift');
 

@@ -390,8 +390,9 @@ RCT_EXPORT_MODULE()
   resolve(nil);
 }
 
-- (void)prefetch:(nonnull NSString *)url resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  [AudioCache.shared prefetchWithUrl:url completion:^(NSError * _Nullable error) {
+- (void)prefetch:(nonnull NSString *)url cacheKey:(nonnull NSString *)cacheKey resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  // Download from the real URL; store under the (possibly transformed) key.
+  [AudioCache.shared prefetchWithUrl:url cacheKey:cacheKey completion:^(NSError * _Nullable error) {
     if (error) {
       reject(@"prefetch_failed", error.localizedDescription, error);
     } else {
