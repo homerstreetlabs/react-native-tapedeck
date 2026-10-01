@@ -117,8 +117,7 @@ internal object BrowseStore {
     ) {
         if (parentId.startsWith(RNAudioPlayerBrowserService.SEARCH_PARENT_ID_PREFIX)) return
         val array = mediaItemsToJson(items.take(MAX_SNAPSHOT_ITEMS_PER_PARENT))
-        val serialized: String
-        synchronized(lock) {
+        val serialized: String = synchronized(lock) {
             loadIfNeededLocked(context)
             snapshot.remove(parentId)
             snapshot[parentId] = array
@@ -138,7 +137,7 @@ internal object BrowseStore {
                 snapshot.clear()
                 json = serializeLocked()
             }
-            serialized = json
+            json
         }
         val file = snapshotFile(context)
         writer.execute { writeFile(file, serialized) }
