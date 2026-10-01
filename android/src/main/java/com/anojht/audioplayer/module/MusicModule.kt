@@ -71,6 +71,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1573,7 +1574,12 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         sleepTimerTransitionJob?.cancel()
         sleepTimerTransitionJob = scope.launch {
             try {
-                musicService.event.audioItemTransition.collect { reason ->
+                // The flow replays its latest transition to a new
+                // collector. That transition happened before the timer was
+                // armed, so skip it: otherwise a timer armed for the end
+                // of the current track would expire immediately.
+                val transitions = musicService.event.audioItemTransition
+                transitions.drop(transitions.replayCache.size).collect { reason ->
                     // A repeat-one loop counts as the end of the track, so
                     // a timer armed on a repeating track still fires.
                     if (reason == null) return@collect

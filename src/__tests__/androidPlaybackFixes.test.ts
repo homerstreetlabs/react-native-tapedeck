@@ -525,6 +525,13 @@ describe('Android PlaybackActiveTrackChanged', () => {
     );
   });
 
+  it('the end-of-track sleep timer skips the replayed transition', () => {
+    const fn = kotlinFn(moduleKt(), 'armEndOfTrackTimer');
+    expect(fn).toMatch(
+      /transitions\.drop\(transitions\.replayCache\.size\)\.collect/
+    );
+  });
+
   it('documents the reason field', () => {
     const md = repoFile('docs/docs/api/events.md');
     const section = md.match(/### `PlaybackActiveTrackChanged`[\s\S]*?\n### /);
