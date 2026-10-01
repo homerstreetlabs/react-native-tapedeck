@@ -13,6 +13,7 @@ package com.anojht.audioplayer.cache
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
@@ -23,6 +24,7 @@ import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
+import java.io.InterruptedIOException
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -139,22 +141,30 @@ object AudioCacheManager {
     /**
      * Synchronously fetch a URL into the cache. Runs on whatever thread the
      * caller invokes from — the React module dispatches off the JS thread.
+     *
+     * The bytes are downloaded from [url] and stored under [cacheKey], the
+     * key playback looks them up by. They differ when the app configures a
+     * `cacheKeyTransform`, for example to strip a rotating token: the token
+     * must stay on the request, and must not end up in the key.
+     *
+     * A response without a known length (a live stream such as Icecast)
+     * is cancelled as soon as the first bytes arrive, its partial entry is
+     * removed, and this throws, rather than downloading without end.
      */
-    fun prefetch(url: String) {
+    fun prefetch(url: String, cacheKey: String) {
         val cache = simpleCache ?: return
         val uri = Uri.parse(url)
         if (isStreamingManifest(uri)) {
             warnHlsOnce()
             return
         }
-        val key = url
         val dataSpec = DataSpec.Builder()
             .setUri(uri)
-            .setKey(key)
+            .setKey(cacheKey)
             .build()
 
         // Was it already cached?
-        val cachedSpans = cache.getCachedSpans(key)
+        val cachedSpans = cache.getCachedSpans(cacheKey)
         if (cachedSpans.isNotEmpty()) {
             hits.incrementAndGet()
             return
@@ -165,13 +175,33 @@ object AudioCacheManager {
             .setCache(cache)
             .setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
 
-        val writer = CacheWriter(
+        var unknownLength = false
+        lateinit var writer: CacheWriter
+        writer = CacheWriter(
             factory.createDataSource(),
             dataSpec,
-            null,
             null
-        )
-        writer.cache()
+        ) { requestLength, _, newBytesCached ->
+            // The first report comes before the server has answered, when
+            // the length is always unknown. Once bytes arrive, a known
+            // Content-Length has already been applied, so a length that is
+            // still unknown means the response did not declare one.
+            if (newBytesCached > 0 && requestLength == C.LENGTH_UNSET.toLong() && !unknownLength) {
+                unknownLength = true
+                writer.cancel()
+            }
+        }
+        try {
+            writer.cache()
+        } catch (e: InterruptedIOException) {
+            if (!unknownLength) throw e
+        }
+        if (unknownLength) {
+            cache.removeResource(cacheKey)
+            throw IllegalStateException(
+                "The response has no Content-Length, which usually means a live stream. Live streams cannot be prefetched."
+            )
+        }
     }
 
     fun evict(url: String) {

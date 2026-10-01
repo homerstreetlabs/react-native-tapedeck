@@ -198,6 +198,11 @@ forever.) A body that ends before its `Content-Length` also rejects, and
 nothing is cached. URLs that look like a manifest by extension still
 resolve without fetching anything, as before.
 
+On Android, `prefetch(url)` rejects with `prefetch_failed` when the
+response has no `Content-Length`. The download is cancelled as soon as its
+first bytes arrive, and the partial entry is removed. A non-2xx status
+also rejects. Android does not check the MIME type.
+
 ### Only complete downloads are committed (iOS)
 
 Bytes are staged in a `<uuid>.part` file next to the cache entries and

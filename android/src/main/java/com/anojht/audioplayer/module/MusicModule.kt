@@ -1191,10 +1191,10 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun prefetch(url: String, callback: Promise) = launchInScope(callback) {
+    override fun prefetch(url: String, cacheKey: String, callback: Promise) = launchInScope(callback) {
         try {
             withContext(Dispatchers.IO) {
-                AudioCacheManager.prefetch(url)
+                AudioCacheManager.prefetch(url, cacheKey)
             }
             callback.resolve(null)
         } catch (e: Exception) {

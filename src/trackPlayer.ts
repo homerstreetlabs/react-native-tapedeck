@@ -783,8 +783,9 @@ export async function configureAudioCache(
  * is found again when a track with that URL plays.
  *
  * Rejects (`prefetch_failed`) when nothing could be cached: an HTTP error
- * status, a download that ended early, or — on iOS — a response that is a
- * streaming playlist or has no `Content-Length` (e.g. a live radio stream).
+ * status, a download that ended early, a response with no `Content-Length`
+ * (e.g. a live radio stream), or — on iOS — a response that is a streaming
+ * playlist.
  */
 export async function prefetch(url: string): Promise<void> {
   return TrackPlayer.prefetch(url, resolveCacheKey(url));

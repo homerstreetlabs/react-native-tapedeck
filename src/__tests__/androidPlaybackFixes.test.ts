@@ -414,6 +414,39 @@ describe('Android clearCache() without a configured cache', () => {
   });
 });
 
+describe('Android prefetch()', () => {
+  const cacheKt = () =>
+    repoFile(ANDROID, 'audioplayer/cache/AudioCacheManager.kt');
+  const prefetchFn = () => {
+    const fn = cacheKt().match(
+      /fun prefetch\(url: String, cacheKey: String\)[\s\S]*?\n {4}\}/
+    );
+    expect(fn).not.toBeNull();
+    return fn![0];
+  };
+
+  it('matches the spec: downloads the URL and stores it under the cache key', () => {
+    expect(moduleKt()).toMatch(
+      /override fun prefetch\(url: String, cacheKey: String, callback: Promise\)/
+    );
+    expect(moduleKt()).toMatch(/AudioCacheManager\.prefetch\(url, cacheKey\)/);
+    const fn = prefetchFn();
+    expect(fn).toMatch(/\.setUri\(uri\)/);
+    expect(fn).toMatch(/\.setKey\(cacheKey\)/);
+    expect(fn).toMatch(/getCachedSpans\(cacheKey\)/);
+  });
+
+  it('cancels a response without a length once bytes arrive', () => {
+    const fn = prefetchFn();
+    expect(fn).toMatch(
+      /newBytesCached > 0 && requestLength == C\.LENGTH_UNSET\.toLong\(\)/
+    );
+    expect(fn).toMatch(/writer\.cancel\(\)/);
+    expect(fn).toMatch(/cache\.removeResource\(cacheKey\)/);
+    expect(fn).toMatch(/throw IllegalStateException/);
+  });
+});
+
 describe('Android debug logging', () => {
   it('plants the debug tree once per process, only for debuggable apps', () => {
     const src = serviceKt();
