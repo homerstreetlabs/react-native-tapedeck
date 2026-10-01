@@ -50,6 +50,7 @@ Two runtime behaviours change for existing callers, and Android now has to be co
 - `clearCache()` deletes the cache on disk when the cache has not been configured in the current launch. It used to return without deleting anything.
 - `prefetch()` downloads from the URL you pass and stores the bytes under the key from `cacheKeyTransform`. iOS does the same. Before, a transform that strips a token sent the stripped URL to the server.
 - Debug logging is limited to debuggable apps and set up once per process. Release builds logged every library log line, and a recreated service duplicated each one.
+- An end-of-track sleep timer no longer expires as soon as it is armed. It used to count the last track change, which happened before the timer was set.
 - media3 1.11.1 fixes a crash where Android killed the app because the playback service did not start in the foreground in time.
 
 ### Fixed, web
