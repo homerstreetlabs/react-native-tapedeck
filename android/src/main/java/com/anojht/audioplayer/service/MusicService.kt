@@ -943,6 +943,34 @@ class MusicService : HeadlessJsMediaService() {
         emit(MusicEvents.PLAYBACK_ACTIVE_TRACK_CHANGED, bundle)
     }
 
+    /**
+     * The jump interval in seconds from the latest `updateOptions`, read at
+     * the moment of use. Falls back to [DEFAULT_JUMP_INTERVAL] when the
+     * option is missing, not a number or not positive. Fractions are kept.
+     */
+    private fun jumpIntervalSeconds(forward: Boolean): Double {
+        val key = if (forward) FORWARD_JUMP_INTERVAL_KEY else BACKWARD_JUMP_INTERVAL_KEY
+        val interval = latestOptions?.getDouble(key, DEFAULT_JUMP_INTERVAL)
+            ?: DEFAULT_JUMP_INTERVAL
+        return if (interval.isNaN() || interval <= 0.0) DEFAULT_JUMP_INTERVAL else interval
+    }
+
+    /**
+     * Emits `remote-jump-forward` / `remote-jump-backward` with the
+     * `interval` the JS event type promises. The single emit path for
+     * notification buttons, media keys and session seekForward/seekBack.
+     */
+    @MainThread
+    private fun emitJump(forward: Boolean) {
+        val bundle = Bundle().apply {
+            putDouble("interval", jumpIntervalSeconds(forward))
+        }
+        emit(
+            if (forward) MusicEvents.BUTTON_JUMP_FORWARD else MusicEvents.BUTTON_JUMP_BACKWARD,
+            bundle
+        )
+    }
+
     private fun emitQueueEndedEvent() {
         val bundle = Bundle()
         bundle.putInt(TRACK_KEY, player.currentIndex)
@@ -1066,27 +1094,8 @@ class MusicService : HeadlessJsMediaService() {
                     MediaSessionCallback.NEXT -> emit(MusicEvents.BUTTON_SKIP_NEXT)
                     MediaSessionCallback.PREVIOUS -> emit(MusicEvents.BUTTON_SKIP_PREVIOUS)
                     MediaSessionCallback.STOP -> emit(MusicEvents.BUTTON_STOP)
-                    MediaSessionCallback.FORWARD -> {
-                        Bundle().apply {
-                            val interval = latestOptions?.getDouble(
-                                FORWARD_JUMP_INTERVAL_KEY,
-                                DEFAULT_JUMP_INTERVAL
-                            ) ?: DEFAULT_JUMP_INTERVAL
-                            putInt("interval", interval.toInt())
-                            emit(MusicEvents.BUTTON_JUMP_FORWARD, this)
-                        }
-                    }
-
-                    MediaSessionCallback.REWIND -> {
-                        Bundle().apply {
-                            val interval = latestOptions?.getDouble(
-                                BACKWARD_JUMP_INTERVAL_KEY,
-                                DEFAULT_JUMP_INTERVAL
-                            ) ?: DEFAULT_JUMP_INTERVAL
-                            putInt("interval", interval.toInt())
-                            emit(MusicEvents.BUTTON_JUMP_BACKWARD, this)
-                        }
-                    }
+                    MediaSessionCallback.FORWARD -> emitJump(forward = true)
+                    MediaSessionCallback.REWIND -> emitJump(forward = false)
                 }
             }
         }
@@ -1366,12 +1375,12 @@ class MusicService : HeadlessJsMediaService() {
                 }
 
                 KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> {
-                    emit(MusicEvents.BUTTON_JUMP_FORWARD)
+                    emitJump(forward = true)
                     true
                 }
 
                 KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> {
-                    emit(MusicEvents.BUTTON_JUMP_BACKWARD)
+                    emitJump(forward = false)
                     true
                 }
 

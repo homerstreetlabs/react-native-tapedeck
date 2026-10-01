@@ -87,3 +87,37 @@ describe('Android reset() ordering', () => {
     expect(fn).toMatch(/musicService\.stop\(\)\s*\n\s*musicService\.clear\(\)/);
   });
 });
+
+describe('Android remote jump interval', () => {
+  it('every jump emit goes through one helper', () => {
+    const src = serviceKt();
+    // Media keys, the notification buttons (via the forwarding player's
+    // seekForward/seekBack) and session commands all use emitJump.
+    expect(src).not.toMatch(/emit\(MusicEvents\.BUTTON_JUMP_FORWARD\)/);
+    expect(src).not.toMatch(/emit\(MusicEvents\.BUTTON_JUMP_BACKWARD\)/);
+    expect(src).toMatch(
+      /MediaSessionCallback\.FORWARD -> emitJump\(forward = true\)/
+    );
+    expect(src).toMatch(
+      /MediaSessionCallback\.REWIND -> emitJump\(forward = false\)/
+    );
+    expect(
+      src.match(/KEYCODE_MEDIA_FAST_FORWARD[\s\S]*?emitJump\(forward = true\)/)
+    ).not.toBeNull();
+    expect(
+      src.match(/KEYCODE_MEDIA_REWIND[\s\S]*?emitJump\(forward = false\)/)
+    ).not.toBeNull();
+  });
+
+  it('keeps fractional seconds and falls back to 15 s', () => {
+    const src = serviceKt();
+    const fn = src.match(/fun jumpIntervalSeconds[\s\S]*?\n {4}\}/);
+    expect(fn).not.toBeNull();
+    expect(fn![0]).toMatch(/interval <= 0\.0/);
+    expect(src).toMatch(
+      /putDouble\("interval", jumpIntervalSeconds\(forward\)\)/
+    );
+    expect(src).not.toMatch(/putInt\("interval"/);
+    expect(src).toMatch(/DEFAULT_JUMP_INTERVAL = 15\.0/);
+  });
+});
