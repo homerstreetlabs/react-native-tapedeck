@@ -339,3 +339,83 @@ describe('Android Auto persistence and timeouts', () => {
     );
   });
 });
+
+describe('CarPlay persistence and timeouts', () => {
+  const bridge = () => carPlayPath('RNAudioPlayerCarPlayBridge.m');
+  const header = () => carPlayPath('RNAudioPlayerCarPlayBridge.h');
+
+  it('persists rootId and tabs under namespaced NSUserDefaults keys', () => {
+    const src = bridge();
+    expect(src).toContain('@"com.anojht.audioplayer.carplay.rootId"');
+    expect(src).toContain('@"com.anojht.audioplayer.carplay.tabs"');
+    // Restored when the singleton is created (first access).
+    const init = src.slice(
+      src.indexOf('- (instancetype)init {'),
+      src.indexOf('#pragma mark - Persistence (root id / tabs)')
+    );
+    expect(init).toContain('[self restorePersistedConfiguration]');
+    // Tabs are sanitized to JSON-safe values before they are stored.
+    expect(src).toContain(
+      '_tabs = [RNAudioPlayerCarPlayBridge sanitizedTabs:tabs ?: @[]];'
+    );
+    expect(src).toContain('[NSJSONSerialization isValidJSONObject:tabs]');
+  });
+
+  it('keeps a bounded JSON snapshot in the Caches directory', () => {
+    const src = bridge();
+    expect(src).toContain('URLsForDirectory:NSCachesDirectory');
+    expect(src).toMatch(/kRNTPCarPlaySnapshotMaxParents = \d+/);
+    expect(src).toMatch(/kRNTPCarPlaySnapshotMaxItemsPerParent = \d+/);
+    expect(src).toMatch(/kRNTPCarPlaySnapshotMaxBytes = /);
+    expect(src).toContain(
+      'if ([parentId hasPrefix:kRNTPCarPlaySearchPrefix]) return;'
+    );
+    expect(src).toContain('[NSJSONSerialization isValidJSONObject:bounded]');
+    expect(src).toContain('writeToURL:url atomically:YES');
+  });
+
+  it('clears persisted state on clearBrowseTree', () => {
+    const src = bridge();
+    const clear = src.slice(
+      src.indexOf('- (void)clearBrowseState {'),
+      src.indexOf('- (NSDictionary<NSString *, id> *)browseTreeInfo {')
+    );
+    expect(clear).toContain('[self persistRootId:nil]');
+    expect(clear).toContain('[self persistTabs:@[]]');
+    expect(clear).toContain('[self clearSnapshot]');
+  });
+
+  it('times out children requests and answers with the snapshot', () => {
+    const src = bridge();
+    expect(header()).toContain(
+      'FOUNDATION_EXPORT NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout;'
+    );
+    expect(src).toContain(
+      'NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout = 10.0;'
+    );
+    expect(src).toContain('[weakSelf timeOutRequestId:key];');
+    const timeout = src.slice(src.indexOf('- (void)timeOutRequestId:'));
+    expect(timeout).toContain('completion(snapshot ?: @[]);');
+    // No emitter, or JS not registered yet: snapshot right away.
+    expect(src).toContain(
+      'if (emitter == nil || (!strongSelf.rootRegisteredThisLaunch && snapshot != nil))'
+    );
+  });
+
+  it('ignores replies for unknown request ids', () => {
+    const src = bridge();
+    const provide = src.slice(src.indexOf('- (void)provideChildren:'));
+    expect(provide).toContain('if (completion == nil) {');
+    expect(provide).toContain('if (lateParentId == nil) return;');
+  });
+
+  it('re-emits waiting requests when JS registers its root', () => {
+    const src = bridge();
+    const setRoot = src.slice(
+      src.indexOf('- (void)setRootId:(nullable NSString *)rootId {'),
+      src.indexOf('- (void)setTabs:')
+    );
+    expect(setRoot).toContain('[strongSelf reemitPendingRequests];');
+    expect(setRoot).toContain('[self persistRootId:rootId];');
+  });
+});
