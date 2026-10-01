@@ -346,3 +346,45 @@ describe('Android Windows-1252 repair for stream metadata', () => {
     expect(svc).toMatch(/Cp1252\.repair\(common\.getString\("title"\)\)/);
   });
 });
+
+describe('Android live position never runs backwards', () => {
+  it('reports a high-water mark for live items only', () => {
+    const fn = kotlinFn(serviceKt(), 'reportedPositionMs');
+    expect(fn).toMatch(/if \(!player\.isCurrentMediaItemLive\)/);
+    expect(fn).toMatch(/if \(raw > liveHighWaterMs\) liveHighWaterMs = raw/);
+    expect(fn).toMatch(/return liveHighWaterMs/);
+  });
+
+  it('feeds both progress events and getProgress', () => {
+    const src = serviceKt();
+    expect(src).toMatch(
+      /putDouble\(POSITION_KEY, reportedPositionMs\(\)\.toSeconds\(\)\)/
+    );
+    expect(src).toMatch(
+      /fun getPositionInSeconds\(\): Double = reportedPositionMs\(\)\.toSeconds\(\)/
+    );
+  });
+
+  it.each([
+    'seekTo',
+    'seekBy',
+    'seekToLiveEdge',
+    'skip',
+    'skipToNext',
+    'skipToPrevious',
+    'stop',
+    'clear',
+  ])('%s resets the high-water mark', (name) => {
+    expect(kotlinFn(serviceKt(), name)).toMatch(/resetLivePosition\(\)/);
+  });
+
+  it('resets on seek events and item transitions', () => {
+    const src = serviceKt();
+    expect(src).toMatch(
+      /positionChanged\.collect \{\s*if \(it is PositionChangedReason\.SEEK \|\| it is PositionChangedReason\.SEEK_FAILED\) \{\s*resetLivePosition\(\)/
+    );
+    expect(src).toMatch(
+      /audioItemTransition\.collect \{\s*resetLivePosition\(\)/
+    );
+  });
+});

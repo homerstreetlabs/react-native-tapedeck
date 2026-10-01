@@ -250,6 +250,15 @@ class MusicService : HeadlessJsMediaService() {
      */
     private var mergeStreamMetadata: Boolean = true
 
+    /**
+     * Highest position (ms) reported for the current live item, or -1.
+     * While a live stream rebuffers, the raw position can step back a few
+     * seconds; progress events and getProgress report this high-water
+     * mark instead so a live position never runs backwards. Reset by
+     * [resetLivePosition] on seeks, item changes, stop and clear.
+     */
+    private var liveHighWaterMs: Long = -1L
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         onStartCommandIntentValid = intent != null
         Timber.d("onStartCommand: ${intent?.action}, ${intent?.`package`}")
@@ -479,7 +488,7 @@ class MusicService : HeadlessJsMediaService() {
     private suspend fun progressUpdateEvent(): Bundle {
         return withContext(Dispatchers.Main) {
             Bundle().apply {
-                putDouble(POSITION_KEY, player.position.toSeconds())
+                putDouble(POSITION_KEY, reportedPositionMs().toSeconds())
                 putDouble(DURATION_KEY, player.duration.toSeconds())
                 putDouble(BUFFERED_POSITION_KEY, player.bufferedPosition.toSeconds())
                 putInt(TRACK_KEY, player.currentIndex)
@@ -526,6 +535,7 @@ class MusicService : HeadlessJsMediaService() {
 
     @MainThread
     fun clear() {
+        resetLivePosition()
         player.clear()
     }
 
@@ -543,6 +553,7 @@ class MusicService : HeadlessJsMediaService() {
         // Bluetooth and headset play keys go through `onMediaKeyEvent()`,
         // which only emits to JS.
         if (resumeLiveAtEdge) {
+            resetLivePosition()
             player.seekToLiveEdge()
         }
         player.play()
@@ -555,6 +566,7 @@ class MusicService : HeadlessJsMediaService() {
      */
     @MainThread
     fun seekToLiveEdge() {
+        resetLivePosition()
         player.seekToLiveEdge()
     }
 
@@ -565,6 +577,7 @@ class MusicService : HeadlessJsMediaService() {
 
     @MainThread
     fun stop() {
+        resetLivePosition()
         player.stop()
     }
 
@@ -580,26 +593,31 @@ class MusicService : HeadlessJsMediaService() {
 
     @MainThread
     fun skip(index: Int) {
+        resetLivePosition()
         player.jumpToItem(index)
     }
 
     @MainThread
     fun skipToNext() {
+        resetLivePosition()
         player.next()
     }
 
     @MainThread
     fun skipToPrevious() {
+        resetLivePosition()
         player.previous()
     }
 
     @MainThread
     fun seekTo(seconds: Float) {
+        resetLivePosition()
         player.seek((seconds * 1000).toLong(), TimeUnit.MILLISECONDS)
     }
 
     @MainThread
     fun seekBy(offset: Float) {
+        resetLivePosition()
         player.seekBy((offset.toLong()), TimeUnit.SECONDS)
     }
 
@@ -847,7 +865,24 @@ class MusicService : HeadlessJsMediaService() {
     fun getDurationInSeconds(): Double = player.duration.toSeconds()
 
     @MainThread
-    fun getPositionInSeconds(): Double = player.position.toSeconds()
+    fun getPositionInSeconds(): Double = reportedPositionMs().toSeconds()
+
+    /** The position to report: raw, or monotonic for a live item. */
+    @MainThread
+    private fun reportedPositionMs(): Long {
+        val raw = player.position
+        if (!player.isCurrentMediaItemLive) {
+            liveHighWaterMs = -1L
+            return raw
+        }
+        if (raw > liveHighWaterMs) liveHighWaterMs = raw
+        return liveHighWaterMs
+    }
+
+    @MainThread
+    private fun resetLivePosition() {
+        liveHighWaterMs = -1L
+    }
 
     @MainThread
     fun getBufferedPositionInSeconds(): Double = player.bufferedPosition.toSeconds()
@@ -1069,7 +1104,19 @@ class MusicService : HeadlessJsMediaService() {
         }
 
         scope.launch {
+            // Seeks that do not pass through this service (a session
+            // seekToLiveEdge, the restart after stop) still reset the
+            // live high-water mark.
+            event.positionChanged.collect {
+                if (it is PositionChangedReason.SEEK || it is PositionChangedReason.SEEK_FAILED) {
+                    resetLivePosition()
+                }
+            }
+        }
+
+        scope.launch {
             event.audioItemTransition.collect {
+                resetLivePosition()
                 if (it !is AudioItemTransitionReason.REPEAT) {
                     emitPlaybackTrackChangedEvents(
                         player.previousIndex,
