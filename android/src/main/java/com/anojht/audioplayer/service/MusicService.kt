@@ -23,6 +23,7 @@ package com.anojht.audioplayer.service
 import android.annotation.SuppressLint
 import android.app.*
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Binder
@@ -71,6 +72,7 @@ import com.anojht.audioplayer.module.MusicEvents.Companion.METADATA_PAYLOAD_KEY
 import com.anojht.audioplayer.utils.BundleUtils
 import com.anojht.audioplayer.utils.BundleUtils.setRating
 import com.anojht.audioplayer.utils.CoilBitmapLoader
+import com.anojht.audioplayer.utils.Cp1252
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.jstasks.HeadlessJsTaskConfig
 import com.google.common.collect.ImmutableList
@@ -121,7 +123,7 @@ class MusicService : HeadlessJsMediaService() {
 
     @ExperimentalCoroutinesApi
     override fun onCreate() {
-        Timber.plant(object : Timber.DebugTree() {
+        if (claimDebugLogTree()) Timber.plant(object : Timber.DebugTree() {
             override fun createStackElementTag(element: StackTraceElement): String? {
                 return "RNTP-${element.className}:${element.methodName}"
             }
@@ -170,6 +172,23 @@ class MusicService : HeadlessJsMediaService() {
                 onForegroundServiceStartRefused()
             }
         })
+    }
+
+    /**
+     * Debug logging: whether onCreate should plant the debug tree. True at
+     * most once per process, and only when the host app is debuggable.
+     * onCreate runs again every time the service is recreated, which used
+     * to stack up a new tree each time, and it used to log in release
+     * builds too. The app's debuggable flag is used rather than this
+     * library's BuildConfig.DEBUG, which follows the library's own build
+     * type and not the app's.
+     */
+    private fun claimDebugLogTree(): Boolean {
+        synchronized(MusicService::class.java) {
+            if (debugLogTreePlanted) return false
+            debugLogTreePlanted = true
+        }
+        return (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     }
 
     enum class AppKilledPlaybackBehavior(val string: String) {
@@ -249,6 +268,15 @@ class MusicService : HeadlessJsMediaService() {
      */
     private var mergeStreamMetadata: Boolean = true
 
+    /**
+     * Highest position (ms) reported for the current live item, or -1.
+     * While a live stream rebuffers, the raw position can step back a few
+     * seconds; progress events and getProgress report this high-water
+     * mark instead so a live position never runs backwards. Reset by
+     * [resetLivePosition] on seeks, item changes, stop and clear.
+     */
+    private var liveHighWaterMs: Long = -1L
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         onStartCommandIntentValid = intent != null
         Timber.d("onStartCommand: ${intent?.action}, ${intent?.`package`}")
@@ -267,7 +295,7 @@ class MusicService : HeadlessJsMediaService() {
     @MainThread
     fun setupPlayer(playerOptions: Bundle?) {
         if (this::player.isInitialized) {
-            print("Player was initialized previously. Preventing reinitialization.")
+            Timber.d("Player was initialized previously. Preventing reinitialization.")
             return
         }
         Timber.d("Setting up player")
@@ -369,11 +397,8 @@ class MusicService : HeadlessJsMediaService() {
                 }
             }
         }
-        val capabilities =
-            options.getIntegerArrayList("capabilities")?.map { Capability.entries[it] }
-                ?: emptyList()
-        var notificationCapabilities = options.getIntegerArrayList("notificationCapabilities")
-            ?.map { Capability.entries[it] } ?: emptyList()
+        val capabilities = capabilitiesFrom(options, "capabilities")
+        var notificationCapabilities = capabilitiesFrom(options, "notificationCapabilities")
         if (notificationCapabilities.isEmpty()) notificationCapabilities = capabilities
 
         val playerCommandsBuilder = Player.Commands.Builder().addAll(
@@ -408,29 +433,60 @@ class MusicService : HeadlessJsMediaService() {
                 else -> {}
             }
         }
+        val forwardInterval = jumpIntervalSeconds(forward = true)
+        val backwardInterval = jumpIntervalSeconds(forward = false)
         customLayout = CustomCommandButton.entries
             .filter { notificationCapabilities.contains(it.capability) }
-            .map { c -> c.commandButton }
+            .map { c -> c.commandButton(forwardInterval, backwardInterval) }
         val sessionCommandsBuilder =
             MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
         customLayout.forEach { v ->
             v.sessionCommand?.let { sessionCommandsBuilder.add(it) }
         }
 
-        sessionCommands = sessionCommandsBuilder.build()
-        playerCommands = playerCommandsBuilder.build()
+        val newSessionCommands = sessionCommandsBuilder.build()
+        val newPlayerCommands = playerCommandsBuilder.build()
+        sessionCommands = newSessionCommands
+        playerCommands = newPlayerCommands
 
-        if (mediaSession.mediaNotificationControllerInfo != null) {
-            // https://github.com/androidx/media/blob/c35a9d62baec57118ea898e271ac66819399649b/demos/session_service/src/main/java/androidx/media3/demo/session/DemoMediaLibrarySessionCallback.kt#L107
-            mediaSession.setCustomLayout(
-                mediaSession.mediaNotificationControllerInfo!!,
-                customLayout
-            )
-            mediaSession.setAvailableCommands(
-                mediaSession.mediaNotificationControllerInfo!!,
-                sessionCommandsBuilder.build(),
-                playerCommands!!
-            )
+        // Push the new layout and commands to every connected controller
+        // that onConnect hands them to: the media notification, Android
+        // Auto and Android Automotive. Updating only the notification left
+        // car head units showing the buttons from connection time.
+        // https://github.com/androidx/media/blob/c35a9d62baec57118ea898e271ac66819399649b/demos/session_service/src/main/java/androidx/media3/demo/session/DemoMediaLibrarySessionCallback.kt#L107
+        val controllers = LinkedHashSet<MediaSession.ControllerInfo>(mediaSession.connectedControllers)
+        mediaSession.mediaNotificationControllerInfo?.let { controllers.add(it) }
+        for (controller in controllers) {
+            if (receivesCustomLayout(controller)) {
+                mediaSession.setCustomLayout(controller, customLayout)
+                mediaSession.setAvailableCommands(controller, newSessionCommands, newPlayerCommands)
+            }
+        }
+    }
+
+    /**
+     * Controllers that get [customLayout], [sessionCommands] and
+     * [playerCommands]. Keep in sync with the check in `onConnect`.
+     */
+    private fun receivesCustomLayout(controller: MediaSession.ControllerInfo): Boolean =
+        mediaSession.isMediaNotificationController(controller) ||
+            mediaSession.isAutomotiveController(controller) ||
+            mediaSession.isAutoCompanionController(controller)
+
+    /**
+     * Reads a list of `Capability` ordinals. Values that are not a known
+     * ordinal (a newer JS constant, a typo, a fractional number) are
+     * skipped instead of throwing out of `updateOptions`.
+     */
+    private fun capabilitiesFrom(options: Bundle, key: String): List<Capability> {
+        // The bridge stores the array as an ArrayList<Any?>; read the
+        // elements as Any? so a non-Int entry cannot fail a cast.
+        @Suppress("DEPRECATION")
+        val raw = options.getSerializable(key) as? List<*> ?: return emptyList()
+        return raw.mapNotNull { value ->
+            val number = (value as? Number)?.toDouble() ?: return@mapNotNull null
+            if (number != Math.floor(number)) return@mapNotNull null
+            Capability.entries.getOrNull(number.toInt())
         }
     }
 
@@ -450,7 +506,7 @@ class MusicService : HeadlessJsMediaService() {
     private suspend fun progressUpdateEvent(): Bundle {
         return withContext(Dispatchers.Main) {
             Bundle().apply {
-                putDouble(POSITION_KEY, player.position.toSeconds())
+                putDouble(POSITION_KEY, reportedPositionMs().toSeconds())
                 putDouble(DURATION_KEY, player.duration.toSeconds())
                 putDouble(BUFFERED_POSITION_KEY, player.bufferedPosition.toSeconds())
                 putInt(TRACK_KEY, player.currentIndex)
@@ -497,6 +553,7 @@ class MusicService : HeadlessJsMediaService() {
 
     @MainThread
     fun clear() {
+        resetLivePosition()
         player.clear()
     }
 
@@ -514,6 +571,7 @@ class MusicService : HeadlessJsMediaService() {
         // Bluetooth and headset play keys go through `onMediaKeyEvent()`,
         // which only emits to JS.
         if (resumeLiveAtEdge) {
+            resetLivePosition()
             player.seekToLiveEdge()
         }
         player.play()
@@ -526,6 +584,7 @@ class MusicService : HeadlessJsMediaService() {
      */
     @MainThread
     fun seekToLiveEdge() {
+        resetLivePosition()
         player.seekToLiveEdge()
     }
 
@@ -536,6 +595,7 @@ class MusicService : HeadlessJsMediaService() {
 
     @MainThread
     fun stop() {
+        resetLivePosition()
         player.stop()
     }
 
@@ -551,26 +611,31 @@ class MusicService : HeadlessJsMediaService() {
 
     @MainThread
     fun skip(index: Int) {
+        resetLivePosition()
         player.jumpToItem(index)
     }
 
     @MainThread
     fun skipToNext() {
+        resetLivePosition()
         player.next()
     }
 
     @MainThread
     fun skipToPrevious() {
+        resetLivePosition()
         player.previous()
     }
 
     @MainThread
     fun seekTo(seconds: Float) {
+        resetLivePosition()
         player.seek((seconds * 1000).toLong(), TimeUnit.MILLISECONDS)
     }
 
     @MainThread
     fun seekBy(offset: Float) {
+        resetLivePosition()
         player.seekBy((offset.toLong()), TimeUnit.SECONDS)
     }
 
@@ -818,7 +883,24 @@ class MusicService : HeadlessJsMediaService() {
     fun getDurationInSeconds(): Double = player.duration.toSeconds()
 
     @MainThread
-    fun getPositionInSeconds(): Double = player.position.toSeconds()
+    fun getPositionInSeconds(): Double = reportedPositionMs().toSeconds()
+
+    /** The position to report: raw, or monotonic for a live item. */
+    @MainThread
+    private fun reportedPositionMs(): Long {
+        val raw = player.position
+        if (!player.isCurrentMediaItemLive) {
+            liveHighWaterMs = -1L
+            return raw
+        }
+        if (raw > liveHighWaterMs) liveHighWaterMs = raw
+        return liveHighWaterMs
+    }
+
+    @MainThread
+    private fun resetLivePosition() {
+        liveHighWaterMs = -1L
+    }
 
     @MainThread
     fun getBufferedPositionInSeconds(): Double = player.bufferedPosition.toSeconds()
@@ -912,21 +994,85 @@ class MusicService : HeadlessJsMediaService() {
         }
     }
 
+    /**
+     * The track the last active-track-changed event reported as active,
+     * and its index at that time; the next event's `lastTrack` /
+     * `lastIndex`. Tracked here because the player's previous index is
+     * the timeline neighbour of the current item, not the item that was
+     * active before (wrong after a jump, in shuffle, or after a removal).
+     * Both become null once an event reports no active track, which is
+     * what reset() / clear() produce.
+     */
+    private var lastActiveTrack: Track? = null
+    private var lastActiveIndex: Int? = null
+
     private fun emitPlaybackTrackChangedEvents(
-        previousIndex: Int?,
+        reason: AudioItemTransitionReason?,
         oldPosition: Double
     ) {
         val bundle = Bundle()
         bundle.putDouble("lastPosition", oldPosition)
-        if (tracks.isNotEmpty()) {
-            bundle.putInt("index", player.currentIndex)
-            bundle.putBundle("track", tracks[player.currentIndex].originalItem)
-            if (previousIndex != null) {
-                bundle.putInt("lastIndex", previousIndex)
-                bundle.putBundle("lastTrack", tracks[previousIndex].originalItem)
-            }
+        reason?.let { bundle.putString("reason", activeTrackChangedReason(it)) }
+
+        val queue = tracks
+        val previous = lastActiveTrack
+        if (previous != null) {
+            // Where the previous track is now if it is still queued (an
+            // earlier item may have been removed or moved), otherwise the
+            // index it had when it was active.
+            val queuedAt = queue.indexOfFirst { it === previous }
+            val lastIndex = if (queuedAt >= 0) queuedAt else lastActiveIndex
+            lastIndex?.let { bundle.putInt("lastIndex", it) }
+            bundle.putBundle("lastTrack", previous.originalItem)
         }
+
+        val index = player.currentIndex
+        val current = queue.getOrNull(index)
+        if (current != null) {
+            bundle.putInt("index", index)
+            bundle.putBundle("track", current.originalItem)
+        }
+        lastActiveTrack = current
+        lastActiveIndex = if (current != null) index else null
+
         emit(MusicEvents.PLAYBACK_ACTIVE_TRACK_CHANGED, bundle)
+    }
+
+    /** The `reason` of PlaybackActiveTrackChanged for a transition. */
+    private fun activeTrackChangedReason(reason: AudioItemTransitionReason): String =
+        when (reason) {
+            is AudioItemTransitionReason.AUTO -> "auto"
+            is AudioItemTransitionReason.SEEK_TO_ANOTHER_AUDIO_ITEM -> "seek"
+            is AudioItemTransitionReason.REPEAT -> "repeat"
+            is AudioItemTransitionReason.QUEUE_CHANGED -> "playlistChanged"
+        }
+
+    /**
+     * The jump interval in seconds from the latest `updateOptions`, read at
+     * the moment of use. Falls back to [DEFAULT_JUMP_INTERVAL] when the
+     * option is missing, not a number or not positive. Fractions are kept.
+     */
+    private fun jumpIntervalSeconds(forward: Boolean): Double {
+        val key = if (forward) FORWARD_JUMP_INTERVAL_KEY else BACKWARD_JUMP_INTERVAL_KEY
+        val interval = latestOptions?.getDouble(key, DEFAULT_JUMP_INTERVAL)
+            ?: DEFAULT_JUMP_INTERVAL
+        return if (interval.isNaN() || interval <= 0.0) DEFAULT_JUMP_INTERVAL else interval
+    }
+
+    /**
+     * Emits `remote-jump-forward` / `remote-jump-backward` with the
+     * `interval` the JS event type promises. The single emit path for
+     * notification buttons, media keys and session seekForward/seekBack.
+     */
+    @MainThread
+    private fun emitJump(forward: Boolean) {
+        val bundle = Bundle().apply {
+            putDouble("interval", jumpIntervalSeconds(forward))
+        }
+        emit(
+            if (forward) MusicEvents.BUTTON_JUMP_FORWARD else MusicEvents.BUTTON_JUMP_BACKWARD,
+            bundle
+        )
     }
 
     private fun emitQueueEndedEvent() {
@@ -971,8 +1117,10 @@ class MusicService : HeadlessJsMediaService() {
      * update (title only) doesn't wipe an existing artist.
      */
     private fun PlaybackMetadata.toMergeBundle(): Bundle = Bundle().apply {
-        title?.takeIf { it.isNotEmpty() }?.let { putString("title", it) }
-        artist?.takeIf { it.isNotEmpty() }?.let { putString("artist", it) }
+        // Cp1252.repair is a no-op on text that is already decoded, so
+        // ID3 / Vorbis titles pass through unchanged.
+        Cp1252.repair(title)?.takeIf { it.isNotEmpty() }?.let { putString("title", it) }
+        Cp1252.repair(artist)?.takeIf { it.isNotEmpty() }?.let { putString("artist", it) }
         album?.takeIf { it.isNotEmpty() }?.let { putString("album", it) }
         genre?.takeIf { it.isNotEmpty() }?.let { putString("genre", it) }
         date?.takeIf { it.isNotEmpty() }?.let { putString("date", it) }
@@ -986,8 +1134,8 @@ class MusicService : HeadlessJsMediaService() {
      * on both platforms.
      */
     private fun toMergeBundleFromCommon(common: Bundle): Bundle = Bundle().apply {
-        common.getString("title")?.takeIf { it.isNotEmpty() }?.let { putString("title", it) }
-        common.getString("artist")?.takeIf { it.isNotEmpty() }?.let { putString("artist", it) }
+        Cp1252.repair(common.getString("title"))?.takeIf { it.isNotEmpty() }?.let { putString("title", it) }
+        Cp1252.repair(common.getString("artist"))?.takeIf { it.isNotEmpty() }?.let { putString("artist", it) }
         common.getString("albumName")?.takeIf { it.isNotEmpty() }?.let { putString("album", it) }
         common.getString("genre")?.takeIf { it.isNotEmpty() }?.let { putString("genre", it) }
         common.getString("description")?.takeIf { it.isNotEmpty() }?.let { putString("description", it) }
@@ -1010,13 +1158,25 @@ class MusicService : HeadlessJsMediaService() {
         }
 
         scope.launch {
-            event.audioItemTransition.collect {
-                if (it !is AudioItemTransitionReason.REPEAT) {
-                    emitPlaybackTrackChangedEvents(
-                        player.previousIndex,
-                        (it?.oldPosition ?: 0).toSeconds()
-                    )
+            // Seeks that do not pass through this service (a session
+            // seekToLiveEdge, the restart after stop) still reset the
+            // live high-water mark.
+            event.positionChanged.collect {
+                if (it is PositionChangedReason.SEEK || it is PositionChangedReason.SEEK_FAILED) {
+                    resetLivePosition()
                 }
+            }
+        }
+
+        scope.launch {
+            event.audioItemTransition.collect {
+                resetLivePosition()
+                // Repeat-one loops are reported too (reason "repeat",
+                // index == lastIndex), so JS can count plays.
+                emitPlaybackTrackChangedEvents(
+                    it,
+                    (it?.oldPosition ?: 0).toSeconds()
+                )
             }
         }
 
@@ -1052,27 +1212,8 @@ class MusicService : HeadlessJsMediaService() {
                     MediaSessionCallback.NEXT -> emit(MusicEvents.BUTTON_SKIP_NEXT)
                     MediaSessionCallback.PREVIOUS -> emit(MusicEvents.BUTTON_SKIP_PREVIOUS)
                     MediaSessionCallback.STOP -> emit(MusicEvents.BUTTON_STOP)
-                    MediaSessionCallback.FORWARD -> {
-                        Bundle().apply {
-                            val interval = latestOptions?.getDouble(
-                                FORWARD_JUMP_INTERVAL_KEY,
-                                DEFAULT_JUMP_INTERVAL
-                            ) ?: DEFAULT_JUMP_INTERVAL
-                            putInt("interval", interval.toInt())
-                            emit(MusicEvents.BUTTON_JUMP_FORWARD, this)
-                        }
-                    }
-
-                    MediaSessionCallback.REWIND -> {
-                        Bundle().apply {
-                            val interval = latestOptions?.getDouble(
-                                BACKWARD_JUMP_INTERVAL_KEY,
-                                DEFAULT_JUMP_INTERVAL
-                            ) ?: DEFAULT_JUMP_INTERVAL
-                            putInt("interval", interval.toInt())
-                            emit(MusicEvents.BUTTON_JUMP_BACKWARD, this)
-                        }
-                    }
+                    MediaSessionCallback.FORWARD -> emitJump(forward = true)
+                    MediaSessionCallback.REWIND -> emitJump(forward = false)
                 }
             }
         }
@@ -1352,12 +1493,12 @@ class MusicService : HeadlessJsMediaService() {
                 }
 
                 KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> {
-                    emit(MusicEvents.BUTTON_JUMP_FORWARD)
+                    emitJump(forward = true)
                     true
                 }
 
                 KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> {
-                    emit(MusicEvents.BUTTON_JUMP_BACKWARD)
+                    emitJump(forward = false)
                     true
                 }
 
@@ -1503,6 +1644,10 @@ class MusicService : HeadlessJsMediaService() {
         @JvmStatic
         var compatSessionToken: android.support.v4.media.session.MediaSessionCompat.Token? = null
             internal set
+
+        // Process-wide: see claimDebugLogTree().
+        @Volatile
+        private var debugLogTreePlanted = false
 
         const val EMPTY_NOTIFICATION_ID = 1
         const val STATE_KEY = "state"

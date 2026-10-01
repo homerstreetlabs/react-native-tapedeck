@@ -42,6 +42,9 @@ object AudioCacheManager {
 
     @Volatile private var simpleCache: SimpleCache? = null
     @Volatile private var directory: File? = null
+    // Last directory a cache was opened on in this process. Unlike
+    // [directory] it survives [disable], so [clear] can still find it.
+    @Volatile private var lastDirectory: File? = null
     @Volatile private var maxBytes: Long = 0
 
     private val hits = AtomicInteger(0)
@@ -106,6 +109,7 @@ object AudioCacheManager {
         val db = StandaloneDatabaseProvider(context)
         simpleCache = SimpleCache(newDir, evictor, db)
         directory = newDir
+        lastDirectory = newDir
         this.maxBytes = maxBytes
     }
 
@@ -175,10 +179,37 @@ object AudioCacheManager {
         cache.removeResource(url)
     }
 
-    fun clear() {
-        val cache = simpleCache ?: return
-        for (key in cache.keys.toList()) {
-            cache.removeResource(key)
+    /**
+     * Remove every cached entry. When the cache is open in this process its
+     * entries are removed through it. Otherwise (configureAudioCache was
+     * not called in this launch, or the cache was disabled) the on-disk
+     * cache in the default directory, and in the last configured
+     * directory if it differs, is deleted along with its index, so files
+     * from an earlier launch do not survive a clear.
+     *
+     * Shares the lock with [configure] / [disable] so a cache cannot be
+     * opened on a directory while it is being deleted. Does disk I/O; call
+     * it off the main thread.
+     */
+    @Synchronized
+    fun clear(context: Context) {
+        val cache = simpleCache
+        if (cache != null) {
+            for (key in cache.keys.toList()) {
+                cache.removeResource(key)
+            }
+        } else {
+            val appContext = context.applicationContext
+            val dirs = linkedSetOf(File(appContext.cacheDir, DEFAULT_SUBDIR))
+            lastDirectory?.let { dirs.add(it) }
+            val db = StandaloneDatabaseProvider(appContext)
+            try {
+                for (dir in dirs) {
+                    SimpleCache.delete(dir, db)
+                }
+            } finally {
+                db.close()
+            }
         }
         hits.set(0)
         misses.set(0)

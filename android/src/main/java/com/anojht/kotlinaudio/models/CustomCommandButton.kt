@@ -3,47 +3,79 @@ package com.anojht.kotlinaudio.models
 import android.os.Bundle
 import androidx.media3.session.CommandButton
 import androidx.media3.session.SessionCommand
-import androidx.media3.session.R
 
+/**
+ * The notification / controller buttons this player publishes as custom
+ * session commands. Each one is shown when its [capability] is enabled.
+ */
 enum class CustomCommandButton(
     val customAction: String,
     val capability: Capability,
-    val commandButton: CommandButton,
+    private val displayName: String,
+    private val defaultIcon: Int,
 ) {
     JUMP_BACKWARD(
         customAction = "JUMP_BACKWARD",
         capability = Capability.JUMP_BACKWARD,
-        commandButton = CommandButton.Builder()
-            .setDisplayName("Jump Backward")
-            .setSessionCommand(SessionCommand("JUMP_BACKWARD", Bundle()))
-            .setIconResId(R.drawable.media3_icon_skip_back)
-            .build(),
+        displayName = "Jump Backward",
+        defaultIcon = CommandButton.ICON_SKIP_BACK,
     ),
     JUMP_FORWARD(
         customAction = "JUMP_FORWARD",
         capability = Capability.JUMP_FORWARD,
-        commandButton = CommandButton.Builder()
-            .setDisplayName("Jump Forward")
-            .setSessionCommand(SessionCommand("JUMP_FORWARD", Bundle()))
-            .setIconResId(R.drawable.media3_icon_skip_forward)
-            .build(),
+        displayName = "Jump Forward",
+        defaultIcon = CommandButton.ICON_SKIP_FORWARD,
     ),
     PREVIOUS(
         customAction = "PREVIOUS",
-        capability = Capability.SKIP_TO_NEXT,
-        commandButton = CommandButton.Builder()
-            .setDisplayName("Previous")
-            .setSessionCommand(SessionCommand("PREVIOUS", Bundle()))
-            .setIconResId(R.drawable.media3_icon_previous)
-            .build(),
+        capability = Capability.SKIP_TO_PREVIOUS,
+        displayName = "Previous",
+        defaultIcon = CommandButton.ICON_PREVIOUS,
     ),
     NEXT(
         customAction = "NEXT",
-        capability = Capability.SKIP_TO_PREVIOUS,
-        commandButton = CommandButton.Builder()
-            .setDisplayName("Next")
-            .setSessionCommand(SessionCommand("NEXT", Bundle()))
-            .setIconResId(R.drawable.media3_icon_next)
-            .build(),
+        capability = Capability.SKIP_TO_NEXT,
+        displayName = "Next",
+        defaultIcon = CommandButton.ICON_NEXT,
     );
+
+    /** The button with its generic icon (no jump interval shown). */
+    val commandButton: CommandButton by lazy { build(defaultIcon) }
+
+    /**
+     * The button for the configured jump intervals (seconds). Jump buttons
+     * use the numbered skip icon when the interval is 5, 10, 15 or 30
+     * seconds and the generic skip icon otherwise; the other buttons are
+     * unaffected.
+     */
+    fun commandButton(forwardIntervalSeconds: Double, backwardIntervalSeconds: Double): CommandButton =
+        when (this) {
+            JUMP_FORWARD -> build(forwardIcon(forwardIntervalSeconds))
+            JUMP_BACKWARD -> build(backwardIcon(backwardIntervalSeconds))
+            else -> commandButton
+        }
+
+    private fun build(icon: Int): CommandButton =
+        CommandButton.Builder(icon)
+            .setDisplayName(displayName)
+            .setSessionCommand(SessionCommand(customAction, Bundle()))
+            .build()
+
+    companion object {
+        fun forwardIcon(seconds: Double): Int = when (seconds) {
+            5.0 -> CommandButton.ICON_SKIP_FORWARD_5
+            10.0 -> CommandButton.ICON_SKIP_FORWARD_10
+            15.0 -> CommandButton.ICON_SKIP_FORWARD_15
+            30.0 -> CommandButton.ICON_SKIP_FORWARD_30
+            else -> CommandButton.ICON_SKIP_FORWARD
+        }
+
+        fun backwardIcon(seconds: Double): Int = when (seconds) {
+            5.0 -> CommandButton.ICON_SKIP_BACK_5
+            10.0 -> CommandButton.ICON_SKIP_BACK_10
+            15.0 -> CommandButton.ICON_SKIP_BACK_15
+            30.0 -> CommandButton.ICON_SKIP_BACK_30
+            else -> CommandButton.ICON_SKIP_BACK
+        }
+    }
 }

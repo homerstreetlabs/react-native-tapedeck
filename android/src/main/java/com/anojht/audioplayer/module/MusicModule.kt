@@ -66,12 +66,16 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionToken
 import com.anojht.kotlinaudio.models.AudioItemTransitionReason
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import timber.log.Timber
 import java.util.*
 import javax.annotation.Nonnull
@@ -93,6 +97,11 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     private var isServiceBound = false
     private var isSetupRequested = false
     private val pendingSetupPromises = mutableListOf<Promise>()
+    // Completed when the service binds after `setupPlayer`, or failed when
+    // the bind could not start. Null until `setupPlayer` is first called.
+    // Only touched on the main thread. See [verifyServiceBoundOrReject].
+    private var serviceBind: CompletableDeferred<Unit>? = null
+    private var bindWaiters = 0
     private val scope = MainScope()
     private lateinit var musicService: MusicService
     private val context = reactContext
@@ -182,6 +191,12 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
 
     companion object {
       const val NAME = "TrackPlayer"
+
+      /** Rejection code for a queue index outside the queue (same as iOS). */
+      private const val INDEX_OUT_OF_BOUNDS = "index_out_of_bounds"
+
+      /** How long a call made during `setupPlayer` waits for the service. */
+      private const val SERVICE_BIND_TIMEOUT_MS = 10_000L
     }
 
     override fun addListener(eventType: String) {
@@ -234,6 +249,9 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             musicService.startPlaybackServiceTask()
             pendingSetupPromises.forEach { it.resolve(null) }
             pendingSetupPromises.clear()
+            // Release the calls that were made while binding, after the
+            // setupPlayer promises so they resolve first.
+            serviceBind?.complete(Unit)
         }
     }
 
@@ -424,6 +442,11 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             putDouble("lastPosition", musicService.getPositionInSeconds())
             putInt("index", index)
             putBundle("track", tracks[index].originalItem)
+            // A resync of the same track, not a transition. None of the
+            // reasons fits exactly; "playlistChanged" (the queue-level
+            // catch-all) is the one listeners treat as "re-read the
+            // track", which is what this event is for.
+            putString("reason", "playlistChanged")
         }
         musicService.emit(MusicEvents.PLAYBACK_ACTIVE_TRACK_CHANGED, bundle)
     }
@@ -453,18 +476,48 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     }
 
     /**
-     * Checks wither service is bound, or rejects. Returns whether promise was rejected.
+     * Checks whether the service is bound, or rejects. Returns whether the
+     * promise was rejected.
+     *
+     * Once `setupPlayer` has started binding, calls made before the bind
+     * completes (a non-awaited `setupPlayer(); add(); play()`, common in
+     * background starts) wait for it instead of rejecting, for up to
+     * [SERVICE_BIND_TIMEOUT_MS]. They resume in call order: each call is
+     * its own main-thread coroutine launched in call order, and a
+     * [CompletableDeferred] resumes its waiters in the order they
+     * suspended. [bindWaiters] covers the remaining gap: a call that was
+     * already queued on the main thread when the bind completed must not
+     * overtake the calls that were waiting for it, so it yields until
+     * they have resumed. Calls made before any `setupPlayer` still reject
+     * straight away.
      */
-    private fun verifyServiceBoundOrReject(promise: Promise): Boolean {
-        if (!isServiceBound) {
-            promise.reject(
-                "player_not_initialized",
-                "The player is not initialized. Call setupPlayer first."
-            )
-            return true
+    private suspend fun verifyServiceBoundOrReject(promise: Promise): Boolean {
+        if (isServiceBound) {
+            while (bindWaiters > 0) yield()
+            return false
         }
 
-        return false
+        val pendingBind = serviceBind
+        if (pendingBind != null) {
+            bindWaiters++
+            val bound = try {
+                withTimeoutOrNull(SERVICE_BIND_TIMEOUT_MS) { pendingBind.await() } != null
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // The bind failed; setupPlayer has already rejected its own promise.
+                false
+            } finally {
+                bindWaiters--
+            }
+            if (bound && isServiceBound) return false
+        }
+
+        promise.reject(
+            "player_not_initialized",
+            "The player is not initialized. Call setupPlayer first."
+        )
+        return true
     }
 
     private fun bundleToTrack(bundle: Bundle): Track {
@@ -546,7 +599,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
-    override fun setupPlayer(data: ReadableMap?, promise: Promise) = launchInScope {
+    override fun setupPlayer(data: ReadableMap?, promise: Promise) = launchInScope(promise) {
         if (isServiceBound) {
             promise.resolve(null)
             return@launchInScope
@@ -554,6 +607,8 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         pendingSetupPromises.add(promise)
         if (isSetupRequested) return@launchInScope
         isSetupRequested = true
+        val bind = CompletableDeferred<Unit>()
+        serviceBind = bind
 
         playerOptions = Arguments.toBundle(data)
 
@@ -591,10 +646,14 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             isSetupRequested = false
             pendingSetupPromises.forEach { rejectWithException(it, exception) }
             pendingSetupPromises.clear()
+            // Calls waiting on this bind reject with player_not_initialized,
+            // and later calls do too until setupPlayer is called again.
+            bind.completeExceptionally(exception)
+            if (serviceBind === bind) serviceBind = null
         }
     }
 
-    override fun updateOptions(data: ReadableMap?, callback: Promise) = launchInScope {
+    override fun updateOptions(data: ReadableMap?, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         val options = Arguments.toBundle(data)
@@ -609,7 +668,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     // override fun add(data: Double, y: Double): Double {
     //   return 1.0
     // }
-    override fun add(data: ReadableArray, insertBeforeIndex: Double?, callback: Promise) = launchInScope {
+    override fun add(data: ReadableArray, insertBeforeIndex: Double?, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         val insertBeforeIndexInt = insertBeforeIndex?.toInt() ?: 0;
@@ -631,7 +690,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun load(data: ReadableMap?, callback: Promise) = launchInScope {
+    override fun load(data: ReadableMap?, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         if (data == null) {
             callback.resolve(null)
@@ -649,24 +708,42 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun move(fromIndex: Double, toIndex: Double, callback: Promise) = launchInScope {
+    override fun move(fromIndex: Double, toIndex: Double, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
+        // Same bounds as iOS: `fromIndex` must name a queued track,
+        // `toIndex` may run past the end (the track then moves last).
+        if (fromIndex.isNaN() || fromIndex < 0 || fromIndex.toInt() >= musicService.tracks.size) {
+            callback.reject(INDEX_OUT_OF_BOUNDS, "The fromIndex is out of bounds")
+            return@launchInScope
+        }
+        if (toIndex.isNaN() || toIndex < 0) {
+            callback.reject(INDEX_OUT_OF_BOUNDS, "The toIndex is out of bounds")
+            return@launchInScope
+        }
         musicService.move(fromIndex.toInt(), toIndex.toInt())
         refreshQueueMirror()
         callback.resolve(null)
     }
 
-    override fun remove(data: ReadableArray?, callback: Promise) = launchInScope {
+    override fun remove(data: ReadableArray?, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         val inputIndexes = Arguments.toList(data)
         if (inputIndexes != null) {
             val size = musicService.tracks.size
             val indexes: ArrayList<Int> = ArrayList();
             for (inputIndex in inputIndexes) {
-                val index = if (inputIndex is Int) inputIndex else inputIndex.toString().toInt()
+                // The bridge hands whole numbers over as Int and anything
+                // else as Double; a fractional or non-numeric entry is
+                // not a queue index, so reject it rather than throwing.
+                val number = (inputIndex as? Number)?.toDouble()
+                val index = if (number != null && number == Math.floor(number)) {
+                    number.toInt()
+                } else {
+                    -1
+                }
                 if (index < 0 || index >= size) {
                     callback.reject(
-                        "index_out_of_bounds",
+                        INDEX_OUT_OF_BOUNDS,
                         "One or more indexes was out of bounds"
                     )
                     return@launchInScope
@@ -679,7 +756,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun updateMetadataForTrack(index: Double, map: ReadableMap?, callback: Promise) = launchInScope {
+    override fun updateMetadataForTrack(index: Double, map: ReadableMap?, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         if (index < 0 || index >= musicService.tracks.size) {
@@ -694,7 +771,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun updateNowPlayingMetadata(map: ReadableMap?, callback: Promise) = launchInScope {
+    override fun updateNowPlayingMetadata(map: ReadableMap?, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         if (musicService.tracks.isEmpty()) {
@@ -709,7 +786,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun removeUpcomingTracks(callback: Promise) = launchInScope {
+    override fun removeUpcomingTracks(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         musicService.removeUpcomingTracks()
@@ -717,8 +794,16 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun skip(index: Double, initialTime: Double?, callback: Promise) = launchInScope {
+    override fun skip(index: Double, initialTime: Double?, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
+
+        // Validate before touching the mirror: an out-of-range index used
+        // to be written to `mirroredActiveTrackIndex` and then crash the
+        // app when the player rejected the seek.
+        if (index.isNaN() || index < 0 || index.toInt() >= musicService.tracks.size) {
+            callback.reject(INDEX_OUT_OF_BOUNDS, "The track index is out of bounds")
+            return@launchInScope
+        }
 
         // Write-through the active-index mirror (A.1.a). The
         // audioItemTransition collector will reconcile, but this keeps
@@ -743,7 +828,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun skipToNext(initialTime: Double?, callback: Promise) = launchInScope {
+    override fun skipToNext(initialTime: Double?, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         musicService.skipToNext()
@@ -760,7 +845,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun skipToPrevious(initialTime: Double?, callback: Promise) = launchInScope {
+    override fun skipToPrevious(initialTime: Double?, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         musicService.skipToPrevious()
@@ -789,11 +874,16 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         castBridge.loadMedia(track, positionMs, mirroredPlayWhenReady)
     }
 
-    override fun reset(callback: Promise) = launchInScope {
+    override fun reset(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
+        // Stop and clear in the same main-thread turn. This body used to
+        // suspend for 300 ms between the two, and calls JS issued right
+        // after reset() without awaiting it (setQueue / add / play) ran
+        // in that gap and were then wiped by clear(). Nothing needs the
+        // pause: stop() takes effect synchronously and the state events
+        // it raises are delivered in order either way.
         musicService.stop()
-        delay(300) // Allow playback to stop
         musicService.clear()
 
         // Write-through the active-index / queue-size mirrors so a
@@ -811,7 +901,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun play(callback: Promise) = launchInScope {
+    override fun play(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         if (castBridge.isConnected()) {
@@ -825,7 +915,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun pause(callback: Promise) = launchInScope {
+    override fun pause(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         if (castBridge.isConnected()) {
@@ -836,14 +926,14 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun stop(callback: Promise) = launchInScope {
+    override fun stop(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         musicService.stop()
         callback.resolve(null)
     }
 
-    override fun seekTo(seconds: Double, callback: Promise) = launchInScope {
+    override fun seekTo(seconds: Double, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         if (castBridge.isConnected()) {
@@ -854,7 +944,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun seekBy(offset: Double, callback: Promise) = launchInScope {
+    override fun seekBy(offset: Double, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         if (castBridge.isConnected()) {
@@ -869,7 +959,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun seekToLiveEdge(callback: Promise) = launchInScope {
+    override fun seekToLiveEdge(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         // Cast receivers manage their own live edge; there is no
@@ -880,53 +970,53 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
-    override fun retry(callback: Promise) = launchInScope {
+    override fun retry(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         musicService.retry()
         callback.resolve(null)
     }
 
-    override fun setVolume(volume: Double, callback: Promise) = launchInScope {
+    override fun setVolume(volume: Double, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         musicService.setVolume(volume.toFloat())
         callback.resolve(null)
     }
 
-    override fun getVolume(callback: Promise) = launchInScope {
+    override fun getVolume(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         callback.resolve(musicService.getVolume())
     }
 
-    override fun setRate(rate: Double, callback: Promise) = launchInScope {
+    override fun setRate(rate: Double, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         musicService.setRate(rate.toFloat())
         callback.resolve(null)
     }
 
-    override fun getRate(callback: Promise) = launchInScope {
+    override fun getRate(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         callback.resolve(musicService.getRate())
     }
 
-    override fun setRepeatMode(mode: Double, callback: Promise) = launchInScope {
+    override fun setRepeatMode(mode: Double, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         musicService.setRepeatMode(RepeatMode.fromOrdinal(mode.toInt()))
         callback.resolve(null)
     }
 
-    override fun getRepeatMode(callback: Promise) = launchInScope {
+    override fun getRepeatMode(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         callback.resolve(musicService.getRepeatMode().ordinal)
     }
 
-    override fun setPlayWhenReady(playWhenReady: Boolean, callback: Promise) = launchInScope {
+    override fun setPlayWhenReady(playWhenReady: Boolean, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         // Write-through the mirror so a synchronous `getPlayWhenReady()`
@@ -961,7 +1051,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         return mirroredPlayWhenReady
     }
 
-    override fun getTrack(index: Double, callback: Promise) = launchInScope {
+    override fun getTrack(index: Double, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         val indexInt = index.toInt()
@@ -986,7 +1076,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         return Arguments.fromList(mirroredQueueBundles)
     }
 
-    override fun setQueue(data: ReadableArray?, callback: Promise) = launchInScope {
+    override fun setQueue(data: ReadableArray?, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         try {
@@ -1021,7 +1111,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun getActiveTrack(callback: Promise) = launchInScope {
+    override fun getActiveTrack(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         callback.resolve(
             musicService.currentTrack?.let {
@@ -1062,18 +1152,18 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         return mirroredPlayerStateName == State.Playing.state
     }
 
-    override fun getPlaybackState(callback: Promise) = launchInScope {
+    override fun getPlaybackState(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         callback.resolve(Arguments.fromBundle(musicService.getPlayerStateBundle(musicService.state)))
     }
 
-    override fun acquireWakeLock(callback: Promise) = launchInScope {
+    override fun acquireWakeLock(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         musicService.acquireWakeLock()
         callback.resolve(null)
     }
 
-    override fun abandonWakeLock(callback: Promise) = launchInScope {
+    override fun abandonWakeLock(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         musicService.abandonWakeLock()
         callback.resolve(null)
@@ -1085,7 +1175,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     // bridge methods backed by AudioCacheManager + ExoPlayer SimpleCache.
     // ---------------------------------------------------------------------
 
-    override fun configureAudioCache(config: ReadableMap?, callback: Promise) = launchInScope {
+    override fun configureAudioCache(config: ReadableMap?, callback: Promise) = launchInScope(callback) {
         if (config == null) {
             AudioCacheManager.disable()
             callback.resolve(null)
@@ -1101,7 +1191,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun prefetch(url: String, callback: Promise) = launchInScope {
+    override fun prefetch(url: String, callback: Promise) = launchInScope(callback) {
         try {
             withContext(Dispatchers.IO) {
                 AudioCacheManager.prefetch(url)
@@ -1112,7 +1202,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun evictFromCache(url: String, callback: Promise) = launchInScope {
+    override fun evictFromCache(url: String, callback: Promise) = launchInScope(callback) {
         try {
             withContext(Dispatchers.IO) { AudioCacheManager.evict(url) }
             callback.resolve(null)
@@ -1121,16 +1211,16 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun clearCache(callback: Promise) = launchInScope {
+    override fun clearCache(callback: Promise) = launchInScope(callback) {
         try {
-            withContext(Dispatchers.IO) { AudioCacheManager.clear() }
+            withContext(Dispatchers.IO) { AudioCacheManager.clear(context) }
             callback.resolve(null)
         } catch (e: Exception) {
             callback.reject("clear_failed", e)
         }
     }
 
-    override fun getCacheStats(callback: Promise) = launchInScope {
+    override fun getCacheStats(callback: Promise) = launchInScope(callback) {
         val map = AudioCacheManager.stats()
         val out = Arguments.createMap()
         out.putDouble("bytesUsed", (map["bytesUsed"] as Long).toDouble())
@@ -1140,7 +1230,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(out)
     }
 
-    override fun validateOnStartCommandIntent(callback: Promise) = launchInScope {
+    override fun validateOnStartCommandIntent(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         callback.resolve(musicService.onStartCommandIntentValid)
     }
@@ -1160,7 +1250,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         positionSec: Double,
         durationSec: Double,
         callback: Promise,
-    ) = launchInScope {
+    ) = launchInScope(callback) {
         try {
             val prefs = progressSyncPrefs()
             val json = org.json.JSONObject().apply {
@@ -1175,7 +1265,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun progressSyncGetPersisted(trackId: String, callback: Promise) = launchInScope {
+    override fun progressSyncGetPersisted(trackId: String, callback: Promise) = launchInScope(callback) {
         try {
             val prefs = progressSyncPrefs()
             val raw = prefs.getString(trackId, null)
@@ -1196,7 +1286,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun progressSyncClearPersisted(trackId: String?, callback: Promise) = launchInScope {
+    override fun progressSyncClearPersisted(trackId: String?, callback: Promise) = launchInScope(callback) {
         try {
             val prefs = progressSyncPrefs()
             if (trackId == null) {
@@ -1218,13 +1308,13 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
 
     // MARK: - Preloading API (B3)
 
-    override fun preloadNext(count: Double, callback: Promise) = launchInScope {
+    override fun preloadNext(count: Double, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         musicService.preloadNext(count.toInt())
         callback.resolve(null)
     }
 
-    override fun cancelPreload(callback: Promise) = launchInScope {
+    override fun cancelPreload(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         musicService.cancelPreload()
         callback.resolve(null)
@@ -1262,7 +1352,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
 
     /* ****************************** Cast ****************************** */
 
-    override fun castGetState(callback: Promise) = launchInScope {
+    override fun castGetState(callback: Promise) = launchInScope(callback) {
         try {
             callback.resolve(castBridge.getState())
         } catch (t: Throwable) {
@@ -1270,7 +1360,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun castGetDevices(callback: Promise) = launchInScope {
+    override fun castGetDevices(callback: Promise) = launchInScope(callback) {
         try {
             callback.resolve(castBridge.getDevices())
         } catch (t: Throwable) {
@@ -1278,7 +1368,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun castConnect(deviceId: String, callback: Promise) = launchInScope {
+    override fun castConnect(deviceId: String, callback: Promise) = launchInScope(callback) {
         // Programmatic connect is not part of the Cast SDK's stable surface;
         // the framework drives the picker via MediaRouteButton. We expose the
         // method so the JS API is symmetric across platforms and resolve with
@@ -1297,7 +1387,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun castDisconnect(callback: Promise) = launchInScope {
+    override fun castDisconnect(callback: Promise) = launchInScope(callback) {
         try {
             castBridge.disconnect()
             callback.resolve(null)
@@ -1314,14 +1404,14 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     // `src/NativeTrackPlayer.ts`.
     // ----------------------------------------------------------------------
 
-    override fun setBrowseTree(rootId: String, callback: Promise) = launchInScope {
+    override fun setBrowseTree(rootId: String, callback: Promise) = launchInScope(callback) {
         // Persists the root id so Android Auto can browse after a process
         // kill, before JS runs again.
         com.anojht.audioplayer.auto.RNAudioPlayerBrowserService.setBrowseRoot(context, rootId)
         callback.resolve(null)
     }
 
-    override fun clearBrowseTree(callback: Promise) = launchInScope {
+    override fun clearBrowseTree(callback: Promise) = launchInScope(callback) {
         // Also deletes the persisted root id and children snapshot.
         com.anojht.audioplayer.auto.RNAudioPlayerBrowserService.setBrowseRoot(context, null)
         callback.resolve(null)
@@ -1366,7 +1456,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
 
     // ----- Sleep timer API -----
 
-    override fun setSleepTimer(mode: ReadableMap?, callback: Promise) = launchInScope {
+    override fun setSleepTimer(mode: ReadableMap?, callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
         // Always cancel any existing timer first (also restores volume).
@@ -1417,7 +1507,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         }
     }
 
-    override fun getSleepTimer(callback: Promise) = launchInScope {
+    override fun getSleepTimer(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
         val kind = sleepTimerKind
         if (kind == null) {
@@ -1628,9 +1718,32 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
 
     // Bridgeless interop layer tries to pass the `Job` from `scope.launch` to the JS side
     // which causes an exception. We can work around this using a wrapper.
-    private fun launchInScope(block: suspend () -> Unit) {
+    //
+    // `scope` is a MainScope with no exception handler, so anything that
+    // escapes `block` would crash the app. Catch it here instead: log it
+    // and, when the call has a promise, reject that promise so JS sees
+    // the failure. A promise that was already settled ignores the extra
+    // rejection.
+    private fun launchInScope(promise: Promise? = null, block: suspend () -> Unit) {
         scope.launch {
-            block()
+            try {
+                block()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                Timber.e(throwable, "Unhandled error in a TrackPlayer call")
+                if (promise != null) {
+                    if (throwable is RejectionException) {
+                        promise.reject(throwable.code, throwable)
+                    } else {
+                        promise.reject(
+                            "runtime_exception",
+                            throwable.message ?: throwable.toString(),
+                            throwable
+                        )
+                    }
+                }
+            }
         }
     }
 }
