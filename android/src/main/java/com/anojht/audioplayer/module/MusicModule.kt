@@ -1315,12 +1315,15 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     // ----------------------------------------------------------------------
 
     override fun setBrowseTree(rootId: String, callback: Promise) = launchInScope {
-        com.anojht.audioplayer.auto.RNAudioPlayerBrowserService.setRootId(rootId)
+        // Persists the root id so Android Auto can browse after a process
+        // kill, before JS runs again.
+        com.anojht.audioplayer.auto.RNAudioPlayerBrowserService.setBrowseRoot(context, rootId)
         callback.resolve(null)
     }
 
     override fun clearBrowseTree(callback: Promise) = launchInScope {
-        com.anojht.audioplayer.auto.RNAudioPlayerBrowserService.setRootId(null)
+        // Also deletes the persisted root id and children snapshot.
+        com.anojht.audioplayer.auto.RNAudioPlayerBrowserService.setBrowseRoot(context, null)
         callback.resolve(null)
     }
 

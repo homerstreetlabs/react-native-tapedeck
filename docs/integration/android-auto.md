@@ -112,8 +112,57 @@ Quick sketch:
 
 The browser service caches resolved children for ~30 seconds keyed by
 parent id. This keeps dashboard scrolling snappy without round-tripping
-the JS bridge on every gesture. The TTL is currently a constant; a
-future PR (D1b) can expose this as a `setBrowseTree` option if needed.
+the JS bridge on every gesture. The TTL is a constant. Calling
+`setBrowseTree` again (with the same or a new root id) clears the cache
+and tells Android Auto that the lists it loaded changed, so it asks again.
+
+## Persistence, cold starts and timeouts
+
+Android Auto can bind the browser service after the system killed your
+app's process, before any JS runs. To keep the app browsable then:
+
+- `setBrowseTree(rootId, …)` persists `rootId` in SharedPreferences.
+  `onGetRoot` falls back to it while no tree is registered in the current
+  process. `clearBrowseTree()` deletes it.
+- Every answer your resolver returns is also written to a bounded snapshot
+  (at most 64 parent ids, 200 items each, ~512 KB) in the app's cache
+  directory. Search results are not stored. A new root id or
+  `clearBrowseTree()` discards the snapshot. Only the wire fields are
+  stored (`id`, `title`, `subtitle`, `iconUrl`, `playable`, `browsable`).
+- While JS has not registered its tree in the current process, lists are
+  answered from the snapshot immediately. When JS calls `setBrowseTree`,
+  requests that were still waiting are sent to the new resolver and
+  Android Auto is told to reload the lists it showed.
+- Every request to JS times out after 10 seconds, the same as search. The
+  request is then answered with the snapshot for that parent id, or an
+  empty list. If the resolver answers later, the answer is not lost: it
+  refreshes the cache and snapshot, and Android Auto is told to reload
+  that list.
+
+Browse events reach JS only after `setupPlayer()` has run, because that
+is where the library starts listening for native events. Call
+`setupPlayer()` before `setBrowseTree()`.
+
+## Refreshing when the car connects
+
+`Event.BrowseRefreshRequested` fires when a media browser client such as
+Android Auto asks the browser service for its root. The payload is
+`{ platform: 'android', package }`, where `package` is the client
+(`com.google.android.projection.gearhead` for Android Auto). Repeated
+connections from one package within 2 seconds produce one event.
+Refresh your content and call `setBrowseTree` again:
+
+```ts
+TrackPlayer.addEventListener(Event.BrowseRefreshRequested, async () => {
+  await refreshLibrary();
+  await TrackPlayer.setBrowseTree('root', resolveBrowse);
+});
+```
+
+The library's manifest declares the `android.media.browse.MediaBrowserService`
+action on both `RNAudioPlayerBrowserService` and the playback service
+`MusicService`. Browse requests, persistence and this event are handled by
+`RNAudioPlayerBrowserService` only.
 
 ## Voice search
 

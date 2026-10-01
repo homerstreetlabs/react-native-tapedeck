@@ -238,3 +238,104 @@ describe('BrowseRefreshRequested event', () => {
     );
   });
 });
+
+describe('Android Auto persistence and timeouts', () => {
+  const service = () => ktPath('auto', 'RNAudioPlayerBrowserService.kt');
+  const store = () => ktPath('auto', 'BrowseStore.kt');
+
+  it('persists the root id in SharedPreferences and the snapshot in the cache dir', () => {
+    const src = store();
+    expect(src).toContain(
+      'getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)'
+    );
+    expect(src).toContain(
+      'File(context.applicationContext.cacheDir, SNAPSHOT_FILE)'
+    );
+    expect(src).toMatch(/MAX_SNAPSHOT_PARENTS = \d+/);
+    expect(src).toMatch(/MAX_SNAPSHOT_ITEMS_PER_PARENT = \d+/);
+    expect(src).toMatch(/MAX_SNAPSHOT_CHARS = /);
+    // Search results are never persisted.
+    expect(src).toContain(
+      'if (parentId.startsWith(RNAudioPlayerBrowserService.SEARCH_PARENT_ID_PREFIX)) return'
+    );
+    // A new root id invalidates the snapshot; clearing deletes it.
+    expect(src).toContain('if (rootId == null || rootId != previous)');
+  });
+
+  it('routes setBrowseTree / clearBrowseTree through the persisting entry point', () => {
+    const module = ktPath('module', 'MusicModule.kt');
+    expect(module).toContain(
+      'RNAudioPlayerBrowserService.setBrowseRoot(context, rootId)'
+    );
+    expect(module).toContain(
+      'RNAudioPlayerBrowserService.setBrowseRoot(context, null)'
+    );
+  });
+
+  it('falls back to the persisted root id in onGetRoot and onLoadChildren', () => {
+    const src = service();
+    expect(src).toContain(
+      'currentRootId ?: BrowseStore.persistedRootId(context)'
+    );
+    const onGetRoot = src.slice(
+      src.indexOf('override fun onGetRoot('),
+      src.indexOf('override fun onLoadChildren(')
+    );
+    expect(onGetRoot).toContain('val rootId = effectiveRootId(this)');
+  });
+
+  it('times out static browse requests and answers with the snapshot', () => {
+    const src = service();
+    expect(src).not.toContain('No timeout for static browse');
+    expect(src).toContain('BROWSE_TIMEOUT_MS = SEARCH_TIMEOUT_MS');
+    const onLoadChildren = src.slice(
+      src.indexOf('override fun onLoadChildren('),
+      src.indexOf('private fun askJs(')
+    );
+    expect(onLoadChildren).toContain(
+      'askJs(parentId, query = null, result = result)'
+    );
+    expect(src).toContain(
+      'BrowseStore.snapshotFor(this, timedOut.parentId) ?: emptyList()'
+    );
+    expect(src).toContain(
+      'timeoutHandler.postDelayed(timeoutRunnable, BROWSE_TIMEOUT_MS)'
+    );
+  });
+
+  it('ignores unknown request ids and keeps late answers for the next request', () => {
+    const src = service();
+    const provide = src.slice(
+      src.indexOf('fun provideChildren('),
+      src.indexOf('private fun onBrowseRootRegistered(')
+    );
+    expect(provide).toContain(
+      'val lateParentId = timedOutRequests.remove(requestId) ?: return'
+    );
+    expect(provide).toContain(
+      'BrowseStore.storeSnapshot(this, lateParentId, items)'
+    );
+    expect(provide).toContain(
+      'BrowseStore.storeSnapshot(this, pending.parentId, items)'
+    );
+  });
+
+  it('re-emits waiting requests and notifies Auto when JS registers its tree', () => {
+    const src = service();
+    const registered = src.slice(
+      src.indexOf('private fun onBrowseRootRegistered(')
+    );
+    expect(registered).toContain(
+      'emitBrowseChildrenRequested(pending.parentId, requestId, query)'
+    );
+    expect(registered).toContain('notifyChildrenChangedSafely(it)');
+  });
+
+  it('keeps MusicService session-token re-attachment from draining requests', () => {
+    const src = service();
+    const setRootId = src.slice(src.indexOf('fun setRootId(rootId: String?)'));
+    expect(setRootId).toMatch(
+      /if \(rootId == currentRootId\) \{\s+instance\?\.attachSessionTokenIfReady\(\)\s+return/
+    );
+  });
+});
