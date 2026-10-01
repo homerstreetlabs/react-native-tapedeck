@@ -388,3 +388,28 @@ describe('Android live position never runs backwards', () => {
     );
   });
 });
+
+describe('Android clearCache() without a configured cache', () => {
+  const cacheKt = () =>
+    repoFile(ANDROID, 'audioplayer/cache/AudioCacheManager.kt');
+
+  it('deletes the on-disk cache instead of returning early', () => {
+    const fn = cacheKt().match(/fun clear\(context: Context\)[\s\S]*?\n {4}\}/);
+    expect(fn).not.toBeNull();
+    expect(fn![0]).not.toMatch(/simpleCache \?: return/);
+    expect(fn![0]).toMatch(/File\(appContext\.cacheDir, DEFAULT_SUBDIR\)/);
+    expect(fn![0]).toMatch(/SimpleCache\.delete\(dir, db\)/);
+    expect(fn![0]).toMatch(/StandaloneDatabaseProvider\(appContext\)/);
+    expect(fn![0]).toMatch(/db\.close\(\)/);
+  });
+
+  it('shares the lock with configure()', () => {
+    const src = cacheKt();
+    expect(src).toMatch(/@Synchronized\s*\n\s*fun clear\(context: Context\)/);
+    expect(src).toMatch(/@Synchronized\s*\n\s*fun configure\(/);
+  });
+
+  it('the module passes a context', () => {
+    expect(moduleKt()).toMatch(/AudioCacheManager\.clear\(context\)/);
+  });
+});

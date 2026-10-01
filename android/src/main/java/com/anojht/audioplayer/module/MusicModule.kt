@@ -1208,7 +1208,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
 
     override fun clearCache(callback: Promise) = launchInScope(callback) {
         try {
-            withContext(Dispatchers.IO) { AudioCacheManager.clear() }
+            withContext(Dispatchers.IO) { AudioCacheManager.clear(context) }
             callback.resolve(null)
         } catch (e: Exception) {
             callback.reject("clear_failed", e)
