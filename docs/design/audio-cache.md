@@ -185,6 +185,15 @@ response before any of its body reaches AVFoundation:
 The fallback costs one extra request. Declaring the track's `type`
 (`hls` / `dash`) or `isLiveStream: true` skips the cache path up front.
 
+`prefetch(url)` applies the same checks as soon as the response headers
+arrive, before downloading the body: a non-2xx status, a playlist MIME
+type or a missing `Content-Length` cancels the request and the promise
+rejects with `prefetch_failed` and a message naming the reason. (So
+prefetching an Icecast URL fails immediately instead of downloading
+forever.) A body that ends before its `Content-Length` also rejects, and
+nothing is cached. URLs that look like a manifest by extension still
+resolve without fetching anything, as before.
+
 ### Only complete downloads are committed (iOS)
 
 Bytes are staged in a `<uuid>.part` file next to the cache entries and

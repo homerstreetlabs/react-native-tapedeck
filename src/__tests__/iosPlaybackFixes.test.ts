@@ -118,3 +118,32 @@ describe('caching resource loader', () => {
     expect(cpc).toMatch(/private func playUncached\(/);
   });
 });
+
+describe('prefetch and preload of live streams', () => {
+  const cache = repoFile('ios/Support/AudioCache/AudioCache.swift');
+
+  it('checks the prefetch response before downloading the body', () => {
+    // A download task only reports once the body is complete, which for
+    // an Icecast stream is never.
+    expect(cache).not.toMatch(/URLSession\.shared\.downloadTask/);
+    const download = cache.match(
+      /private final class PrefetchDownload[\s\S]*?\n\}/m
+    );
+    expect(download).not.toBeNull();
+    expect(download![0]).toMatch(
+      /if let error = AudioCache\.validate\(response: response\) \{[\s\S]*?completionHandler\(\.cancel\)/
+    );
+    expect(download![0]).toMatch(
+      /expectedLength > 0 && bytesWritten == expectedLength/
+    );
+    expect(download![0]).toMatch(/finishTasksAndInvalidate\(\)/);
+  });
+
+  it('preloadNext skips live and manifest items', () => {
+    const tp = repoFile('ios', 'TrackPlayer.swift');
+    const fn = tp.match(/public func preloadNext\([\s\S]*?\n {4}\}/m);
+    expect(fn).not.toBeNull();
+    expect(fn![0]).toMatch(/if track\.isLiveStream == true \{ continue \}/);
+    expect(fn![0]).toMatch(/AudioCache\.isStreamingManifest\(url: url/);
+  });
+});

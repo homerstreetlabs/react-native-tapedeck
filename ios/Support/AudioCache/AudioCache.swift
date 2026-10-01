@@ -324,27 +324,27 @@ import CryptoKit
             completion(NSError(domain: "AudioCache", code: -2))
             return
         }
-        let task = URLSession.shared.downloadTask(with: url) { tempURL, _, error in
-            if let error = error {
+        // A data task rather than a download task, so the response can be
+        // checked before the body is fetched: a download task only reports
+        // once the whole body has arrived, which for a live stream is never.
+        let partURL = destination.deletingLastPathComponent()
+            .appendingPathComponent("\(UUID().uuidString).part")
+        PrefetchDownload(url: url, partURL: partURL) { result in
+            switch result {
+            case .failure(let error):
                 completion(error)
-                return
+            case .success(let download):
+                do {
+                    try? FileManager.default.removeItem(at: destination)
+                    try FileManager.default.moveItem(at: partURL, to: destination)
+                    self.commit(key: key, fileSize: download.size, contentType: download.contentType)
+                    completion(nil)
+                } catch {
+                    try? FileManager.default.removeItem(at: partURL)
+                    completion(error)
+                }
             }
-            guard let tempURL = tempURL else {
-                completion(NSError(domain: "AudioCache", code: -3))
-                return
-            }
-            do {
-                try? FileManager.default.removeItem(at: destination)
-                try FileManager.default.moveItem(at: tempURL, to: destination)
-                let attrs = try FileManager.default.attributesOfItem(atPath: destination.path)
-                let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-                self.commit(key: key, fileSize: size)
-                completion(nil)
-            } catch {
-                completion(error)
-            }
-        }
-        task.resume()
+        }.start()
     }
 
     // MARK: - Utilities
@@ -455,5 +455,99 @@ import CryptoKit
         guard !hasLoggedHLSWarning else { return }
         hasLoggedHLSWarning = true
         NSLog("[AudioCache] HLS / DASH URLs bypass the cache in v1. See docs/design/audio-cache.md.")
+    }
+}
+
+/// One prefetch download, staged into `partURL`.
+///
+/// Succeeds only for a 2xx response whose body matched its Content-Length.
+/// The response is checked with `AudioCache.validate(response:)` as soon as
+/// it arrives, so a live stream (no Content-Length), a playlist or an error
+/// status is cancelled before its body is downloaded. On failure the
+/// staging file is removed.
+private final class PrefetchDownload: NSObject, URLSessionDataDelegate {
+    struct Completed {
+        let size: Int64
+        let contentType: String?
+    }
+
+    private let url: URL
+    private let partURL: URL
+    private let completion: (Result<Completed, Error>) -> Void
+    private var handle: FileHandle?
+    private var expectedLength: Int64 = -1
+    private var bytesWritten: Int64 = 0
+    private var contentType: String?
+    private var failure: Error?
+
+    init(url: URL, partURL: URL, completion: @escaping (Result<Completed, Error>) -> Void) {
+        self.url = url
+        self.partURL = partURL
+        self.completion = completion
+        super.init()
+    }
+
+    func start() {
+        guard FileManager.default.createFile(atPath: partURL.path, contents: nil),
+              let handle = try? FileHandle(forWritingTo: partURL) else {
+            completion(.failure(AudioCache.error(code: -3, message: "Could not create a staging file for \(url.absoluteString)")))
+            return
+        }
+        self.handle = handle
+        // The session retains this delegate until it is invalidated;
+        // `finishTasksAndInvalidate` lets the one task run and then
+        // releases it, so nothing outlives the download.
+        let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        // The byte count is compared with Content-Length, which only holds
+        // for an unencoded body.
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        session.dataTask(with: request).resume()
+        session.finishTasksAndInvalidate()
+    }
+
+    func urlSession(_ session: URLSession,
+                    dataTask: URLSessionDataTask,
+                    didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if let error = AudioCache.validate(response: response) {
+            failure = error
+            completionHandler(.cancel)
+            return
+        }
+        expectedLength = response.expectedContentLength
+        contentType = CachingResourceLoaderDelegate.uti(forMIMEType: response.mimeType)
+            ?? CachingResourceLoaderDelegate.uti(forPathExtension: url.pathExtension)
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard failure == nil else { return }
+        do {
+            try handle?.write(contentsOf: data)
+            bytesWritten += Int64(data.count)
+        } catch {
+            failure = error
+            dataTask.cancel()
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        try? handle?.close()
+        handle = nil
+        var outcome = failure ?? error
+        if outcome == nil, !(expectedLength > 0 && bytesWritten == expectedLength) {
+            outcome = AudioCache.error(
+                code: AudioCache.incompleteDownloadErrorCode,
+                message: "The download of \(url.absoluteString) ended after \(bytesWritten) of \(expectedLength) bytes"
+            )
+        }
+        if let outcome = outcome {
+            try? FileManager.default.removeItem(at: partURL)
+            completion(.failure(outcome))
+        } else {
+            completion(.success(Completed(size: bytesWritten, contentType: contentType)))
+        }
     }
 }
