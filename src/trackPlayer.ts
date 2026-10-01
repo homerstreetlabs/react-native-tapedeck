@@ -27,7 +27,7 @@ import type {
   CarPlayTab,
   CastDevice,
   CastState,
-  EventPayloadByEvent,
+  PlayerEventListener,
   NowPlayingMetadata,
   PlaybackState,
   PlayerOptions,
@@ -79,14 +79,13 @@ const supportsListenerRefCount =
  */
 function subscribeNative(
   eventName: string,
-  listener: (...args: unknown[]) => void
+  listener: (...args: unknown[]) => unknown
 ): EmitterSubscription {
   if (supportsListenerRefCount) {
     TrackPlayer.addListener(eventName);
   }
-  const sub = DeviceEventEmitter.addListener(
-    eventName,
-    listener
+  const sub = DeviceEventEmitter.addListener(eventName, (...args: unknown[]) =>
+    catchListenerRejection(eventName, listener(...args))
   ) as EmitterSubscription;
   // Wrap `.remove` so we also decrement the native ref count exactly once,
   // matching `NativeEventEmitter`'s historical behavior. `remove()` may be
@@ -106,6 +105,28 @@ function subscribeNative(
     }
   };
   return sub;
+}
+
+/**
+ * Listeners may be async. `DeviceEventEmitter` ignores what a listener
+ * returns, so a rejected promise would otherwise surface as an unhandled
+ * rejection with no hint of which event's listener threw.
+ */
+function catchListenerRejection(eventName: string, result: unknown) {
+  if (
+    result !== null &&
+    typeof result === 'object' &&
+    typeof (result as PromiseLike<unknown>).then === 'function'
+  ) {
+    (result as PromiseLike<unknown>).then(undefined, (error: unknown) => {
+      if (__DEV__) {
+        console.warn(
+          `A TrackPlayer listener for '${eventName}' rejected:`,
+          error
+        );
+      }
+    });
+  }
 }
 
 // MARK: - Helpers
@@ -217,11 +238,9 @@ export function registerPlaybackService(factory: () => ServiceHandler) {
  */
 export function addEventListener<T extends Event>(
   event: T,
-  listener: EventPayloadByEvent[T] extends never
-    ? () => void
-    : (event: EventPayloadByEvent[T]) => void
+  listener: PlayerEventListener<T>
 ): EmitterSubscription {
-  return subscribeNative(event, listener as (...args: unknown[]) => void);
+  return subscribeNative(event, listener as (...args: unknown[]) => unknown);
 }
 
 // MARK: - Queue API

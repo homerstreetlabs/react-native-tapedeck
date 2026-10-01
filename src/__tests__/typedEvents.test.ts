@@ -66,6 +66,7 @@ import type {
   EventPayloadByEvent,
   PlaybackProgressUpdatedEvent,
   PlaybackErrorEvent,
+  PlayerEventListener,
 } from '../interfaces';
 
 describe('A.1.c — typed events via DeviceEventEmitter', () => {
@@ -169,5 +170,47 @@ describe('A.1.c — typed events via DeviceEventEmitter', () => {
       _check;
     }
     expect(true).toBe(true);
+  });
+
+  it('accepts an async listener and types it with PlayerEventListener', () => {
+    if (false as boolean) {
+      const onError: PlayerEventListener<Event.PlaybackError> = async (
+        event
+      ) => {
+        const _typed: PlaybackErrorEvent = event;
+        _typed;
+      };
+      addEventListener(Event.PlaybackError, onError);
+      addEventListener(Event.RemotePlay, async () => {});
+    }
+    expect(true).toBe(true);
+  });
+
+  it('catches a rejected async listener and warns in development', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const failure = new Error('listener failed');
+    addEventListener(Event.PlaybackError, async () => {
+      throw failure;
+    });
+    RN.__mockListenerStore
+      .get(Event.PlaybackError)
+      ?.forEach((l) => l({ message: 'oops' }));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(warn).toHaveBeenCalledWith(
+      `A TrackPlayer listener for '${Event.PlaybackError}' rejected:`,
+      failure
+    );
+    warn.mockRestore();
+  });
+
+  it('keeps two subscriptions of the same function independent', () => {
+    const handler = jest.fn();
+    const first = addEventListener(Event.PlaybackError, handler);
+    addEventListener(Event.PlaybackError, handler);
+    first.remove();
+    RN.__mockListenerStore
+      .get(Event.PlaybackError)
+      ?.forEach((l) => l({ message: 'oops' }));
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 });

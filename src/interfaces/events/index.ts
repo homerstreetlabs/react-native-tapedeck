@@ -8,6 +8,7 @@ export * from './PlaybackActiveTrackChangedEvent';
 export * from './PlaybackErrorEvent';
 export * from './PlaybackPlayWhenReadyChangedEvent';
 export * from './PlaybackProgressUpdatedEvent';
+export * from './PlayerEventListener';
 export * from './PlaybackQueueEndedEvent';
 export * from './PreloadEvent';
 export * from './RemoteDuckEvent';
