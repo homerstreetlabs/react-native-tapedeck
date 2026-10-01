@@ -187,3 +187,42 @@ describe('Android notification buttons', () => {
     expect(fs.existsSync(path.join(drawables, 'rewind.xml'))).toBe(false);
   });
 });
+
+describe('Android calls made while setupPlayer binds', () => {
+  it('waits for an in-progress bind instead of rejecting', () => {
+    const fn = kotlinFn(moduleKt(), 'verifyServiceBoundOrReject');
+    expect(moduleKt()).toMatch(
+      /private suspend fun verifyServiceBoundOrReject/
+    );
+    expect(fn).toMatch(/val pendingBind = serviceBind/);
+    expect(fn).toMatch(
+      /withTimeoutOrNull\(SERVICE_BIND_TIMEOUT_MS\) \{ pendingBind\.await\(\) \}/
+    );
+    // Calls queued before the bind finished must not be overtaken.
+    expect(fn).toMatch(/while \(bindWaiters > 0\) yield\(\)/);
+    expect(fn).toMatch(/"player_not_initialized"/);
+    expect(moduleKt()).toMatch(/SERVICE_BIND_TIMEOUT_MS = 10_000L/);
+  });
+
+  it('setupPlayer opens the bind and fails it when binding fails', () => {
+    const fn = kotlinFn(moduleKt(), 'setupPlayer');
+    expect(fn).toMatch(/serviceBind = bind/);
+    expect(fn).toMatch(/bind\.completeExceptionally\(exception\)/);
+  });
+
+  it('the service connection completes the bind', () => {
+    const fn = kotlinFn(moduleKt(), 'onServiceConnected');
+    expect(fn).toMatch(/serviceBind\?\.complete\(Unit\)/);
+    // After the setupPlayer promises resolve.
+    expect(fn.indexOf('serviceBind?.complete(Unit)')).toBeGreaterThan(
+      fn.indexOf('pendingSetupPromises.forEach { it.resolve(null) }')
+    );
+  });
+
+  it('sync getters still throw before the player is set up', () => {
+    // They run on the JS thread and must not block on the bind.
+    const fn = kotlinFn(moduleKt(), 'getProgress');
+    expect(fn).toMatch(/if \(!isServiceBound\)/);
+    expect(fn).not.toMatch(/await|runBlocking/);
+  });
+});

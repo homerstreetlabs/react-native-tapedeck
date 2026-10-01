@@ -67,12 +67,15 @@ import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionToken
 import com.anojht.kotlinaudio.models.AudioItemTransitionReason
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import timber.log.Timber
 import java.util.*
 import javax.annotation.Nonnull
@@ -94,6 +97,11 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     private var isServiceBound = false
     private var isSetupRequested = false
     private val pendingSetupPromises = mutableListOf<Promise>()
+    // Completed when the service binds after `setupPlayer`, or failed when
+    // the bind could not start. Null until `setupPlayer` is first called.
+    // Only touched on the main thread. See [verifyServiceBoundOrReject].
+    private var serviceBind: CompletableDeferred<Unit>? = null
+    private var bindWaiters = 0
     private val scope = MainScope()
     private lateinit var musicService: MusicService
     private val context = reactContext
@@ -186,6 +194,9 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
 
       /** Rejection code for a queue index outside the queue (same as iOS). */
       private const val INDEX_OUT_OF_BOUNDS = "index_out_of_bounds"
+
+      /** How long a call made during `setupPlayer` waits for the service. */
+      private const val SERVICE_BIND_TIMEOUT_MS = 10_000L
     }
 
     override fun addListener(eventType: String) {
@@ -238,6 +249,9 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             musicService.startPlaybackServiceTask()
             pendingSetupPromises.forEach { it.resolve(null) }
             pendingSetupPromises.clear()
+            // Release the calls that were made while binding, after the
+            // setupPlayer promises so they resolve first.
+            serviceBind?.complete(Unit)
         }
     }
 
@@ -457,18 +471,48 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     }
 
     /**
-     * Checks wither service is bound, or rejects. Returns whether promise was rejected.
+     * Checks whether the service is bound, or rejects. Returns whether the
+     * promise was rejected.
+     *
+     * Once `setupPlayer` has started binding, calls made before the bind
+     * completes (a non-awaited `setupPlayer(); add(); play()`, common in
+     * background starts) wait for it instead of rejecting, for up to
+     * [SERVICE_BIND_TIMEOUT_MS]. They resume in call order: each call is
+     * its own main-thread coroutine launched in call order, and a
+     * [CompletableDeferred] resumes its waiters in the order they
+     * suspended. [bindWaiters] covers the remaining gap: a call that was
+     * already queued on the main thread when the bind completed must not
+     * overtake the calls that were waiting for it, so it yields until
+     * they have resumed. Calls made before any `setupPlayer` still reject
+     * straight away.
      */
-    private fun verifyServiceBoundOrReject(promise: Promise): Boolean {
-        if (!isServiceBound) {
-            promise.reject(
-                "player_not_initialized",
-                "The player is not initialized. Call setupPlayer first."
-            )
-            return true
+    private suspend fun verifyServiceBoundOrReject(promise: Promise): Boolean {
+        if (isServiceBound) {
+            while (bindWaiters > 0) yield()
+            return false
         }
 
-        return false
+        val pendingBind = serviceBind
+        if (pendingBind != null) {
+            bindWaiters++
+            val bound = try {
+                withTimeoutOrNull(SERVICE_BIND_TIMEOUT_MS) { pendingBind.await() } != null
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // The bind failed; setupPlayer has already rejected its own promise.
+                false
+            } finally {
+                bindWaiters--
+            }
+            if (bound && isServiceBound) return false
+        }
+
+        promise.reject(
+            "player_not_initialized",
+            "The player is not initialized. Call setupPlayer first."
+        )
+        return true
     }
 
     private fun bundleToTrack(bundle: Bundle): Track {
@@ -558,6 +602,8 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         pendingSetupPromises.add(promise)
         if (isSetupRequested) return@launchInScope
         isSetupRequested = true
+        val bind = CompletableDeferred<Unit>()
+        serviceBind = bind
 
         playerOptions = Arguments.toBundle(data)
 
@@ -595,6 +641,10 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             isSetupRequested = false
             pendingSetupPromises.forEach { rejectWithException(it, exception) }
             pendingSetupPromises.clear()
+            // Calls waiting on this bind reject with player_not_initialized,
+            // and later calls do too until setupPlayer is called again.
+            bind.completeExceptionally(exception)
+            if (serviceBind === bind) serviceBind = null
         }
     }
 
