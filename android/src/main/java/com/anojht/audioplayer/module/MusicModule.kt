@@ -1327,6 +1327,17 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         callback.resolve(null)
     }
 
+    override fun getBrowseTreeInfo(callback: Promise) {
+        // The in-memory root id is always persisted too; after a process
+        // kill only the persisted one exists.
+        val rootId = com.anojht.audioplayer.auto.RNAudioPlayerBrowserService
+            .effectiveRootId(context)
+        callback.resolve(Arguments.createMap().apply {
+            putBoolean("hasPersistedTree", rootId != null)
+            if (rootId != null) putString("rootId", rootId)
+        })
+    }
+
     override fun provideBrowseChildren(requestId: Double, children: ReadableArray) {
         // `requestId` arrives as a double because the RN bridge marshals
         // all numbers as doubles.

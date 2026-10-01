@@ -94,6 +94,18 @@ export type BrowseResolver = (
 ) => Promise<BrowseNode[]>;
 
 /**
+ * Result of `TrackPlayer.getBrowseTreeInfo()`: what native has persisted
+ * from the last `setBrowseTree` call, which is what Android Auto / CarPlay
+ * are served before JS registers its resolver in this launch.
+ */
+export interface BrowseTreeInfo {
+  /** True when a root id is persisted (or registered in this launch). */
+  hasPersistedTree: boolean;
+  /** The persisted root id, when there is one. */
+  rootId?: string;
+}
+
+/**
  * Top-level tab descriptor for the CarPlay root template (D2a).
  *
  * When a non-empty array is passed to `TrackPlayer.setCarPlayTabs(...)`, the

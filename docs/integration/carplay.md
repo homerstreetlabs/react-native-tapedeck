@@ -166,6 +166,10 @@ not at all. To keep the dashboard usable:
   as on Android, then falls back to the snapshot or an empty list. A late
   answer is ignored for that request and refreshes the snapshot.
 
+`TrackPlayer.getBrowseTreeInfo()` resolves `{ hasPersistedTree, rootId? }`
+with the persisted root id, for example to decide at startup whether the
+car is still being served an old tree.
+
 ## Updating content while CarPlay is connected
 
 Call `setBrowseTree` (or `setCarPlayTabs`) again to publish new content.

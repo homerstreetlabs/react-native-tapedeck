@@ -139,6 +139,10 @@ app's process, before any JS runs. To keep the app browsable then:
   refreshes the cache and snapshot, and Android Auto is told to reload
   that list.
 
+`TrackPlayer.getBrowseTreeInfo()` resolves `{ hasPersistedTree, rootId? }`
+with the persisted root id, for example to decide at startup whether the
+car is still being served an old tree.
+
 Browse events reach JS only after `setupPlayer()` has run, because that
 is where the library starts listening for native events. Call
 `setupPlayer()` before `setBrowseTree()`.

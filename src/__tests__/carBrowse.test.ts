@@ -31,6 +31,8 @@ jest.mock('react-native', () => {
   };
 });
 
+const mockNativeResults = new Map<string, () => unknown>();
+
 jest.mock('../NativeTrackPlayer', () => ({
   __esModule: true,
   default: new Proxy(
@@ -40,7 +42,8 @@ jest.mock('../NativeTrackPlayer', () => ({
         return (...args: unknown[]) => {
           mockNativeCalls.push({ name: prop, args });
           if (prop === 'provideBrowseChildren') return undefined;
-          return Promise.resolve();
+          const result = mockNativeResults.get(prop);
+          return result ? Promise.resolve().then(result) : Promise.resolve();
         };
       },
     }
@@ -59,7 +62,11 @@ import type {
   BrowseRefreshRequestedEvent,
   EventPayloadByEvent,
 } from '../interfaces/events';
-import { addEventListener, setBrowseTree } from '../trackPlayer';
+import {
+  addEventListener,
+  getBrowseTreeInfo,
+  setBrowseTree,
+} from '../trackPlayer';
 
 const read = (...parts: string[]) =>
   fs.readFileSync(path.join(__dirname, '..', '..', ...parts), 'utf8');
@@ -79,6 +86,7 @@ function findCall(name: string) {
 beforeEach(() => {
   mockListeners.clear();
   mockNativeCalls.length = 0;
+  mockNativeResults.clear();
 });
 
 describe('browse wire shape', () => {
@@ -528,5 +536,58 @@ describe('Android Auto cold-start JS (opt-in)', () => {
       "const AUTO_START_JS_META = 'com.anojht.audioplayer.AUTO_START_JS';"
     );
     expect(plugin).toContain('removeMetaDataItemFromMainApplication');
+  });
+});
+
+describe('getBrowseTreeInfo', () => {
+  it('returns the persisted root id reported by native', async () => {
+    mockNativeResults.set('getBrowseTreeInfo', () => ({
+      hasPersistedTree: true,
+      rootId: 'root',
+    }));
+    await expect(getBrowseTreeInfo()).resolves.toEqual({
+      hasPersistedTree: true,
+      rootId: 'root',
+    });
+  });
+
+  it('reports no tree when native has none', async () => {
+    mockNativeResults.set('getBrowseTreeInfo', () => ({
+      hasPersistedTree: false,
+    }));
+    await expect(getBrowseTreeInfo()).resolves.toEqual({
+      hasPersistedTree: false,
+    });
+  });
+
+  it('normalises malformed native results and errors', async () => {
+    mockNativeResults.set('getBrowseTreeInfo', () => ({
+      hasPersistedTree: true,
+      rootId: 42,
+    }));
+    await expect(getBrowseTreeInfo()).resolves.toEqual({
+      hasPersistedTree: false,
+    });
+    mockNativeResults.set('getBrowseTreeInfo', () => {
+      throw new Error('boom');
+    });
+    await expect(getBrowseTreeInfo()).resolves.toEqual({
+      hasPersistedTree: false,
+    });
+  });
+
+  it('is implemented on Android, iOS and web', () => {
+    expect(ktPath('module', 'MusicModule.kt')).toContain(
+      'override fun getBrowseTreeInfo(callback: Promise)'
+    );
+    expect(read('ios', 'TrackPlayer.mm')).toContain(
+      '[[RNAudioPlayerCarPlayBridge sharedInstance] browseTreeInfo]'
+    );
+    expect(carPlayPath('RNAudioPlayerCarPlayBridge.h')).toContain(
+      '- (NSDictionary<NSString *, id> *)browseTreeInfo;'
+    );
+    expect(read('web', 'TrackPlayerModule.ts')).toContain(
+      'public async getBrowseTreeInfo()'
+    );
   });
 });

@@ -387,6 +387,9 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   public async setBrowseTree(_rootId: string) {}
   public async clearBrowseTree() {}
   public provideBrowseChildren(_requestId: number, _children: unknown[]) {}
+  public async getBrowseTreeInfo() {
+    return { hasPersistedTree: false };
+  }
 
   // CarPlay tabs (D2a) — CarPlay is iOS-only; on web this is a stored
   // no-op so cross-platform call sites don't need to platform-branch.

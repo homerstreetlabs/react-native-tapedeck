@@ -592,6 +592,9 @@ static NSString *const RNAPProgressSyncDefaultsKey = @"com.anojht.audioplayer.pr
   [[RNAudioPlayerCarPlayBridge sharedInstance] clearBrowseState];
   resolve(nil);
 }
+- (void)getBrowseTreeInfo:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
+  resolve([[RNAudioPlayerCarPlayBridge sharedInstance] browseTreeInfo]);
+}
 - (void)provideBrowseChildren:(double)requestId children:(nonnull NSArray *)children {
   [[RNAudioPlayerCarPlayBridge sharedInstance] provideChildren:children
                                                      requestId:(NSInteger)requestId];

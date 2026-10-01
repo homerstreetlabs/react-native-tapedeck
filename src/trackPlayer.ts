@@ -23,6 +23,7 @@ import type {
   AudioOutputPort,
   BrowseNode,
   BrowseResolver,
+  BrowseTreeInfo,
   CacheStats,
   CarPlayTab,
   CastDevice,
@@ -1042,6 +1043,34 @@ export async function clearBrowseTree(): Promise<void> {
   browseResolverSubscription?.remove();
   browseResolverSubscription = null;
   return TrackPlayer.clearBrowseTree();
+}
+
+/**
+ * Reports what native has persisted from the last {@link setBrowseTree}
+ * call: Android stores the root id in SharedPreferences, iOS in
+ * NSUserDefaults. This is the root Android Auto / CarPlay are served on a
+ * cold start before JS registers its resolver. Resolves
+ * `{ hasPersistedTree: false }` on web, on native builds without the
+ * method, or on error.
+ */
+export async function getBrowseTreeInfo(): Promise<BrowseTreeInfo> {
+  if (!TrackPlayer?.getBrowseTreeInfo) return { hasPersistedTree: false };
+  try {
+    const raw = (await TrackPlayer.getBrowseTreeInfo()) as {
+      hasPersistedTree?: unknown;
+      rootId?: unknown;
+    } | null;
+    const rootId =
+      typeof raw?.rootId === 'string' && raw.rootId.length > 0
+        ? raw.rootId
+        : undefined;
+    const hasPersistedTree = raw?.hasPersistedTree === true && !!rootId;
+    return hasPersistedTree
+      ? { hasPersistedTree, rootId }
+      : { hasPersistedTree };
+  } catch {
+    return { hasPersistedTree: false };
+  }
 }
 
 // MARK: - CarPlay (D2a — iOS only)
