@@ -30,22 +30,22 @@
 #import "RNAudioPlayerCarPlayBridge.h"
 
 static NSString *const kRNTPCarPlayBrowseChildrenRequestedEvent = @"browse-children-requested";
-static NSString *const kRNTPCarPlayBrowseRefreshRequestedEvent = @"browse-refresh-requested";
+static NSString *const kRNAPCarPlayBrowseRefreshRequestedEvent = @"browse-refresh-requested";
 
-static NSString *const kRNTPCarPlaySearchPrefix = @"search:";
+static NSString *const kRNAPCarPlaySearchPrefix = @"search:";
 
 NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout = 10.0;
 
 // NSUserDefaults keys. Namespaced so they cannot collide with host-app keys.
-static NSString *const kRNTPCarPlayDefaultsRootIdKey = @"com.anojht.audioplayer.carplay.rootId";
-static NSString *const kRNTPCarPlayDefaultsTabsKey = @"com.anojht.audioplayer.carplay.tabs";
+static NSString *const kRNAPCarPlayDefaultsRootIdKey = @"com.anojht.audioplayer.carplay.rootId";
+static NSString *const kRNAPCarPlayDefaultsTabsKey = @"com.anojht.audioplayer.carplay.tabs";
 
-static NSString *const kRNTPCarPlaySnapshotFileName = @"rnap_carplay_browse_snapshot.json";
-static NSInteger const kRNTPCarPlaySnapshotVersion = 1;
-static NSUInteger const kRNTPCarPlaySnapshotMaxParents = 64;
-static NSUInteger const kRNTPCarPlaySnapshotMaxItemsPerParent = 200;
-static NSUInteger const kRNTPCarPlaySnapshotMaxBytes = 512 * 1024;
-static NSUInteger const kRNTPCarPlayMaxTimedOutRequests = 32;
+static NSString *const kRNAPCarPlaySnapshotFileName = @"rnap_carplay_browse_snapshot.json";
+static NSInteger const kRNAPCarPlaySnapshotVersion = 1;
+static NSUInteger const kRNAPCarPlaySnapshotMaxParents = 64;
+static NSUInteger const kRNAPCarPlaySnapshotMaxItemsPerParent = 200;
+static NSUInteger const kRNAPCarPlaySnapshotMaxBytes = 512 * 1024;
+static NSUInteger const kRNAPCarPlayMaxTimedOutRequests = 32;
 
 @interface RNAudioPlayerCarPlayBridge ()
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, void (^)(NSArray<NSDictionary *> *)> *pending;
@@ -109,11 +109,11 @@ static NSUInteger const kRNTPCarPlayMaxTimedOutRequests = 32;
 
 - (void)restorePersistedConfiguration {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-  id storedRoot = [defaults objectForKey:kRNTPCarPlayDefaultsRootIdKey];
+  id storedRoot = [defaults objectForKey:kRNAPCarPlayDefaultsRootIdKey];
   if ([storedRoot isKindOfClass:[NSString class]] && [(NSString *)storedRoot length] > 0) {
     _rootId = [(NSString *)storedRoot copy];
   }
-  id storedTabs = [defaults objectForKey:kRNTPCarPlayDefaultsTabsKey];
+  id storedTabs = [defaults objectForKey:kRNAPCarPlayDefaultsTabsKey];
   if ([storedTabs isKindOfClass:[NSData class]]) {
     id decoded = [NSJSONSerialization JSONObjectWithData:(NSData *)storedTabs options:0 error:nil];
     if ([decoded isKindOfClass:[NSArray class]]) {
@@ -147,23 +147,23 @@ static NSUInteger const kRNTPCarPlayMaxTimedOutRequests = 32;
 - (void)persistRootId:(nullable NSString *)rootId {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   if (rootId.length > 0) {
-    [defaults setObject:rootId forKey:kRNTPCarPlayDefaultsRootIdKey];
+    [defaults setObject:rootId forKey:kRNAPCarPlayDefaultsRootIdKey];
   } else {
-    [defaults removeObjectForKey:kRNTPCarPlayDefaultsRootIdKey];
+    [defaults removeObjectForKey:kRNAPCarPlayDefaultsRootIdKey];
   }
 }
 
 - (void)persistTabs:(NSArray<NSDictionary<NSString *, id> *> *)tabs {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   if (tabs.count == 0 || ![NSJSONSerialization isValidJSONObject:tabs]) {
-    [defaults removeObjectForKey:kRNTPCarPlayDefaultsTabsKey];
+    [defaults removeObjectForKey:kRNAPCarPlayDefaultsTabsKey];
     return;
   }
   NSData *data = [NSJSONSerialization dataWithJSONObject:tabs options:0 error:nil];
   if (data != nil) {
-    [defaults setObject:data forKey:kRNTPCarPlayDefaultsTabsKey];
+    [defaults setObject:data forKey:kRNAPCarPlayDefaultsTabsKey];
   } else {
-    [defaults removeObjectForKey:kRNTPCarPlayDefaultsTabsKey];
+    [defaults removeObjectForKey:kRNAPCarPlayDefaultsTabsKey];
   }
 }
 
@@ -172,7 +172,7 @@ static NSUInteger const kRNTPCarPlayMaxTimedOutRequests = 32;
 - (nullable NSURL *)snapshotFileURL {
   NSURL *caches = [[[NSFileManager defaultManager] URLsForDirectory:NSCachesDirectory
                                                           inDomains:NSUserDomainMask] firstObject];
-  return [caches URLByAppendingPathComponent:kRNTPCarPlaySnapshotFileName];
+  return [caches URLByAppendingPathComponent:kRNAPCarPlaySnapshotFileName];
 }
 
 /// Must be called inside @synchronized(self).
@@ -182,10 +182,10 @@ static NSUInteger const kRNTPCarPlayMaxTimedOutRequests = 32;
   NSURL *url = [self snapshotFileURL];
   if (url == nil) return;
   NSData *data = [NSData dataWithContentsOfURL:url];
-  if (data == nil || data.length > kRNTPCarPlaySnapshotMaxBytes) return;
+  if (data == nil || data.length > kRNAPCarPlaySnapshotMaxBytes) return;
   id root = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
   if (![root isKindOfClass:[NSDictionary class]]) return;
-  if (![root[@"version"] isEqual:@(kRNTPCarPlaySnapshotVersion)]) return;
+  if (![root[@"version"] isEqual:@(kRNAPCarPlaySnapshotVersion)]) return;
   id entries = root[@"entries"];
   if (![entries isKindOfClass:[NSArray class]]) return;
   for (id entry in (NSArray *)entries) {
@@ -213,15 +213,15 @@ static NSUInteger const kRNTPCarPlayMaxTimedOutRequests = 32;
     if (children == nil) continue;
     [entries addObject:@{ @"parentId": parentId, @"children": children }];
   }
-  NSDictionary *root = @{ @"version": @(kRNTPCarPlaySnapshotVersion), @"entries": entries };
+  NSDictionary *root = @{ @"version": @(kRNAPCarPlaySnapshotVersion), @"entries": entries };
   if (![NSJSONSerialization isValidJSONObject:root]) return nil;
   return [NSJSONSerialization dataWithJSONObject:root options:0 error:nil];
 }
 
 - (void)storeSnapshot:(NSArray *)children forParentId:(NSString *)parentId {
-  if ([parentId hasPrefix:kRNTPCarPlaySearchPrefix]) return;
-  NSArray *bounded = children.count > kRNTPCarPlaySnapshotMaxItemsPerParent
-      ? [children subarrayWithRange:NSMakeRange(0, kRNTPCarPlaySnapshotMaxItemsPerParent)]
+  if ([parentId hasPrefix:kRNAPCarPlaySearchPrefix]) return;
+  NSArray *bounded = children.count > kRNAPCarPlaySnapshotMaxItemsPerParent
+      ? [children subarrayWithRange:NSMakeRange(0, kRNAPCarPlaySnapshotMaxItemsPerParent)]
       : [children copy];
   // Only JSON-serialisable answers are kept; anything else would make the
   // whole file unwritable.
@@ -232,19 +232,19 @@ static NSUInteger const kRNTPCarPlayMaxTimedOutRequests = 32;
     [self.snapshotOrder removeObject:parentId];
     [self.snapshotOrder addObject:parentId];
     self.snapshot[parentId] = bounded;
-    while (self.snapshotOrder.count > kRNTPCarPlaySnapshotMaxParents) {
+    while (self.snapshotOrder.count > kRNAPCarPlaySnapshotMaxParents) {
       NSString *eldest = self.snapshotOrder.firstObject;
       [self.snapshotOrder removeObjectAtIndex:0];
       [self.snapshot removeObjectForKey:eldest];
     }
     data = [self serializedSnapshotLocked];
-    while (data != nil && data.length > kRNTPCarPlaySnapshotMaxBytes && self.snapshotOrder.count > 1) {
+    while (data != nil && data.length > kRNAPCarPlaySnapshotMaxBytes && self.snapshotOrder.count > 1) {
       NSString *eldest = self.snapshotOrder.firstObject;
       [self.snapshotOrder removeObjectAtIndex:0];
       [self.snapshot removeObjectForKey:eldest];
       data = [self serializedSnapshotLocked];
     }
-    if (data != nil && data.length > kRNTPCarPlaySnapshotMaxBytes) {
+    if (data != nil && data.length > kRNAPCarPlaySnapshotMaxBytes) {
       [self.snapshot removeAllObjects];
       [self.snapshotOrder removeAllObjects];
       data = [self serializedSnapshotLocked];
@@ -373,7 +373,7 @@ static NSUInteger const kRNTPCarPlayMaxTimedOutRequests = 32;
   [self.pending removeObjectForKey:key];
   [self.pendingParentIds removeObjectForKey:key];
   if (parentId != nil) {
-    if (self.timedOutParentIds.count >= kRNTPCarPlayMaxTimedOutRequests) {
+    if (self.timedOutParentIds.count >= kRNAPCarPlayMaxTimedOutRequests) {
       [self.timedOutParentIds removeAllObjects];
     }
     self.timedOutParentIds[key] = parentId;
@@ -421,7 +421,7 @@ static NSUInteger const kRNTPCarPlayMaxTimedOutRequests = 32;
     id<RNAudioPlayerCarPlayEventEmitter> emitter = strongSelf.eventEmitter;
     if (emitter == nil) return;
     strongSelf.refreshEmittedForConnection = YES;
-    [emitter sendCarPlayEvent:kRNTPCarPlayBrowseRefreshRequestedEvent
+    [emitter sendCarPlayEvent:kRNAPCarPlayBrowseRefreshRequestedEvent
                          body:@{ @"platform": @"ios" }];
   });
 }

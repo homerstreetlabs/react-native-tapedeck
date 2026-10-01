@@ -372,11 +372,11 @@ describe('CarPlay persistence and timeouts', () => {
   it('keeps a bounded JSON snapshot in the Caches directory', () => {
     const src = bridge();
     expect(src).toContain('URLsForDirectory:NSCachesDirectory');
-    expect(src).toMatch(/kRNTPCarPlaySnapshotMaxParents = \d+/);
-    expect(src).toMatch(/kRNTPCarPlaySnapshotMaxItemsPerParent = \d+/);
-    expect(src).toMatch(/kRNTPCarPlaySnapshotMaxBytes = /);
+    expect(src).toMatch(/kRNAPCarPlaySnapshotMaxParents = \d+/);
+    expect(src).toMatch(/kRNAPCarPlaySnapshotMaxItemsPerParent = \d+/);
+    expect(src).toMatch(/kRNAPCarPlaySnapshotMaxBytes = /);
     expect(src).toContain(
-      'if ([parentId hasPrefix:kRNTPCarPlaySearchPrefix]) return;'
+      'if ([parentId hasPrefix:kRNAPCarPlaySearchPrefix]) return;'
     );
     expect(src).toContain('[NSJSONSerialization isValidJSONObject:bounded]');
     expect(src).toContain('writeToURL:url atomically:YES');

@@ -69,7 +69,7 @@ static const void * RNTPIconUrlKey = &RNTPIconUrlKey;
 /// A browse list pushed on the CarPlay stack. `listTemplate` is weak: once
 /// CarPlay drops the template the record is pruned.
 API_AVAILABLE(ios(13.0))
-@interface RNTPCarPlayPushedNode : NSObject
+@interface RNAPCarPlayPushedNode : NSObject
 /// The node whose children the pushed list shows.
 @property (nonatomic, copy) NSString *nodeId;
 /// Title of the node when it was pushed.
@@ -79,7 +79,7 @@ API_AVAILABLE(ios(13.0))
 @property (nonatomic, weak, nullable) CPListTemplate *listTemplate;
 @end
 
-@implementation RNTPCarPlayPushedNode
+@implementation RNAPCarPlayPushedNode
 @end
 
 API_AVAILABLE(ios(13.0))
@@ -103,7 +103,7 @@ API_AVAILABLE(ios(13.0))
 /// tab id -> its list template. Values are owned by the tab bar.
 @property (nonatomic, strong) NSMapTable<NSString *, CPListTemplate *> *tabTemplatesById;
 /// Browse lists pushed on the interface-controller stack, oldest first.
-@property (nonatomic, strong) NSMutableArray<RNTPCarPlayPushedNode *> *pushedNodes;
+@property (nonatomic, strong) NSMutableArray<RNAPCarPlayPushedNode *> *pushedNodes;
 @end
 
 /// Decode `data` into a UIImage sized for CarPlay list thumbnails.
@@ -232,7 +232,7 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
     }
   }
   [self prunePushedNodes];
-  for (RNTPCarPlayPushedNode *node in [self.pushedNodes copy]) {
+  for (RNAPCarPlayPushedNode *node in [self.pushedNodes copy]) {
     CPListTemplate *t = node.listTemplate;
     if (t != nil) [self reloadTemplate:t parentId:node.nodeId];
   }
@@ -256,7 +256,7 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
 
 - (void)prunePushedNodes {
   NSArray *stack = self.interfaceController.templates ?: @[];
-  NSIndexSet *gone = [self.pushedNodes indexesOfObjectsPassingTest:^BOOL(RNTPCarPlayPushedNode *node, NSUInteger idx, BOOL *stop) {
+  NSIndexSet *gone = [self.pushedNodes indexesOfObjectsPassingTest:^BOOL(RNAPCarPlayPushedNode *node, NSUInteger idx, BOOL *stop) {
     (void)idx; (void)stop;
     CPListTemplate *t = node.listTemplate;
     return t == nil || ![stack containsObject:t];
@@ -269,7 +269,7 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
 - (void)popPushedNodesMissingFromChildren:(NSArray<NSDictionary *> *)children
                         containerParentId:(NSString *)containerParentId {
   [self prunePushedNodes];
-  for (RNTPCarPlayPushedNode *node in [self.pushedNodes copy]) {
+  for (RNAPCarPlayPushedNode *node in [self.pushedNodes copy]) {
     if (![node.containerParentId isEqualToString:containerParentId]) continue;
     BOOL stillThere = NO;
     for (NSDictionary *child in children) {
@@ -290,13 +290,13 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
   }
 }
 
-- (void)popToContainerOfPushedNode:(RNTPCarPlayPushedNode *)node {
+- (void)popToContainerOfPushedNode:(RNAPCarPlayPushedNode *)node {
   CPInterfaceController *controller = self.interfaceController;
   if (controller == nil) return;
   // The container is the pushed list showing `containerParentId`, if any;
   // otherwise it is the root (single list or a tab).
   CPListTemplate *container = nil;
-  for (RNTPCarPlayPushedNode *candidate in self.pushedNodes) {
+  for (RNAPCarPlayPushedNode *candidate in self.pushedNodes) {
     if (candidate == node) break;
     if ([candidate.nodeId isEqualToString:node.containerParentId]) {
       container = candidate.listTemplate;
@@ -580,7 +580,7 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
                     containerParentId:(nullable NSString *)containerParentId
                            completion:(dispatch_block_t)completion {
   CPListTemplate *placeholder = [[CPListTemplate alloc] initWithTitle:title sections:@[]];
-  RNTPCarPlayPushedNode *record = [RNTPCarPlayPushedNode new];
+  RNAPCarPlayPushedNode *record = [RNAPCarPlayPushedNode new];
   record.nodeId = parentId;
   record.title = title;
   record.containerParentId = containerParentId;
