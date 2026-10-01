@@ -442,6 +442,11 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             putDouble("lastPosition", musicService.getPositionInSeconds())
             putInt("index", index)
             putBundle("track", tracks[index].originalItem)
+            // A resync of the same track, not a transition. None of the
+            // reasons fits exactly; "playlistChanged" (the queue-level
+            // catch-all) is the one listeners treat as "re-read the
+            // track", which is what this event is for.
+            putString("reason", "playlistChanged")
         }
         musicService.emit(MusicEvents.PLAYBACK_ACTIVE_TRACK_CHANGED, bundle)
     }

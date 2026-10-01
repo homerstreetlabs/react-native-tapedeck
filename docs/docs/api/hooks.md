@@ -111,7 +111,7 @@ synchronous `isPlaying()` getter, so it's cheap to use in render-hot paths.
 Returns the currently-active queue item (or `undefined` when nothing is loaded).
 Re-renders on:
 
-- `Event.PlaybackActiveTrackChanged` — track transitions (skip / load / setQueue).
+- `Event.PlaybackActiveTrackChanged` — track transitions (skip / load / setQueue) and each `RepeatMode.Track` loop (`reason: 'repeat'`).
 - `Event.MediaMetadataChanged` — in-place metadata mutations of the active item,
   driven by the stream-driven metadata merger (`mergeStreamMetadata`) or a host-app
   `updateMetadataForTrack(currentIndex, ...)` call.

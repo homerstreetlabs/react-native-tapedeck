@@ -433,3 +433,72 @@ describe('Android debug logging', () => {
     expect(serviceKt()).not.toMatch(/\bprint\(/);
   });
 });
+
+describe('Android PlaybackActiveTrackChanged', () => {
+  it('maps every transition reason to the shared reason strings', () => {
+    const fn = kotlinFn(serviceKt(), 'activeTrackChangedReason');
+    expect(fn).toMatch(/AudioItemTransitionReason\.AUTO -> "auto"/);
+    expect(fn).toMatch(
+      /AudioItemTransitionReason\.SEEK_TO_ANOTHER_AUDIO_ITEM -> "seek"/
+    );
+    expect(fn).toMatch(/AudioItemTransitionReason\.REPEAT -> "repeat"/);
+    expect(fn).toMatch(
+      /AudioItemTransitionReason\.QUEUE_CHANGED -> "playlistChanged"/
+    );
+  });
+
+  it('every reason string is part of the JS type', () => {
+    const ts = repoFile(
+      'src/interfaces/events/PlaybackActiveTrackChangedEvent.ts'
+    );
+    for (const r of ['auto', 'seek', 'repeat', 'playlistChanged']) {
+      expect(ts).toMatch(new RegExp(`\\| '${r}'`));
+    }
+  });
+
+  it('emits on repeat-one loops too', () => {
+    const src = serviceKt();
+    expect(src).not.toMatch(/if \(it !is AudioItemTransitionReason\.REPEAT\)/);
+    expect(src).toMatch(
+      /audioItemTransition\.collect \{[\s\S]*?emitPlaybackTrackChangedEvents\(\s*it,/
+    );
+  });
+
+  it('reports the previously active track, not the timeline neighbour', () => {
+    const src = serviceKt();
+    const fn = kotlinFn(src, 'emitPlaybackTrackChangedEvents');
+    expect(src).not.toMatch(/player\.previousIndex/);
+    expect(fn).toMatch(/bundle\.putString\("reason"/);
+    expect(fn).toMatch(/val previous = lastActiveTrack/);
+    expect(fn).toMatch(/queue\.indexOfFirst \{ it === previous \}/);
+    // lastTrack is sent even when the queue is now empty.
+    expect(fn.indexOf('putBundle("lastTrack"')).toBeLessThan(
+      fn.indexOf('val current = queue.getOrNull(index)')
+    );
+    expect(fn).toMatch(/lastActiveTrack = current/);
+    expect(fn).toMatch(
+      /lastActiveIndex = if \(current != null\) index else null/
+    );
+  });
+
+  it('the Cast resync carries a reason', () => {
+    const fn = kotlinFn(moduleKt(), 'refreshActiveTrackEvent');
+    expect(fn).toMatch(/putString\("reason", "playlistChanged"\)/);
+  });
+
+  it('other transition consumers keep their own repeat handling', () => {
+    // The end-of-track sleep timer must not count repeat loops.
+    expect(moduleKt()).toMatch(
+      /if \(reason is AudioItemTransitionReason\.REPEAT\) return@collect/
+    );
+  });
+
+  it('documents the reason field', () => {
+    const md = repoFile('docs/docs/api/events.md');
+    const section = md.match(/### `PlaybackActiveTrackChanged`[\s\S]*?\n### /);
+    expect(section).not.toBeNull();
+    for (const r of ['auto', 'seek', 'repeat', 'playlistChanged']) {
+      expect(section![0]).toMatch(new RegExp(`\\| \`${r}\` \\|`));
+    }
+  });
+});

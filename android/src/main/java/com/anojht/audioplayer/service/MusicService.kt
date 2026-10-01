@@ -994,22 +994,58 @@ class MusicService : HeadlessJsMediaService() {
         }
     }
 
+    /**
+     * The track the last active-track-changed event reported as active,
+     * and its index at that time; the next event's `lastTrack` /
+     * `lastIndex`. Tracked here because the player's previous index is
+     * the timeline neighbour of the current item, not the item that was
+     * active before (wrong after a jump, in shuffle, or after a removal).
+     * Both become null once an event reports no active track, which is
+     * what reset() / clear() produce.
+     */
+    private var lastActiveTrack: Track? = null
+    private var lastActiveIndex: Int? = null
+
     private fun emitPlaybackTrackChangedEvents(
-        previousIndex: Int?,
+        reason: AudioItemTransitionReason?,
         oldPosition: Double
     ) {
         val bundle = Bundle()
         bundle.putDouble("lastPosition", oldPosition)
-        if (tracks.isNotEmpty()) {
-            bundle.putInt("index", player.currentIndex)
-            bundle.putBundle("track", tracks[player.currentIndex].originalItem)
-            if (previousIndex != null) {
-                bundle.putInt("lastIndex", previousIndex)
-                bundle.putBundle("lastTrack", tracks[previousIndex].originalItem)
-            }
+        reason?.let { bundle.putString("reason", activeTrackChangedReason(it)) }
+
+        val queue = tracks
+        val previous = lastActiveTrack
+        if (previous != null) {
+            // Where the previous track is now if it is still queued (an
+            // earlier item may have been removed or moved), otherwise the
+            // index it had when it was active.
+            val queuedAt = queue.indexOfFirst { it === previous }
+            val lastIndex = if (queuedAt >= 0) queuedAt else lastActiveIndex
+            lastIndex?.let { bundle.putInt("lastIndex", it) }
+            bundle.putBundle("lastTrack", previous.originalItem)
         }
+
+        val index = player.currentIndex
+        val current = queue.getOrNull(index)
+        if (current != null) {
+            bundle.putInt("index", index)
+            bundle.putBundle("track", current.originalItem)
+        }
+        lastActiveTrack = current
+        lastActiveIndex = if (current != null) index else null
+
         emit(MusicEvents.PLAYBACK_ACTIVE_TRACK_CHANGED, bundle)
     }
+
+    /** The `reason` of PlaybackActiveTrackChanged for a transition. */
+    private fun activeTrackChangedReason(reason: AudioItemTransitionReason): String =
+        when (reason) {
+            is AudioItemTransitionReason.AUTO -> "auto"
+            is AudioItemTransitionReason.SEEK_TO_ANOTHER_AUDIO_ITEM -> "seek"
+            is AudioItemTransitionReason.REPEAT -> "repeat"
+            is AudioItemTransitionReason.QUEUE_CHANGED -> "playlistChanged"
+        }
 
     /**
      * The jump interval in seconds from the latest `updateOptions`, read at
@@ -1135,12 +1171,12 @@ class MusicService : HeadlessJsMediaService() {
         scope.launch {
             event.audioItemTransition.collect {
                 resetLivePosition()
-                if (it !is AudioItemTransitionReason.REPEAT) {
-                    emitPlaybackTrackChangedEvents(
-                        player.previousIndex,
-                        (it?.oldPosition ?: 0).toSeconds()
-                    )
-                }
+                // Repeat-one loops are reported too (reason "repeat",
+                // index == lastIndex), so JS can count plays.
+                emitPlaybackTrackChangedEvents(
+                    it,
+                    (it?.oldPosition ?: 0).toSeconds()
+                )
             }
         }
 
