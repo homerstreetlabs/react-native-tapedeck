@@ -369,11 +369,8 @@ class MusicService : HeadlessJsMediaService() {
                 }
             }
         }
-        val capabilities =
-            options.getIntegerArrayList("capabilities")?.map { Capability.entries[it] }
-                ?: emptyList()
-        var notificationCapabilities = options.getIntegerArrayList("notificationCapabilities")
-            ?.map { Capability.entries[it] } ?: emptyList()
+        val capabilities = capabilitiesFrom(options, "capabilities")
+        var notificationCapabilities = capabilitiesFrom(options, "notificationCapabilities")
         if (notificationCapabilities.isEmpty()) notificationCapabilities = capabilities
 
         val playerCommandsBuilder = Player.Commands.Builder().addAll(
@@ -431,6 +428,23 @@ class MusicService : HeadlessJsMediaService() {
                 sessionCommandsBuilder.build(),
                 playerCommands!!
             )
+        }
+    }
+
+    /**
+     * Reads a list of `Capability` ordinals. Values that are not a known
+     * ordinal (a newer JS constant, a typo, a fractional number) are
+     * skipped instead of throwing out of `updateOptions`.
+     */
+    private fun capabilitiesFrom(options: Bundle, key: String): List<Capability> {
+        // The bridge stores the array as an ArrayList<Any?>; read the
+        // elements as Any? so a non-Int entry cannot fail a cast.
+        @Suppress("DEPRECATION")
+        val raw = options.getSerializable(key) as? List<*> ?: return emptyList()
+        return raw.mapNotNull { value ->
+            val number = (value as? Number)?.toDouble() ?: return@mapNotNull null
+            if (number != Math.floor(number)) return@mapNotNull null
+            Capability.entries.getOrNull(number.toInt())
         }
     }
 
