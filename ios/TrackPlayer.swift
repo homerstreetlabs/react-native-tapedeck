@@ -147,6 +147,11 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
 
     deinit {
         reset(resolve: { _ in }, reject: { _, _, _  in })
+        // The command center is process-wide and outlives this module (a
+        // JS reload deallocates it and builds a new one). Drop the targets
+        // this player registered so the next player's setup doesn't stack
+        // a second set on top of handlers that point at a dead instance.
+        player.remoteCommandController.removeAllTargets()
     }
 
     // MARK: - RCTEventEmitter
