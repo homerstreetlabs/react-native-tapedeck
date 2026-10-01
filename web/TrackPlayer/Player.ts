@@ -131,8 +131,9 @@ export class Player {
       },
     };
 
-    // Log the error.
-    console.debug('Error code', error.code, 'object', error);
+    if (__DEV__) {
+      console.debug('Error code', error.code, 'object', error);
+    }
   }
 
   /**

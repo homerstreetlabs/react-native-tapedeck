@@ -1,7 +1,7 @@
 import { Player } from './Player';
 
 import { State } from '../../src/constants/State';
-import type { Track } from '../../src/interfaces';
+import type { ActiveTrackChangedReason, Track } from '../../src/interfaces';
 import { RepeatMode } from './RepeatMode';
 
 export interface ActiveTrack {
@@ -29,19 +29,19 @@ export class PlaylistPlayer extends Player {
     switch (this.repeatMode) {
       case RepeatMode.Track:
         if (this.currentIndex !== undefined) {
-          await this.goToIndex(this.currentIndex);
+          await this.loopTo(this.currentIndex);
         }
         break;
       case RepeatMode.Playlist:
         if (this.currentIndex === this.playlist.length - 1) {
-          await this.goToIndex(0);
+          await this.loopTo(0);
         } else {
-          await this.skipToNext();
+          await this.skipToNext(undefined, 'auto');
         }
         break;
       default:
         try {
-          await this.skipToNext();
+          await this.skipToNext(undefined, 'auto');
         } catch (err) {
           if ((err as Error).message !== 'playlist_exhausted') {
             throw err;
@@ -52,15 +52,34 @@ export class PlaylistPlayer extends Player {
     }
   }
 
-  protected onPlaylistEnded() {
-    console.warn('`onPlaylistEnded` is currently unimplemented');
+  protected onPlaylistEnded() {}
+
+  /**
+   * Moves to `index` after the current track ended under a repeat mode.
+   * Landing back on the track that just ended is a loop: the active track
+   * is unchanged, so it is reported as a `repeat` here rather than by
+   * `goToIndex`, which only reports a different track.
+   */
+  private async loopTo(index: number) {
+    const last = this.reportedTrack;
+    if (
+      last !== undefined &&
+      last.index === index &&
+      last.track === this.playlist[index]
+    ) {
+      this.onActiveTrackChanged(last, 'repeat');
+    }
+    await this.goToIndex(index, undefined, 'auto');
   }
 
   /** Called when the active track changes, with the previous active track. */
-  protected onActiveTrackChanged(_last?: ActiveTrack) {}
+  protected onActiveTrackChanged(
+    _last: ActiveTrack | undefined,
+    _reason: ActiveTrackChangedReason
+  ) {}
 
   /** Calls `onActiveTrackChanged` if the active track differs from the last one reported. */
-  protected reportActiveTrack() {
+  protected reportActiveTrack(reason: ActiveTrackChangedReason) {
     const index = this.currentIndex;
     const track = index === undefined ? undefined : this.playlist[index];
     const last = this.reportedTrack;
@@ -69,7 +88,7 @@ export class PlaylistPlayer extends Player {
     }
     this.reportedTrack =
       index === undefined || track === undefined ? undefined : { index, track };
-    this.onActiveTrackChanged(last);
+    this.onActiveTrackChanged(last, reason);
   }
 
   /** Moves the active index when a queue edit shifts the active track. */
@@ -80,7 +99,11 @@ export class PlaylistPlayer extends Player {
     }
   }
 
-  protected async goToIndex(index: number, initialPosition?: number) {
+  protected async goToIndex(
+    index: number,
+    initialPosition?: number,
+    reason: ActiveTrackChangedReason = 'seek'
+  ) {
     const track = this.playlist[index];
 
     if (!track) {
@@ -89,7 +112,7 @@ export class PlaylistPlayer extends Player {
 
     if (this.currentIndex !== index || this.current !== track) {
       this.currentIndex = index;
-      this.reportActiveTrack();
+      this.reportActiveTrack(reason);
       await super.load(track);
     }
 
@@ -116,7 +139,7 @@ export class PlaylistPlayer extends Player {
     }
 
     if (this.currentIndex === undefined) {
-      await this.goToIndex(0);
+      await this.goToIndex(0, undefined, 'playlistChanged');
     }
   }
 
@@ -130,11 +153,14 @@ export class PlaylistPlayer extends Player {
     await this.goToIndex(index, initialPosition);
   }
 
-  public async skipToNext(initialPosition?: number) {
+  public async skipToNext(
+    initialPosition?: number,
+    reason: ActiveTrackChangedReason = 'seek'
+  ) {
     if (this.currentIndex === undefined) return;
 
     const index = this.currentIndex + 1;
-    await this.goToIndex(index, initialPosition);
+    await this.goToIndex(index, initialPosition, reason);
   }
 
   public async skipToPrevious(initialPosition?: number) {
@@ -177,15 +203,19 @@ export class PlaylistPlayer extends Player {
 
     if (this.playlist.length === 0) {
       this.currentIndex = undefined;
-      this.reportActiveTrack();
+      this.reportActiveTrack('playlistChanged');
       if (this.current !== undefined) {
         await this.stop();
       }
     } else if (this.current === undefined) {
       this.currentIndex = index % this.playlist.length;
-      this.reportActiveTrack();
+      this.reportActiveTrack('playlistChanged');
     } else {
-      await this.goToIndex(index % this.playlist.length);
+      await this.goToIndex(
+        index % this.playlist.length,
+        undefined,
+        'playlistChanged'
+      );
     }
   }
 
@@ -193,7 +223,7 @@ export class PlaylistPlayer extends Player {
     await this.stop();
     this.playlist = [];
     this.currentIndex = undefined;
-    this.reportActiveTrack();
+    this.reportActiveTrack('playlistChanged');
   }
 
   public async removeUpcomingTracks() {
@@ -226,10 +256,14 @@ export class PlaylistPlayer extends Player {
 
   // TODO
   public updateMetadataForTrack(_index: number, _metadata: Partial<Track>) {
-    console.warn('`updateMetadataForTrack` is currently unimplemented');
+    if (__DEV__) {
+      console.warn('`updateMetadataForTrack` is currently unimplemented');
+    }
   }
 
   public updateNowPlayingMetadata(_metadata: Partial<Track>) {
-    console.warn('`updateNowPlayingMetadata` is currently unimplemented');
+    if (__DEV__) {
+      console.warn('`updateNowPlayingMetadata` is currently unimplemented');
+    }
   }
 }
