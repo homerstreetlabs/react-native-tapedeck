@@ -44,7 +44,7 @@ first track is added to an empty queue (including right after `reset()`).
 | -------- | ---- | ----- |
 | `auto` | The previous track finished and playback moved on by itself. | Includes moving to the next track in `RepeatMode.Queue`. |
 | `seek` | A skip or jump selected another track: `skip`, `skipToNext`, `skipToPrevious`, or a remote next / previous handled by your app. | |
-| `repeat` | A track playing with `RepeatMode.Track` looped back to its start. | Fires once per loop. `index` equals `lastIndex`, `track` equals `lastTrack`, and `lastPosition` is roughly the track's duration. |
+| `repeat` | A track playing with `RepeatMode.Track` looped back to its start, or a queue of one track looped with `RepeatMode.Queue`. | Fires once per loop. `index` equals `lastIndex`, `track` equals `lastTrack`, and `lastPosition` is roughly the track's duration. |
 | `playlistChanged` | The queue was edited, replaced or reset, or the active track was removed. | When the queue becomes empty, `index` and `track` are `undefined` while `lastIndex`, `lastTrack` and `lastPosition` still describe the track that was playing. The event is also re-sent with this reason when the player re-publishes the current track without a change, for example when a Cast session starts or ends; in that case `index` / `track` are the current track. |
 
 Code that only cares about a different track becoming active can ignore

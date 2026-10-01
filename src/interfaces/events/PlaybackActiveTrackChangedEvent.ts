@@ -7,7 +7,8 @@ import type { Track } from '../Track';
  * - `seek`: a skip or jump (`skip`, `skipToNext`, `skipToPrevious`, or a
  *   remote next/previous) selected another track.
  * - `repeat`: a track playing with `RepeatMode.Track` looped back to its
- *   start. `index` and `lastIndex` are the same.
+ *   start, or a queue of one track looped with `RepeatMode.Queue`. `index`
+ *   and `lastIndex` are the same.
  * - `playlistChanged`: the queue was edited, replaced or reset, or the
  *   current track was removed.
  */

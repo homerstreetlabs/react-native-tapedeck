@@ -225,7 +225,16 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
                 }
             }
         } else if (repeatMode == .queue) {
+            // A one-item queue wraps onto the item that just ended, which
+            // replays it without a current-item change. Report that as a
+            // loop, the same as `RepeatMode.track`.
+            let loopsOntoItself = items.count == 1
+            let endedDuration = duration
+            let endPosition = endedDuration.isFinite && endedDuration > 0 ? endedDuration : currentTime
             _ = withChangeReason(.auto) { queue.next(wrap: true) }
+            if loopsOntoItself && items.count == 1 {
+                emitRepeat(lastPosition: endPosition)
+            }
         } else if (currentIndex != items.count - 1) {
             _ = withChangeReason(.auto) { queue.next(wrap: false) }
         } else {
