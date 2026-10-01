@@ -121,3 +121,69 @@ describe('Android remote jump interval', () => {
     expect(src).toMatch(/DEFAULT_JUMP_INTERVAL = 15\.0/);
   });
 });
+
+describe('Android notification buttons', () => {
+  const buttonsKt = () =>
+    repoFile(ANDROID, 'kotlinaudio/models/CustomCommandButton.kt');
+
+  it('maps previous and next to their own capabilities', () => {
+    const src = buttonsKt();
+    expect(src).toMatch(
+      /PREVIOUS\(\s*customAction = "PREVIOUS",\s*capability = Capability\.SKIP_TO_PREVIOUS/
+    );
+    expect(src).toMatch(
+      /NEXT\(\s*customAction = "NEXT",\s*capability = Capability\.SKIP_TO_NEXT/
+    );
+  });
+
+  it.each([
+    ['forwardIcon', 'SKIP_FORWARD'],
+    ['backwardIcon', 'SKIP_BACK'],
+  ])('%s uses numbered icons for 5/10/15/30 s', (fn, icon) => {
+    const body = buttonsKt().match(
+      new RegExp(`fun ${fn}\\(seconds: Double\\)[\\s\\S]*?\\n {8}\\}`)
+    );
+    expect(body).not.toBeNull();
+    for (const s of [5, 10, 15, 30]) {
+      expect(body![0]).toMatch(
+        new RegExp(`${s}\\.0 -> CommandButton\\.ICON_${icon}_${s}\\b`)
+      );
+    }
+    expect(body![0]).toMatch(
+      new RegExp(`else -> CommandButton\\.ICON_${icon}\\n`)
+    );
+  });
+
+  it('builds the layout from the configured intervals', () => {
+    expect(serviceKt()).toMatch(
+      /c\.commandButton\(forwardInterval, backwardInterval\)/
+    );
+  });
+
+  it('updates every controller onConnect serves, not only the notification', () => {
+    const fn = kotlinFn(serviceKt(), 'updateOptions');
+    expect(fn).toMatch(/mediaSession\.connectedControllers/);
+    expect(fn).toMatch(/receivesCustomLayout\(controller\)/);
+    expect(fn).toMatch(
+      /mediaSession\.setCustomLayout\(controller, customLayout\)/
+    );
+    expect(fn).not.toMatch(/mediaNotificationControllerInfo!!/);
+    const check = serviceKt().match(
+      /fun receivesCustomLayout[\s\S]*?isAutoCompanionController/
+    );
+    expect(check).not.toBeNull();
+    expect(check![0]).toMatch(/isMediaNotificationController/);
+    expect(check![0]).toMatch(/isAutomotiveController/);
+  });
+
+  it('drops the unused forward/rewind drawables', () => {
+    const drawables = path.join(
+      __dirname,
+      '..',
+      '..',
+      'android/src/main/res/drawable'
+    );
+    expect(fs.existsSync(path.join(drawables, 'forward.xml'))).toBe(false);
+    expect(fs.existsSync(path.join(drawables, 'rewind.xml'))).toBe(false);
+  });
+});

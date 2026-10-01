@@ -405,31 +405,45 @@ class MusicService : HeadlessJsMediaService() {
                 else -> {}
             }
         }
+        val forwardInterval = jumpIntervalSeconds(forward = true)
+        val backwardInterval = jumpIntervalSeconds(forward = false)
         customLayout = CustomCommandButton.entries
             .filter { notificationCapabilities.contains(it.capability) }
-            .map { c -> c.commandButton }
+            .map { c -> c.commandButton(forwardInterval, backwardInterval) }
         val sessionCommandsBuilder =
             MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
         customLayout.forEach { v ->
             v.sessionCommand?.let { sessionCommandsBuilder.add(it) }
         }
 
-        sessionCommands = sessionCommandsBuilder.build()
-        playerCommands = playerCommandsBuilder.build()
+        val newSessionCommands = sessionCommandsBuilder.build()
+        val newPlayerCommands = playerCommandsBuilder.build()
+        sessionCommands = newSessionCommands
+        playerCommands = newPlayerCommands
 
-        if (mediaSession.mediaNotificationControllerInfo != null) {
-            // https://github.com/androidx/media/blob/c35a9d62baec57118ea898e271ac66819399649b/demos/session_service/src/main/java/androidx/media3/demo/session/DemoMediaLibrarySessionCallback.kt#L107
-            mediaSession.setCustomLayout(
-                mediaSession.mediaNotificationControllerInfo!!,
-                customLayout
-            )
-            mediaSession.setAvailableCommands(
-                mediaSession.mediaNotificationControllerInfo!!,
-                sessionCommandsBuilder.build(),
-                playerCommands!!
-            )
+        // Push the new layout and commands to every connected controller
+        // that onConnect hands them to: the media notification, Android
+        // Auto and Android Automotive. Updating only the notification left
+        // car head units showing the buttons from connection time.
+        // https://github.com/androidx/media/blob/c35a9d62baec57118ea898e271ac66819399649b/demos/session_service/src/main/java/androidx/media3/demo/session/DemoMediaLibrarySessionCallback.kt#L107
+        val controllers = LinkedHashSet<MediaSession.ControllerInfo>(mediaSession.connectedControllers)
+        mediaSession.mediaNotificationControllerInfo?.let { controllers.add(it) }
+        for (controller in controllers) {
+            if (receivesCustomLayout(controller)) {
+                mediaSession.setCustomLayout(controller, customLayout)
+                mediaSession.setAvailableCommands(controller, newSessionCommands, newPlayerCommands)
+            }
         }
     }
+
+    /**
+     * Controllers that get [customLayout], [sessionCommands] and
+     * [playerCommands]. Keep in sync with the check in `onConnect`.
+     */
+    private fun receivesCustomLayout(controller: MediaSession.ControllerInfo): Boolean =
+        mediaSession.isMediaNotificationController(controller) ||
+            mediaSession.isAutomotiveController(controller) ||
+            mediaSession.isAutoCompanionController(controller)
 
     /**
      * Reads a list of `Capability` ordinals. Values that are not a known
