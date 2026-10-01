@@ -413,3 +413,23 @@ describe('Android clearCache() without a configured cache', () => {
     expect(moduleKt()).toMatch(/AudioCacheManager\.clear\(context\)/);
   });
 });
+
+describe('Android debug logging', () => {
+  it('plants the debug tree once per process, only for debuggable apps', () => {
+    const src = serviceKt();
+    const onCreate = kotlinFn(src, 'onCreate');
+    expect(onCreate).toMatch(/if \(claimDebugLogTree\(\)\) Timber\.plant\(/);
+
+    const fn = kotlinFn(src, 'claimDebugLogTree');
+    expect(fn).toMatch(/if \(debugLogTreePlanted\) return false/);
+    expect(fn).toMatch(/debugLogTreePlanted = true/);
+    expect(fn).toMatch(/ApplicationInfo\.FLAG_DEBUGGABLE\) != 0/);
+    expect(src).toMatch(/private var debugLogTreePlanted = false/);
+    // Only one place plants a tree.
+    expect(src.match(/Timber\.plant\(/g)).toHaveLength(1);
+  });
+
+  it('logs through Timber instead of print()', () => {
+    expect(serviceKt()).not.toMatch(/\bprint\(/);
+  });
+});

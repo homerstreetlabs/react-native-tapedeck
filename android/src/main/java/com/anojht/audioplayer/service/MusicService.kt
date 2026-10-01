@@ -23,6 +23,7 @@ package com.anojht.audioplayer.service
 import android.annotation.SuppressLint
 import android.app.*
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Binder
@@ -122,7 +123,7 @@ class MusicService : HeadlessJsMediaService() {
 
     @ExperimentalCoroutinesApi
     override fun onCreate() {
-        Timber.plant(object : Timber.DebugTree() {
+        if (claimDebugLogTree()) Timber.plant(object : Timber.DebugTree() {
             override fun createStackElementTag(element: StackTraceElement): String? {
                 return "RNTP-${element.className}:${element.methodName}"
             }
@@ -171,6 +172,23 @@ class MusicService : HeadlessJsMediaService() {
                 onForegroundServiceStartRefused()
             }
         })
+    }
+
+    /**
+     * Debug logging: whether onCreate should plant the debug tree. True at
+     * most once per process, and only when the host app is debuggable.
+     * onCreate runs again every time the service is recreated, which used
+     * to stack up a new tree each time, and it used to log in release
+     * builds too. The app's debuggable flag is used rather than this
+     * library's BuildConfig.DEBUG, which follows the library's own build
+     * type and not the app's.
+     */
+    private fun claimDebugLogTree(): Boolean {
+        synchronized(MusicService::class.java) {
+            if (debugLogTreePlanted) return false
+            debugLogTreePlanted = true
+        }
+        return (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     }
 
     enum class AppKilledPlaybackBehavior(val string: String) {
@@ -277,7 +295,7 @@ class MusicService : HeadlessJsMediaService() {
     @MainThread
     fun setupPlayer(playerOptions: Bundle?) {
         if (this::player.isInitialized) {
-            print("Player was initialized previously. Preventing reinitialization.")
+            Timber.d("Player was initialized previously. Preventing reinitialization.")
             return
         }
         Timber.d("Setting up player")
@@ -1590,6 +1608,10 @@ class MusicService : HeadlessJsMediaService() {
         @JvmStatic
         var compatSessionToken: android.support.v4.media.session.MediaSessionCompat.Token? = null
             internal set
+
+        // Process-wide: see claimDebugLogTree().
+        @Volatile
+        private var debugLogTreePlanted = false
 
         const val EMPTY_NOTIFICATION_ID = 1
         const val STATE_KEY = "state"
