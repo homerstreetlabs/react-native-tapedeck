@@ -77,3 +77,13 @@ describe('Android crash hardening', () => {
     expect(src).toMatch(/Capability\.entries\.getOrNull\(/);
   });
 });
+
+describe('Android reset() ordering', () => {
+  it('stops and clears without suspending in between', () => {
+    // A suspension here lets later non-awaited calls (setQueue, add,
+    // play) run before clear() and get wiped by it.
+    const fn = kotlinFn(moduleKt(), 'reset');
+    expect(fn).not.toMatch(/delay\(/);
+    expect(fn).toMatch(/musicService\.stop\(\)\s*\n\s*musicService\.clear\(\)/);
+  });
+});

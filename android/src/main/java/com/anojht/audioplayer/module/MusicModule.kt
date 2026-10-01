@@ -822,8 +822,13 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     override fun reset(callback: Promise) = launchInScope(callback) {
         if (verifyServiceBoundOrReject(callback)) return@launchInScope
 
+        // Stop and clear in the same main-thread turn. This body used to
+        // suspend for 300 ms between the two, and calls JS issued right
+        // after reset() without awaiting it (setQueue / add / play) ran
+        // in that gap and were then wiped by clear(). Nothing needs the
+        // pause: stop() takes effect synchronously and the state events
+        // it raises are delivered in order either way.
         musicService.stop()
-        delay(300) // Allow playback to stop
         musicService.clear()
 
         // Write-through the active-index / queue-size mirrors so a
