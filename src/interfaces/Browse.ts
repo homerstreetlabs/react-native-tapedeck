@@ -5,8 +5,8 @@
  * Browse tree types for in-car media surfaces (Android Auto, CarPlay).
  *
  * The shape is intentionally cross-platform: it is consumed by the Android
- * `MediaBrowserService` foundation in D1a and will be reused by the iOS
- * CarPlay foundation in D2 (`CPListItem` mapping).
+ * `MediaBrowserService` (Android Auto) and by the iOS CarPlay scene
+ * delegate (`CPListItem` mapping).
  *
  * The native side never holds the resolver — the resolver function lives in
  * JS only. When a host (Android Auto, CarPlay) asks for the children of a

@@ -927,9 +927,16 @@ let browseResolverSubscription: EmitterSubscription | null = null;
  * `children` because it is rebuilt lazily from subsequent resolver calls;
  * sending pre-populated children would cause the native side to also call
  * back for them and double-emit.
+ *
+ * `extras` is forwarded when it is a plain object: the CarPlay scene
+ * delegate reads it from the wire node and hands it back in the
+ * `RemotePlayId` payload when a playable item is tapped. Everything on the
+ * wire is JSON-serialisable (strings, booleans, and the JSON-only
+ * `extras` object), which is what lets native persist a snapshot of the
+ * last answer per parent id.
  */
 function browseNodeToWire(node: BrowseNode): Record<string, unknown> {
-  return {
+  const wire: Record<string, unknown> = {
     id: node.id,
     title: node.title,
     subtitle: node.subtitle,
@@ -937,22 +944,32 @@ function browseNodeToWire(node: BrowseNode): Record<string, unknown> {
     playable: !!node.playable,
     browsable: !!node.browsable,
   };
+  if (
+    node.extras !== undefined &&
+    node.extras !== null &&
+    typeof node.extras === 'object' &&
+    !Array.isArray(node.extras)
+  ) {
+    wire.extras = node.extras;
+  }
+  return wire;
 }
 
 /**
  * Registers a browse tree for in-car media surfaces.
  *
  * On Android, this wires up the `MediaBrowserService` so Android Auto can
- * browse and play content provided by your app. On iOS this stores the
- * resolver in JS only — the iOS native side is a no-op until D2 (CarPlay)
- * lands.
+ * browse and play content provided by your app. On iOS it drives the
+ * CarPlay scene delegate: the root list (or the tabs configured with
+ * {@link setCarPlayTabs}) is populated from the resolver.
  *
  * The `resolver` is invoked in JS in response to native
  * `BrowseChildrenRequested` events. It must return the children of the
  * given parent id; the root call receives the `rootId` you passed in. Cache
- * results in your resolver if computing them is expensive — the native
- * layer also caches recent responses for ~30 seconds to keep dashboard
- * scrolling snappy.
+ * results in your resolver if computing them is expensive. On Android the
+ * browser service additionally keeps an in-memory cache of answers for
+ * ~30 seconds per parent id (cleared whenever this is called); iOS asks
+ * the resolver every time a list is shown.
  *
  * @param rootId Identifier of the root node. Returned from the native
  *               `onGetRoot()`.
@@ -1007,8 +1024,8 @@ export async function setBrowseTree(
 
 /**
  * Removes the browse tree. After this returns, the Android Auto dashboard
- * will see an empty/unbrowsable surface for this app. Existing playback is
- * unaffected.
+ * will see an empty/unbrowsable surface for this app and CarPlay shows an
+ * empty list. Existing playback is unaffected.
  */
 export async function clearBrowseTree(): Promise<void> {
   browseResolverSubscription?.remove();
