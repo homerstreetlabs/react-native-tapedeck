@@ -175,3 +175,82 @@ describe('prefetch and preload of live streams', () => {
     expect(fn![0]).toMatch(/AudioCache\.isStreamingManifest\(url: url/);
   });
 });
+
+describe('active track change reason', () => {
+  const queued = repoFile('ios/Vendor/SwiftAudioEx/QueuedAudioPlayer.swift');
+  const event = repoFile('ios/Vendor/SwiftAudioEx/Event.swift');
+  const tp = repoFile('ios', 'TrackPlayer.swift');
+
+  it('maps native reasons onto the JS strings', () => {
+    expect(event).toMatch(/public enum CurrentItemChangeReason: String/);
+    expect(event).toMatch(/case repeatTrack = "repeat"/);
+    expect(event).toMatch(/case playlistChanged/);
+    expect(event).toMatch(/reason: CurrentItemChangeReason\n {4}\)/);
+  });
+
+  it('sets the reason before the queue mutation and resets it', () => {
+    const helper = queued.match(
+      /private func withChangeReason<T>[\s\S]*?\n {4}\}/m
+    );
+    expect(helper).not.toBeNull();
+    expect(helper![0]).toMatch(
+      /defer \{ pendingChangeReason = \.playlistChanged \}/
+    );
+    // Skips and jumps are `seek`; an item playing to its end is `auto`.
+    expect(queued).toMatch(
+      /withChangeReason\(\.seek\) \{ queue\.next\(wrap: repeatMode == \.queue\) \}/
+    );
+    expect(queued).toMatch(
+      /withChangeReason\(\.seek\) \{ queue\.previous\(wrap: repeatMode == \.queue\) \}/
+    );
+    expect(queued).toMatch(
+      /withChangeReason\(\.seek\) \{ try queue\.jump\(to: index\) \}/
+    );
+    expect(queued).toMatch(
+      /withChangeReason\(\.auto\) \{ queue\.next\(wrap: true\) \}/
+    );
+    expect(queued).toMatch(
+      /withChangeReason\(\.auto\) \{ queue\.next\(wrap: false\) \}/
+    );
+    // Consumed on emit so it can't leak into a later event.
+    const changed = queued.match(
+      /func onCurrentItemChanged\(\)[\s\S]*?\n {4}\}/m
+    );
+    expect(changed).not.toBeNull();
+    expect(changed![0]).toMatch(
+      /let reason = pendingChangeReason\s*pendingChangeReason = \.playlistChanged/
+    );
+  });
+
+  it('reports a repeat-one loop after the replay', () => {
+    const end = queued.match(
+      /override func AVWrapperItemDidPlayToEndTime\(\)[\s\S]*?\n {4}\}/m
+    );
+    expect(end).not.toBeNull();
+    expect(end![0]).toMatch(
+      /self\.replay\(\)[\s\S]*self\.emitRepeat\(lastPosition: endPosition\)/
+    );
+    expect(queued).toMatch(/lastItem: currentItem,\s*lastIndex: index,/);
+    expect(queued).toMatch(/reason: \.repeatTrack/);
+  });
+
+  it('forwards the reason to JS, including from reset()', () => {
+    expect(tp).toMatch(/a\["reason"\] = reason\.rawValue/);
+    const reset = tp.match(/public func reset\([\s\S]*?\n {4}\}/m);
+    expect(reset).not.toBeNull();
+    expect(reset![0]).toMatch(
+      /"reason": CurrentItemChangeReason\.playlistChanged\.rawValue/
+    );
+  });
+
+  it('item swap-in controllers ignore repeat loops', () => {
+    for (const file of [
+      'ios/Support/PreloadSwapInController.swift',
+      'ios/Support/AudioCache/CachePlaybackController.swift',
+    ]) {
+      expect(repoFile(file)).toMatch(
+        /if data\.reason == \.repeatTrack \{ return \}/
+      );
+    }
+  });
+});

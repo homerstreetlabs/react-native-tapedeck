@@ -69,6 +69,8 @@ public final class CachePlaybackController {
         // `AVPlayer.replaceCurrentItem` must be invoked from the main
         // thread.
         player.event.currentItem.addListener(self) { [weak self] data in
+            // A repeat-one loop keeps the item that is already playing.
+            if data.reason == .repeatTrack { return }
             DispatchQueue.main.async {
                 self?.handleCurrentItemChanged(item: data.item)
             }

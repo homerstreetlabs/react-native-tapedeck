@@ -8,6 +8,20 @@
 import Foundation
 import MediaPlayer
 
+/// [react-native-audio-player] Why `event.currentItem` fired. The raw values
+/// are the `reason` strings of the JS `PlaybackActiveTrackChanged` event.
+public enum CurrentItemChangeReason: String {
+    /// The previous item played to its end and the queue moved on.
+    case auto
+    /// `next()`, `previous()` or `jumpToItem(atIndex:)` selected the item.
+    case seek
+    /// `RepeatMode.track` looped the item back to its start. `item` and
+    /// `lastItem` (and their indexes) are the same.
+    case repeatTrack = "repeat"
+    /// The queue was edited, replaced or cleared.
+    case playlistChanged
+}
+
 extension AudioPlayer {
     
     public typealias PlayWhenReadyChangeData = Bool
@@ -25,7 +39,8 @@ extension AudioPlayer {
         index: Int?,
         lastItem: AudioItem?,
         lastIndex: Int?,
-        lastPosition: Double?
+        lastPosition: Double?,
+        reason: CurrentItemChangeReason
     )
     
     public struct EventHolder {

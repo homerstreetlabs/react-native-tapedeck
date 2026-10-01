@@ -638,7 +638,10 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         // what `handleAudioPlayerCurrentItemChange` does when there's
         // no current item, and the JS hook reads a missing `track` as
         // "cleared". Idempotent if `clear()` did fire the event.
-        var body: [String: Any] = ["lastPosition": lastPosition]
+        var body: [String: Any] = [
+            "lastPosition": lastPosition,
+            "reason": CurrentItemChangeReason.playlistChanged.rawValue,
+        ]
         if lastIndex >= 0 {
             body["lastIndex"] = lastIndex
         }
@@ -1178,13 +1181,19 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         index: Int?,
         lastItem: AudioItem?,
         lastIndex: Int?,
-        lastPosition: Double?
+        lastPosition: Double?,
+        reason: CurrentItemChangeReason
     ) {
 
         // Sleep timer endOfTrack countdown.
         if case .endOfTrack(let tracksRemaining, let fadeMs) = sleepTimerKind {
             // A new currentItem means the previous track ended/transitioned.
-            // We only count transitions where we had a previous item.
+            // We only count transitions where we had a previous item. A
+            // repeat-one loop (`reason == .repeatTrack`) arrives here too,
+            // with the same item before and after, so "stop at the end of
+            // this track" also stops a track that is set to repeat. The
+            // event is emitted just after the loop restarted playback, so
+            // the pause in `expireSleepTimer` wins over the replay.
             if lastItem != nil {
                 sleepTimerTracksElapsed += 1
                 if sleepTimerTracksElapsed >= tracksRemaining {
@@ -1236,6 +1245,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         if let track = (item as? Track)?.toObject() {
             a["track"] = track
         }
+        a["reason"] = reason.rawValue
         emit(event: EventType.PlaybackActiveTrackChanged, body: a)
     }
 
