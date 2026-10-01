@@ -502,3 +502,24 @@ describe('Android PlaybackActiveTrackChanged', () => {
     }
   });
 });
+
+describe('Android media3 dependency', () => {
+  it('pins every media3 artifact to the same 1.11.1 release', () => {
+    const gradle = repoFile('android/build.gradle');
+    const versions = [
+      ...gradle.matchAll(/"androidx\.media3:media3-[a-z-]+:([^"]+)"/g),
+    ].map((m) => m[1]);
+    expect(versions.length).toBeGreaterThan(0);
+    expect(new Set(versions)).toEqual(new Set(['1.11.1']));
+  });
+
+  it('defaults to a compileSdk the media3 AARs accept', () => {
+    // media3 1.11 publishes minCompileSdk=36 in its AAR metadata.
+    expect(repoFile('android/gradle.properties')).toMatch(
+      /TrackPlayer_compileSdkVersion=36/
+    );
+    expect(repoFile('example/android/build.gradle')).toMatch(
+      /compileSdkVersion = 36/
+    );
+  });
+});
