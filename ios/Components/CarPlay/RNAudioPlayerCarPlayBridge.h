@@ -39,6 +39,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// Seconds a children request waits for JS before it is answered with the
+/// persisted snapshot for that parent id (or an empty list). Matches the
+/// Android Auto browse / search timeout.
+FOUNDATION_EXPORT NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout;
+
 /**
  * Event-emitter callback protocol implemented by `TrackPlayer.mm` so the
  * bridge can fire `browse-children-requested` events without importing
@@ -55,8 +60,10 @@ NS_ASSUME_NONNULL_BEGIN
  * always-compiled TurboModule free of the entitlement-guarded surface.
  */
 @protocol RNAudioPlayerCarPlaySceneHandle <NSObject>
-/// Called when JS has registered (or replaced) the browse-tree root id.
-/// The scene delegate should rebuild its root template.
+/// Called when JS has registered (or replaced) the browse-tree root id or
+/// the tab list. With an unchanged root id and root kind (single list vs
+/// tab bar) the scene delegate updates the visible templates in place and
+/// keeps the navigation stack; otherwise it rebuilds its root template.
 - (void)refreshRootTemplate;
 /// Called when JS clears the browse tree. The scene delegate should swap
 /// to an empty/inactive list.
@@ -82,13 +89,15 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, weak, nullable) id<RNAudioPlayerCarPlaySceneHandle> sceneHandle;
 
 /** Browse-tree root id, set via `TrackPlayer.setBrowseTree(rootId, ...)`.
- *  Nil when no tree is registered. */
+ *  Nil when no tree is registered. Persisted in NSUserDefaults and restored
+ *  when the singleton is created, so a CarPlay-only cold launch shows the
+ *  last configuration before JS runs. */
 @property (nonatomic, copy, readonly, nullable) NSString *rootId;
 
 /** Tab descriptors for the CarPlay tab bar. Empty array (the default)
  *  means use the single-list root template. Each dict has `id`,
  *  `title`, optional `iconAsset`, optional `searchTemplate` (BOOL, D2b)
- *  keys. */
+ *  keys. Persisted and restored like `rootId`. */
 @property (nonatomic, copy, readonly) NSArray<NSDictionary<NSString *, id> *> *tabs;
 
 /// Store the root id (called from `TrackPlayer.setBrowseTree`).
@@ -98,7 +107,13 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setTabs:(NSArray<NSDictionary<NSString *, id> *> *)tabs;
 
 /// Forget rootId and tabs (called from `TrackPlayer.clearBrowseTree`).
+/// Also deletes the persisted configuration and children snapshot.
 - (void)clearBrowseState;
+
+/// `{ hasPersistedTree: BOOL, rootId?: NSString }` for
+/// `TrackPlayer.getBrowseTreeInfo()`. Cheap: reads in-memory state that
+/// mirrors NSUserDefaults.
+- (NSDictionary<NSString *, id> *)browseTreeInfo;
 
 /**
  * Request children for a given parent id. Allocates a request id,
@@ -108,15 +123,21 @@ NS_ASSUME_NONNULL_BEGIN
  * `browseNodeToWire` in `src/trackPlayer.ts`.
  *
  * If no event emitter is registered (RN bridge not up yet, or the
- * library isn't actually running), the completion is invoked with an
- * empty array on the next runloop tick so the dashboard sees a graceful
- * empty state rather than hanging.
+ * library isn't actually running), or JS has not registered its resolver
+ * in this launch yet and a snapshot exists, the completion is invoked
+ * with the persisted snapshot for `parentId` (or an empty array) on the
+ * next runloop tick. Otherwise JS gets `RNAudioPlayerCarPlayBrowseTimeout`
+ * seconds to answer before the same fallback is used. Every answer from
+ * JS (except searches) refreshes the bounded snapshot in the Caches
+ * directory.
  */
 - (void)requestChildrenForParentId:(NSString *)parentId
                         completion:(void (^)(NSArray<NSDictionary<NSString *, id> *> *children))completion;
 
 /// Called from the TurboModule's `provideBrowseChildren` bridge method.
-/// Resolves the matching in-flight request, if any.
+/// Resolves the matching in-flight request, if any. Replies for unknown
+/// or already-answered request ids are ignored (a reply that arrived
+/// after the timeout only refreshes the snapshot).
 - (void)provideChildren:(NSArray<NSDictionary<NSString *, id> *> *)children
               requestId:(NSInteger)requestId;
 
@@ -126,6 +147,18 @@ NS_ASSUME_NONNULL_BEGIN
 /// connected, this is a no-op — the next CarPlay connection will rebuild
 /// templates from scratch.
 - (void)notifyPlaybackStarted;
+
+/// Called by the scene delegate from
+/// `templateApplicationScene:didConnectInterfaceController:`. Emits
+/// `browse-refresh-requested` (`{ platform: "ios" }`) so JS can refresh
+/// its browse content. Fires at most once per interface-controller
+/// connection; `notifyCarPlayDisconnected` re-arms it. Dropped silently
+/// when no event emitter is registered (JS not running yet).
+- (void)notifyCarPlayConnected;
+
+/// Called by the scene delegate when the interface controller
+/// disconnects. Re-arms `notifyCarPlayConnected`.
+- (void)notifyCarPlayDisconnected;
 
 @end
 

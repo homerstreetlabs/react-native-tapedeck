@@ -180,6 +180,41 @@ event in the following situations:
 | permanent | `boolean` | Whether the interruption is permanent. On Android the player should stop playback.  |
 
 
+## Car browsing (Android Auto / CarPlay)
+
+### `BrowseChildrenRequested`
+Fired when Android Auto or CarPlay asks for the children of a browse-tree node.
+`TrackPlayer.setBrowseTree(rootId, resolver)` listens for this event and answers
+it with your resolver, so most apps never handle it directly.
+
+| Param     | Type     | Description |
+| --------- | -------- | ----------- |
+| parentId  | `string` | Node whose children are requested. `"search:<query>"` for searches. |
+| requestId | `number` | Correlates the answer with the request. |
+| query     | `string` | Raw search query, only for `"search:"` requests. |
+
+### `BrowseRefreshRequested`
+Fired when a car starts browsing the app: on Android when a media browser client
+(Android Auto) asks the browser service for its root, on iOS when a CarPlay
+interface controller connects. It fires at most once per connection, and only
+while the JS runtime is running.
+
+Refresh the content your resolver serves, then call `setBrowseTree` again with
+the same root id. Android Auto drops its cached lists and asks again; CarPlay
+keeps its navigation stack and updates the visible lists in place.
+
+```ts
+TrackPlayer.addEventListener(Event.BrowseRefreshRequested, async ({ platform }) => {
+  await refreshLibrary();
+  await TrackPlayer.setBrowseTree('root', resolveBrowse);
+});
+```
+
+| Param    | Type                   | Description |
+| -------- | ---------------------- | ----------- |
+| platform | `'android'` \| `'ios'` | Platform whose car surface started browsing. |
+| package  | `string`               | Android only. Package of the connecting browser client, e.g. `com.google.android.projection.gearhead`. |
+
 ## Metadata
 
 ### `AudioCommonMetadataReceived`

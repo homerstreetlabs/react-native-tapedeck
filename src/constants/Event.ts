@@ -3,9 +3,9 @@
 // CastDeviceConnected, CastDeviceDisconnected), BrowseChildrenRequested
 // for Android Auto / CarPlay browse-tree IPC, SleepTimerExpired /
 // SleepTimerTick, PreloadProgress / PreloadCompleted / PreloadFailed,
-// AndroidConnectorConnected / AndroidConnectorDisconnected, and
+// AndroidConnectorConnected / AndroidConnectorDisconnected,
 // MediaMetadataChanged (merged view of the active item driven by the
-// stream-driven-metadata merger).
+// stream-driven-metadata merger), and BrowseRefreshRequested.
 export enum Event {
   PlayerError = 'player-error',
 
@@ -190,15 +190,24 @@ export enum Event {
    */
   CastDeviceDisconnected = 'cast-device-disconnected',
   /**
-   * Fired when a connected media browse client (e.g. Android Auto, or
-   * CarPlay in a future release) requests the children of a browse-tree
-   * node. Most apps consume this indirectly via `TrackPlayer.setBrowseTree`
-   * which installs a resolver-wrapper listener; advanced apps can listen
-   * directly and reply via the internal `provideBrowseChildren` IPC method.
+   * Fired when a connected media browse client (Android Auto or CarPlay)
+   * requests the children of a browse-tree node. Most apps consume this
+   * indirectly via `TrackPlayer.setBrowseTree` which installs a
+   * resolver-wrapper listener; advanced apps can listen directly and reply
+   * via the internal `provideBrowseChildren` IPC method.
    *
-   * Payload: `{ parentId: string; requestId: number }`.
+   * Payload: {@link BrowseChildrenRequestedEvent}
    **/
   BrowseChildrenRequested = 'browse-children-requested',
+  /**
+   * Fired once per connection when an in-car surface starts browsing the
+   * app: a media browser client (Android Auto) asks the browser service for
+   * its root, or a CarPlay interface controller connects. Refresh your
+   * browse content and call `setBrowseTree` again.
+   *
+   * Payload: {@link BrowseRefreshRequestedEvent}
+   **/
+  BrowseRefreshRequested = 'browse-refresh-requested',
   /**
    * Fired whenever the active audio output route changes — user plugs
    * in headphones, Bluetooth speaker auto-connects, AirPlay route is

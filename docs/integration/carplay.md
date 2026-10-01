@@ -144,6 +144,64 @@ TrackPlayer.addEventListener(Event.RemotePlayId, ({ id }) => {
 This is the **same listener** Android Auto's tap-to-play uses, so one
 handler covers both head units.
 
+## Persistence, cold launches and timeouts
+
+CarPlay can launch the app without its phone UI, and JS may start late or
+not at all. To keep the dashboard usable:
+
+- `setBrowseTree(rootId, …)` and `setCarPlayTabs(tabs)` persist the root
+  id and tabs in `NSUserDefaults` (keys prefixed
+  `com.anojht.audioplayer.carplay.`). They are restored when the CarPlay
+  bridge is first used, so the root template is built before JS runs.
+  `clearBrowseTree()` deletes them.
+- Every answer your resolver returns (except search results) is stored in
+  a bounded JSON snapshot (at most 64 parent ids, 200 items each,
+  ~512 KB) in the app's Caches directory. A new root id or
+  `clearBrowseTree()` discards it. The snapshot holds the wire nodes,
+  including `extras`, so tapping a snapshot item still delivers
+  `RemotePlayId` with its extras.
+- While JS is not running, or has not called `setBrowseTree` in this
+  launch, lists are answered from the snapshot (or empty) immediately.
+- Otherwise each request waits up to 10 seconds for the resolver, the same
+  as on Android, then falls back to the snapshot or an empty list. A late
+  answer is ignored for that request and refreshes the snapshot.
+
+`TrackPlayer.getBrowseTreeInfo()` resolves `{ hasPersistedTree, rootId? }`
+with the persisted root id, for example to decide at startup whether the
+car is still being served an old tree.
+
+## Updating content while CarPlay is connected
+
+Call `setBrowseTree` (or `setCarPlayTabs`) again to publish new content.
+When the root id is unchanged and the root stays a single list (or stays a
+tab bar), the scene delegate does not rebuild the root template, so the
+driver keeps their place:
+
+- The root list, every tab, and every list pushed on the stack ask your
+  resolver again and update in place (`CPListTemplate updateSections:`).
+- A changed tab set is applied with `CPTabBarTemplate updateTemplates:`,
+  reusing the list of every tab id that is still present.
+- A pushed list is popped back to the list it was opened from only when
+  its node is missing from that list's new children or its title changed.
+
+A different root id, or switching between a single list and tabs, still
+rebuilds the root template and returns to the top. Lists opened from
+search results are refreshed but never popped by an update.
+
+## Refreshing when CarPlay connects
+
+`Event.BrowseRefreshRequested` fires with `{ platform: 'ios' }` once per
+CarPlay connection (`templateApplicationScene:didConnectInterfaceController:`),
+if JS is running. Refresh your content and call `setBrowseTree` again with the same root id
+to update the lists in place:
+
+```ts
+TrackPlayer.addEventListener(Event.BrowseRefreshRequested, async () => {
+  await refreshLibrary();
+  await TrackPlayer.setBrowseTree('root', resolveBrowse);
+});
+```
+
 ## CarPlay simulator setup
 
 The CarPlay simulator ships with Xcode. To enable it:

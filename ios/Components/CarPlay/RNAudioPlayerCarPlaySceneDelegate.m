@@ -32,6 +32,23 @@
 //   - `iconUrl` -> resolved asynchronously via `NSURLSession`. The list
 //     item's image is set on the main queue once the data is in. Failures
 //     are silent (the item just renders without an icon).
+//
+// In-place updates (`refreshRootTemplate`)
+//   - JS republishing the browse tree (`setBrowseTree` / `setCarPlayTabs`)
+//     with the same root id and the same root kind (single list vs tab
+//     bar) does NOT rebuild the root template: that would pop every
+//     pushed screen and jump back to the first tab. Instead the visible
+//     templates (root list or every tab, plus pushed lists still on the
+//     stack) re-request their children and `updateSections:` in place.
+//   - A changed tab set is applied with `-[CPTabBarTemplate updateTemplates:]`,
+//     reusing the list template of every tab id that is still present.
+//   - A pushed list is popped (back to the list it was opened from) only
+//     when its node is gone from that list's new children or its title
+//     changed (`CPListTemplate.title` is read-only).
+//   - Limitations: pushed lists opened from search results are refreshed
+//     but never validated; a node pushed twice under different parents is
+//     tracked per push. A different root id, or switching between single
+//     list and tab bar, still rebuilds the root template.
 
 #import "RNAudioPlayerCarPlaySceneDelegate.h"
 
@@ -49,6 +66,22 @@ NSString * const RNAudioPlayerCarPlayPlayItemNotification = @"RNAudioPlayerCarPl
 // key — see objc_setAssociatedObject docs.
 static const void * RNTPIconUrlKey = &RNTPIconUrlKey;
 
+/// A browse list pushed on the CarPlay stack. `listTemplate` is weak: once
+/// CarPlay drops the template the record is pruned.
+API_AVAILABLE(ios(13.0))
+@interface RNAPCarPlayPushedNode : NSObject
+/// The node whose children the pushed list shows.
+@property (nonatomic, copy) NSString *nodeId;
+/// Title of the node when it was pushed.
+@property (nonatomic, copy) NSString *title;
+/// Parent id of the list the node was tapped in; nil for search results.
+@property (nonatomic, copy, nullable) NSString *containerParentId;
+@property (nonatomic, weak, nullable) CPListTemplate *listTemplate;
+@end
+
+@implementation RNAPCarPlayPushedNode
+@end
+
 API_AVAILABLE(ios(13.0))
 @interface RNAudioPlayerCarPlaySceneDelegate () <CPSearchTemplateDelegate>
 @property (nonatomic, strong, nullable) CPInterfaceController *interfaceController;
@@ -56,6 +89,21 @@ API_AVAILABLE(ios(13.0))
 /// In-memory decoded-image cache. Keyed by URL string. Avoids re-decoding
 /// downsampled thumbnails on every scroll / nav-push.
 @property (nonatomic, strong) NSCache<NSString *, UIImage *> *iconCache;
+/// Root id the installed root template was built for, and whether a root
+/// template is installed at all. Used to decide between rebuilding and
+/// updating in place.
+@property (nonatomic, copy, nullable) NSString *installedRootId;
+@property (nonatomic, assign) BOOL hasInstalledRoot;
+/// Single-list root (nil when the root is a tab bar).
+@property (nonatomic, strong, nullable) CPListTemplate *rootListTemplate;
+/// Tab-bar root (nil when the root is a single list).
+@property (nonatomic, strong, nullable) CPTabBarTemplate *tabBarTemplate;
+/// Sanitized tab descriptors the tab bar was built from.
+@property (nonatomic, copy) NSArray<NSDictionary *> *installedTabs;
+/// tab id -> its list template. Values are owned by the tab bar.
+@property (nonatomic, strong) NSMapTable<NSString *, CPListTemplate *> *tabTemplatesById;
+/// Browse lists pushed on the interface-controller stack, oldest first.
+@property (nonatomic, strong) NSMutableArray<RNAPCarPlayPushedNode *> *pushedNodes;
 @end
 
 /// Decode `data` into a UIImage sized for CarPlay list thumbnails.
@@ -100,6 +148,9 @@ static UIImage * RNTPDownsampledImage(NSData *data, CGFloat maxPixelSize) {
     _imageSession = [NSURLSession sessionWithConfiguration:config];
     _iconCache = [NSCache new];
     _iconCache.countLimit = 200;
+    _installedTabs = @[];
+    _tabTemplatesById = [NSMapTable strongToWeakObjectsMapTable];
+    _pushedNodes = [NSMutableArray array];
   }
   return self;
 }
@@ -112,6 +163,8 @@ static UIImage * RNTPDownsampledImage(NSData *data, CGFloat maxPixelSize) {
   RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
   bridge.sceneHandle = self;
   [self installRootTemplate];
+  // Let JS know the car started browsing so it can refresh its content.
+  [bridge notifyCarPlayConnected];
 }
 
 - (void)templateApplicationScene:(CPTemplateApplicationScene *)templateApplicationScene
@@ -119,7 +172,9 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
   RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
   if (bridge.sceneHandle == self) {
     bridge.sceneHandle = nil;
+    [bridge notifyCarPlayDisconnected];
   }
+  [self resetInstalledRootState];
   self.interfaceController = nil;
 }
 
@@ -127,13 +182,155 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
 
 - (void)refreshRootTemplate {
   if (self.interfaceController == nil) return;
-  [self installRootTemplate];
+  RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
+  NSString *rootId = bridge.rootId;
+  NSArray<NSDictionary *> *tabs = bridge.tabs;
+  BOOL wantsTabs = tabs.count > 0;
+  BOOL hasTabs = self.tabBarTemplate != nil;
+  BOOL sameRoot = (rootId == nil && self.installedRootId == nil) ||
+                  (rootId != nil && [rootId isEqualToString:self.installedRootId]);
+  if (!self.hasInstalledRoot || !sameRoot || wantsTabs != hasTabs) {
+    // Different tree or different root kind: rebuild.
+    [self installRootTemplate];
+    return;
+  }
+  if (wantsTabs && ![tabs isEqualToArray:self.installedTabs]) {
+    [self updateTabBarWithTabs:tabs];
+  }
+  [self refreshVisibleTemplatesInPlace];
 }
 
 - (void)clearRootTemplate {
   if (self.interfaceController == nil) return;
+  [self resetInstalledRootState];
   CPListTemplate *empty = [[CPListTemplate alloc] initWithTitle:@"" sections:@[]];
   [self.interfaceController setRootTemplate:empty animated:NO completion:nil];
+}
+
+- (void)resetInstalledRootState {
+  self.installedRootId = nil;
+  self.hasInstalledRoot = NO;
+  self.rootListTemplate = nil;
+  self.tabBarTemplate = nil;
+  self.installedTabs = @[];
+  [self.tabTemplatesById removeAllObjects];
+  [self.pushedNodes removeAllObjects];
+}
+
+#pragma mark - In-place updates
+
+/// Re-request the children of every visible list and update it in place.
+- (void)refreshVisibleTemplatesInPlace {
+  if (self.rootListTemplate != nil && self.installedRootId != nil) {
+    [self reloadTemplate:self.rootListTemplate parentId:self.installedRootId];
+  }
+  if (self.tabBarTemplate != nil) {
+    for (NSDictionary *tab in self.installedTabs) {
+      NSString *tabId = tab[@"id"];
+      CPListTemplate *t = [self.tabTemplatesById objectForKey:tabId];
+      if (t != nil) [self reloadTemplate:t parentId:tabId];
+    }
+  }
+  [self prunePushedNodes];
+  for (RNAPCarPlayPushedNode *node in [self.pushedNodes copy]) {
+    CPListTemplate *t = node.listTemplate;
+    if (t != nil) [self reloadTemplate:t parentId:node.nodeId];
+  }
+}
+
+/// Ask for `parentId`'s children, update `listTemplate` in place, then pop
+/// pushed lists opened from it whose node disappeared or was renamed.
+- (void)reloadTemplate:(CPListTemplate *)listTemplate parentId:(NSString *)parentId {
+  RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
+  __weak typeof(self) weakSelf = self;
+  __weak CPListTemplate *weakTemplate = listTemplate;
+  [bridge requestChildrenForParentId:parentId
+                          completion:^(NSArray<NSDictionary<NSString *, id> *> *children) {
+    typeof(self) strongSelf = weakSelf;
+    CPListTemplate *strongTemplate = weakTemplate;
+    if (!strongSelf || !strongTemplate || strongSelf.interfaceController == nil) return;
+    [strongTemplate updateSections:[strongSelf sectionsForChildren:children containerParentId:parentId]];
+    [strongSelf popPushedNodesMissingFromChildren:children containerParentId:parentId];
+  }];
+}
+
+- (void)prunePushedNodes {
+  NSArray *stack = self.interfaceController.templates ?: @[];
+  NSIndexSet *gone = [self.pushedNodes indexesOfObjectsPassingTest:^BOOL(RNAPCarPlayPushedNode *node, NSUInteger idx, BOOL *stop) {
+    (void)idx; (void)stop;
+    CPListTemplate *t = node.listTemplate;
+    return t == nil || ![stack containsObject:t];
+  }];
+  [self.pushedNodes removeObjectsAtIndexes:gone];
+}
+
+/// `children` is the new content of `containerParentId`. Pop back to that
+/// list when a pushed node opened from it is gone or has a new title.
+- (void)popPushedNodesMissingFromChildren:(NSArray<NSDictionary *> *)children
+                        containerParentId:(NSString *)containerParentId {
+  [self prunePushedNodes];
+  for (RNAPCarPlayPushedNode *node in [self.pushedNodes copy]) {
+    if (![node.containerParentId isEqualToString:containerParentId]) continue;
+    BOOL stillThere = NO;
+    for (NSDictionary *child in children) {
+      if (![child isKindOfClass:[NSDictionary class]]) continue;
+      id childId = child[@"id"];
+      id childTitle = child[@"title"];
+      if ([childId isKindOfClass:[NSString class]] && [childId isEqualToString:node.nodeId] &&
+          [childTitle isKindOfClass:[NSString class]] && [childTitle isEqualToString:node.title]) {
+        stillThere = YES;
+        break;
+      }
+    }
+    if (stillThere) continue;
+    [self popToContainerOfPushedNode:node];
+    // Everything above the container is gone now; the rest is pruned on
+    // the next pass.
+    return;
+  }
+}
+
+- (void)popToContainerOfPushedNode:(RNAPCarPlayPushedNode *)node {
+  CPInterfaceController *controller = self.interfaceController;
+  if (controller == nil) return;
+  // The container is the pushed list showing `containerParentId`, if any;
+  // otherwise it is the root (single list or a tab).
+  CPListTemplate *container = nil;
+  for (RNAPCarPlayPushedNode *candidate in self.pushedNodes) {
+    if (candidate == node) break;
+    if ([candidate.nodeId isEqualToString:node.containerParentId]) {
+      container = candidate.listTemplate;
+    }
+  }
+  if (container != nil && [controller.templates containsObject:container]) {
+    [controller popToTemplate:container animated:YES completion:nil];
+  } else {
+    [controller popToRootTemplateAnimated:YES completion:nil];
+  }
+}
+
+/// Apply a changed tab set to the installed tab bar, reusing the list
+/// template of every tab id that is still present.
+- (void)updateTabBarWithTabs:(NSArray<NSDictionary *> *)tabs {
+  CPTabBarTemplate *tabBar = self.tabBarTemplate;
+  if (tabBar == nil) return;
+  NSMutableArray<CPListTemplate *> *templates = [NSMutableArray arrayWithCapacity:tabs.count];
+  NSMapTable<NSString *, CPListTemplate *> *byId = [NSMapTable strongToWeakObjectsMapTable];
+  for (NSDictionary *tab in tabs) {
+    NSString *tabId = tab[@"id"];
+    if (![tabId isKindOfClass:[NSString class]]) continue;
+    CPListTemplate *t = [self.tabTemplatesById objectForKey:tabId];
+    if (t == nil) {
+      t = [self tabListTemplateForTab:tab];
+    } else {
+      [self configureTabTemplate:t forTab:tab];
+    }
+    [templates addObject:t];
+    [byId setObject:t forKey:tabId];
+  }
+  self.tabTemplatesById = byId;
+  self.installedTabs = tabs;
+  [tabBar updateTemplates:templates];
 }
 
 #pragma mark - D2b — Now Playing template
@@ -168,6 +365,9 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
 - (void)installRootTemplate {
   RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
   NSArray *tabs = bridge.tabs;
+  [self resetInstalledRootState];
+  self.installedRootId = bridge.rootId;
+  self.hasInstalledRoot = YES;
   if (tabs.count > 0) {
     [self installTabBarRootTemplateWithTabs:tabs];
   } else {
@@ -178,59 +378,65 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
 - (void)installListRootTemplate {
   RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
   NSString *rootId = bridge.rootId;
-  CPListTemplate *placeholder = [[CPListTemplate alloc] initWithTitle:@"" sections:@[]];
-  [self.interfaceController setRootTemplate:placeholder animated:NO completion:nil];
+  // One template for the lifetime of this root: it is populated (and later
+  // refreshed) with `updateSections:` instead of being replaced.
+  CPListTemplate *root = [[CPListTemplate alloc] initWithTitle:@"" sections:@[]];
+  self.rootListTemplate = root;
+  [self.interfaceController setRootTemplate:root animated:NO completion:nil];
   if (rootId == nil) return;
-  __weak typeof(self) weakSelf = self;
-  [bridge requestChildrenForParentId:rootId
-                          completion:^(NSArray<NSDictionary<NSString *, id> *> *children) {
-    typeof(self) strongSelf = weakSelf;
-    if (!strongSelf || strongSelf.interfaceController == nil) return;
-    CPListTemplate *populated = [strongSelf listTemplateWithTitle:@"" children:children];
-    [strongSelf.interfaceController setRootTemplate:populated animated:NO completion:nil];
-  }];
+  [self reloadTemplate:root parentId:rootId];
+}
+
+/// Build the list template for one tab descriptor and start loading it.
+- (CPListTemplate *)tabListTemplateForTab:(NSDictionary *)tab {
+  NSString *tabId = tab[@"id"];
+  NSString *title = [tab[@"title"] isKindOfClass:[NSString class]] ? tab[@"title"] : @"";
+  CPListTemplate *t = [[CPListTemplate alloc] initWithTitle:title sections:@[]];
+  [self configureTabTemplate:t forTab:tab];
+  // Lazily populate the tab.
+  [self reloadTemplate:t parentId:tabId];
+  return t;
+}
+
+/// Apply a tab descriptor's title, icon and search button to `t`.
+- (void)configureTabTemplate:(CPListTemplate *)t forTab:(NSDictionary *)tab {
+  NSString *title = [tab[@"title"] isKindOfClass:[NSString class]] ? tab[@"title"] : @"";
+  NSString *iconAsset = tab[@"iconAsset"];
+  BOOL searchEnabled = [tab[@"searchTemplate"] boolValue];
+  t.tabTitle = title;
+  if ([iconAsset isKindOfClass:[NSString class]] && iconAsset.length > 0) {
+    UIImage *image = [UIImage imageNamed:iconAsset];
+    if (image) {
+      t.tabImage = image;
+    }
+  }
+  // D2b: attach a per-tab search button when the descriptor opts in.
+  // Tapping the button pushes a `CPSearchTemplate` whose delegate is
+  // this scene delegate; queries land in `searchTemplate:updatedSearchText:`
+  // below and emerge on the JS side as `BrowseChildrenRequested` with
+  // `parentId = "search:<query>"` — the same convention Android Auto's
+  // D1b uses, so a single JS resolver branch can serve both surfaces.
+  if (searchEnabled) {
+    [self attachSearchButtonToTemplate:t];
+  } else {
+    t.trailingNavigationBarButtons = @[];
+  }
 }
 
 - (void)installTabBarRootTemplateWithTabs:(NSArray<NSDictionary *> *)tabs {
-  RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
   NSMutableArray<CPListTemplate *> *tabTemplates = [NSMutableArray arrayWithCapacity:tabs.count];
+  NSMapTable<NSString *, CPListTemplate *> *byId = [NSMapTable strongToWeakObjectsMapTable];
   for (NSDictionary *tab in tabs) {
     NSString *tabId = tab[@"id"];
-    NSString *title = tab[@"title"] ?: @"";
-    NSString *iconAsset = tab[@"iconAsset"];
-    BOOL searchEnabled = [tab[@"searchTemplate"] boolValue];
     if (![tabId isKindOfClass:[NSString class]]) continue;
-    CPListTemplate *t = [self listTemplateWithTitle:title children:@[]];
-    t.tabTitle = title;
-    if ([iconAsset isKindOfClass:[NSString class]] && iconAsset.length > 0) {
-      UIImage *image = [UIImage imageNamed:iconAsset];
-      if (image) {
-        t.tabImage = image;
-      }
-    }
-    // D2b: attach a per-tab search button when the descriptor opts in.
-    // Tapping the button pushes a `CPSearchTemplate` whose delegate is
-    // this scene delegate; queries land in `searchTemplate:updatedSearchText:`
-    // below and emerge on the JS side as `BrowseChildrenRequested` with
-    // `parentId = "search:<query>"` — the same convention Android Auto's
-    // D1b uses, so a single JS resolver branch can serve both surfaces.
-    if (searchEnabled) {
-      [self attachSearchButtonToTemplate:t];
-    }
+    CPListTemplate *t = [self tabListTemplateForTab:tab];
     [tabTemplates addObject:t];
-    // Lazily populate each tab.
-    __weak typeof(self) weakSelf = self;
-    __weak CPListTemplate *weakTemplate = t;
-    [bridge requestChildrenForParentId:tabId
-                            completion:^(NSArray<NSDictionary *> *children) {
-      typeof(self) strongSelf = weakSelf;
-      CPListTemplate *strongTemplate = weakTemplate;
-      if (!strongSelf || !strongTemplate) return;
-      NSArray<CPListSection *> *sections = [strongSelf sectionsForChildren:children];
-      [strongTemplate updateSections:sections];
-    }];
+    [byId setObject:t forKey:tabId];
   }
   CPTabBarTemplate *tabBar = [[CPTabBarTemplate alloc] initWithTemplates:tabTemplates];
+  self.tabBarTemplate = tabBar;
+  self.tabTemplatesById = byId;
+  self.installedTabs = tabs;
   [self.interfaceController setRootTemplate:tabBar animated:NO completion:nil];
 }
 
@@ -279,7 +485,9 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
     NSMutableArray<CPListItem *> *items = [NSMutableArray arrayWithCapacity:children.count];
     for (NSDictionary *node in children) {
       if (![node isKindOfClass:[NSDictionary class]]) continue;
-      CPListItem *item = [strongSelf listItemForNode:node];
+      // Search results have no container: lists pushed from them are
+      // refreshed in place but never popped by an update.
+      CPListItem *item = [strongSelf listItemForNode:node containerParentId:nil];
       if (item) [items addObject:item];
     }
     completionHandler(items);
@@ -311,24 +519,22 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
 
 #pragma mark - BrowseNode -> CPListTemplate
 
-- (CPListTemplate *)listTemplateWithTitle:(NSString *)title
-                                 children:(NSArray<NSDictionary *> *)children {
-  NSArray<CPListSection *> *sections = [self sectionsForChildren:children];
-  CPListTemplate *t = [[CPListTemplate alloc] initWithTitle:title sections:sections];
-  return t;
-}
-
-- (NSArray<CPListSection *> *)sectionsForChildren:(NSArray<NSDictionary *> *)children {
+/// `containerParentId` is the parent id whose children these are. It is
+/// recorded on lists pushed from these items so an in-place update of
+/// that parent can tell whether the pushed node still exists.
+- (NSArray<CPListSection *> *)sectionsForChildren:(NSArray<NSDictionary *> *)children
+                                containerParentId:(nullable NSString *)containerParentId {
   NSMutableArray<CPListItem *> *items = [NSMutableArray arrayWithCapacity:children.count];
   for (NSDictionary *node in children) {
     if (![node isKindOfClass:[NSDictionary class]]) continue;
-    CPListItem *item = [self listItemForNode:node];
+    CPListItem *item = [self listItemForNode:node containerParentId:containerParentId];
     if (item) [items addObject:item];
   }
   return @[[[CPListSection alloc] initWithItems:items]];
 }
 
-- (nullable CPListItem *)listItemForNode:(NSDictionary *)node {
+- (nullable CPListItem *)listItemForNode:(NSDictionary *)node
+                       containerParentId:(nullable NSString *)containerParentId {
   NSString *nodeId = node[@"id"];
   NSString *title = node[@"title"];
   NSString *subtitle = node[@"subtitle"];
@@ -352,7 +558,10 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
       return;
     }
     if (browsable) {
-      [strongSelf pushBrowseTemplateForParentId:nodeId title:title completion:completion];
+      [strongSelf pushBrowseTemplateForParentId:nodeId
+                                          title:title
+                              containerParentId:containerParentId
+                                     completion:completion];
     } else if (playable) {
       [strongSelf playItemWithId:nodeId extras:node[@"extras"]];
       completion();
@@ -368,23 +577,21 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
 
 - (void)pushBrowseTemplateForParentId:(NSString *)parentId
                                 title:(NSString *)title
+                    containerParentId:(nullable NSString *)containerParentId
                            completion:(dispatch_block_t)completion {
-  RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
   CPListTemplate *placeholder = [[CPListTemplate alloc] initWithTitle:title sections:@[]];
-  __weak typeof(self) weakSelf = self;
-  __weak CPListTemplate *weakPlaceholder = placeholder;
+  RNAPCarPlayPushedNode *record = [RNAPCarPlayPushedNode new];
+  record.nodeId = parentId;
+  record.title = title;
+  record.containerParentId = containerParentId;
+  record.listTemplate = placeholder;
+  [self prunePushedNodes];
+  [self.pushedNodes addObject:record];
   [self.interfaceController pushTemplate:placeholder animated:YES completion:^(BOOL success, NSError * _Nullable error) {
     (void)success; (void)error;
     completion();
   }];
-  [bridge requestChildrenForParentId:parentId
-                          completion:^(NSArray<NSDictionary<NSString *, id> *> *children) {
-    typeof(self) strongSelf = weakSelf;
-    CPListTemplate *strongPlaceholder = weakPlaceholder;
-    if (!strongSelf || !strongPlaceholder) return;
-    NSArray<CPListSection *> *sections = [strongSelf sectionsForChildren:children];
-    [strongPlaceholder updateSections:sections];
-  }];
+  [self reloadTemplate:placeholder parentId:parentId];
 }
 
 - (void)playItemWithId:(NSString *)trackId extras:(id)extras {

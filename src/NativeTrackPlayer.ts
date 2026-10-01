@@ -225,6 +225,8 @@ export interface Spec extends TurboModule {
   setBrowseTree(rootId: string): Promise<void>;
   clearBrowseTree(): Promise<void>;
   provideBrowseChildren(requestId: number, children: UnsafeObject[]): void;
+  // `{ hasPersistedTree: boolean; rootId?: string }` from native storage.
+  getBrowseTreeInfo(): Promise<UnsafeObject>;
 
   // CarPlay tab bar (D2a — iOS only).
   //

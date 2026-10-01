@@ -97,6 +97,17 @@ launcher quirks fail to pick it up via manifest-merging alone) and that
 Pass `"androidAuto": false` if you're shipping your own automotive
 integration and don't want the library's metadata to "win".
 
+`AndroidAutoProps`:
+
+| Prop                        | Type      | Default                 | What it does |
+| --------------------------- | --------- | ----------------------- | ------------ |
+| `automotiveAppDescResource` | `string`  | `'automotive_app_desc'` | Name of the automotive description XML resource. |
+| `autoStartJs`               | `boolean` | `false`                 | Adds `<meta-data android:name="com.anojht.audioplayer.AUTO_START_JS" android:value="true" />`. When Android Auto starts browsing after the app process was killed, the library binds its playback service and runs the headless task registered with `registerPlaybackService`, so your code can call `setupPlayer()` and `setBrowseTree()`. See [docs/integration/android-auto.md](./integration/android-auto.md#starting-js-on-a-cold-start-opt-in). |
+
+```json
+["react-native-audio-player", { "androidAuto": { "autoStartJs": true } }]
+```
+
 ## How the plugin discovers the package
 
 The plugin is exposed via `app.plugin.js` at the package root, so Expo

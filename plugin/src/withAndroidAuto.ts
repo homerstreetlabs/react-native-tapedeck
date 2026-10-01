@@ -15,9 +15,19 @@ export type AndroidAutoProps = {
    * have disabled the bundled one via manifest-merging tools.
    */
   automotiveAppDescResource?: string;
+  /**
+   * Let Android Auto start the app's JS on a cold start. When the system
+   * killed the app and Android Auto binds the browser service, the library
+   * binds the playback service and runs the headless task registered with
+   * `registerPlaybackService`, so it can call `setupPlayer()` and
+   * `setBrowseTree()`. Adds the `com.anojht.audioplayer.AUTO_START_JS`
+   * application meta-data. Defaults to `false`.
+   */
+  autoStartJs?: boolean;
 };
 
 const AUTO_META = 'com.google.android.gms.car.application';
+const AUTO_START_JS_META = 'com.anojht.audioplayer.AUTO_START_JS';
 
 const AUTOMOTIVE_DESC_XML = `<?xml version="1.0" encoding="utf-8"?>
 <automotiveApp>
@@ -40,6 +50,18 @@ export const withAndroidAuto: ConfigPlugin<AndroidAutoProps> = (
       AUTO_META,
       `@xml/${resourceName}`
     );
+    if (props.autoStartJs) {
+      AndroidConfig.Manifest.addMetaDataItemToMainApplication(
+        app,
+        AUTO_START_JS_META,
+        'true'
+      );
+    } else {
+      AndroidConfig.Manifest.removeMetaDataItemFromMainApplication(
+        app,
+        AUTO_START_JS_META
+      );
+    }
     return cfg;
   });
 
