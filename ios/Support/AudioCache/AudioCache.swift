@@ -4,11 +4,16 @@
 // See docs/design/audio-cache.md for the full design. Storage layout under
 // `Library/Caches/RNAudioPlayer/audio/`:
 //
-//   manifest.json            // sidecar ledger { key -> { size, mtime } }
+//   manifest.json            // sidecar ledger { key -> { size, mtime, contentType } }
 //   <hash-of-key>.bin        // one file per cached entry
+//   <uuid>.part              // a download in progress; moved to .bin once
+//                            // it delivered exactly its Content-Length
 //
 // Notes:
 //   - HLS / DASH URLs (.m3u8 / .mpd) are NOT cached in v1 (see design doc).
+//   - Only complete downloads are cached: a 2xx response whose body matched
+//     its Content-Length. Responses without a Content-Length (live streams,
+//     chunked transfer) and playlist / manifest MIME types are never cached.
 //   - The manifest is the source of truth for `bytesUsed` / `itemCount`. On
 //     launch we reconcile against the directory (orphan files are deleted;
 //     manifest entries with no file are dropped).
@@ -39,6 +44,10 @@ import CryptoKit
     private struct Entry: Codable {
         var size: Int64
         var mtime: TimeInterval
+        /// UTI of the stored bytes, when the response declared a known
+        /// audiovisual type. Optional so manifests written before it
+        /// existed still decode.
+        var contentType: String?
     }
 
     private var manifest: [String: Entry] = [:]
@@ -200,12 +209,17 @@ import CryptoKit
         }
     }
 
-    internal func commit(key: String, fileSize: Int64) {
+    internal func commit(key: String, fileSize: Int64, contentType: String? = nil) {
         queue.sync {
-            self.manifest[key] = Entry(size: fileSize, mtime: Date().timeIntervalSince1970)
+            self.manifest[key] = Entry(size: fileSize, mtime: Date().timeIntervalSince1970, contentType: contentType)
             self.saveManifest()
             self.evictIfNeeded()
         }
+    }
+
+    /// The UTI recorded for a committed entry, if any.
+    internal func contentType(forKey key: String) -> String? {
+        return queue.sync { self.manifest[key]?.contentType }
     }
 
     private func removeEntry(forKey key: String) {
@@ -288,6 +302,17 @@ import CryptoKit
             for name in entries where name.hasSuffix(".bin") && !knownFilenames.contains(name) {
                 try? fm.removeItem(at: dir.appendingPathComponent(name))
             }
+            // Staging files left behind by a download that never finished
+            // (app killed mid-write). Recent ones may belong to a download
+            // that is still running, so only stale ones are removed.
+            let staleBefore = Date().addingTimeInterval(-Self.stalePartFileAge)
+            for name in entries where name.hasSuffix(".part") {
+                let url = dir.appendingPathComponent(name)
+                let modified = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+                if let modified = modified, modified < staleBefore {
+                    try? fm.removeItem(at: url)
+                }
+            }
         }
         saveManifest()
     }
@@ -363,6 +388,62 @@ import CryptoKit
             return true
         }
         return isStreamingManifestURL(url)
+    }
+
+    // MARK: - Response validation
+
+    static let errorDomain = "AudioCache"
+    /// The response is a playlist / manifest, or has no Content-Length
+    /// (a live stream): it can't be cached or served from the cache.
+    static let unsupportedResponseErrorCode = -10
+    /// The body ended before its declared Content-Length.
+    static let incompleteDownloadErrorCode = -11
+
+    /// `.part` files older than this are treated as abandoned.
+    static let stalePartFileAge: TimeInterval = 60 * 60
+
+    /// Playlist / manifest MIME types. A response with one of these is
+    /// never audio bytes that could be cached.
+    static let streamingManifestMIMETypes: Set<String> = [
+        "application/vnd.apple.mpegurl",
+        "application/x-mpegurl",
+        "audio/mpegurl",
+        "audio/x-mpegurl",
+        "application/dash+xml",
+        "application/vnd.ms-sstr+xml",
+    ]
+
+    static func error(code: Int, message: String) -> NSError {
+        return NSError(domain: errorDomain, code: code, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    /// Checks an upstream response before any of its body is used.
+    ///
+    /// Returns nil when the body can be cached. Otherwise an error whose
+    /// code is the HTTP status for a non-2xx response, or
+    /// `unsupportedResponseErrorCode` for a playlist / manifest or a
+    /// response without a Content-Length. The second kind is still
+    /// playable by AVFoundation directly, just not through the cache —
+    /// the app can avoid the round trip by declaring the track's `type`
+    /// (`hls` / `dash`) or `isLiveStream: true`.
+    static func validate(response: URLResponse) -> NSError? {
+        let url = response.url?.absoluteString ?? "the response"
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            return error(code: http.statusCode, message: "HTTP \(http.statusCode) for \(url)")
+        }
+        if let mime = response.mimeType?.lowercased(), streamingManifestMIMETypes.contains(mime) {
+            return error(
+                code: unsupportedResponseErrorCode,
+                message: "\(url) is a streaming playlist (\(mime)) and can't be cached. Declare the track's type as hls or dash to play it without the cache."
+            )
+        }
+        if response.expectedContentLength <= 0 {
+            return error(
+                code: unsupportedResponseErrorCode,
+                message: "\(url) has no Content-Length (a live stream or chunked response) and can't be cached. Mark live streams with isLiveStream: true."
+            )
+        }
+        return nil
     }
 
     static func hash(_ s: String) -> String {

@@ -43,3 +43,78 @@ describe('remote command targets', () => {
     );
   });
 });
+
+describe('caching resource loader', () => {
+  const loader = repoFile(
+    'ios/Support/AudioCache/CachingResourceLoaderDelegate.swift'
+  );
+  const cache = repoFile('ios/Support/AudioCache/AudioCache.swift');
+  const cpc = repoFile('ios/Support/AudioCache/CachePlaybackController.swift');
+
+  it('rejects non-2xx, manifest and length-less responses before use', () => {
+    expect(cache).toMatch(/static func validate\(response: URLResponse\)/);
+    expect(cache).toMatch(/!\(200\.\.\.299\)\.contains\(http\.statusCode\)/);
+    expect(cache).toMatch(/"application\/vnd\.apple\.mpegurl"/);
+    expect(cache).toMatch(/"application\/dash\+xml"/);
+    expect(cache).toMatch(/response\.expectedContentLength <= 0/);
+    expect(loader).toMatch(
+      /if let error = AudioCache\.validate\(response: response\) \{\s*completionHandler\(\.cancel\)/
+    );
+  });
+
+  it('commits only a download that matched its Content-Length', () => {
+    expect(loader).toMatch(
+      /guard contentLength > 0, bytesStaged == contentLength else \{/
+    );
+    expect(loader).toMatch(/incompleteDownloadErrorCode/);
+  });
+
+  it('finishes each request once its own range is delivered', () => {
+    expect(loader).toMatch(/private func processPendingRequests\(\)/);
+    expect(loader).toMatch(/requestsAllDataToEndOfResource/);
+    // Never respond past the requested range.
+    expect(loader).toMatch(
+      /let limit = min\(end \?\? bytesStaged, bytesStaged\)/
+    );
+    // Bytes are served from the staging file, not an ever-growing buffer.
+    expect(loader).not.toMatch(/receivedData/);
+  });
+
+  it('propagates errors and resets the task so a later request restarts', () => {
+    const fail = loader.match(
+      /private func failAll\(with error: Error\)[\s\S]*?\n {4}\}/m
+    );
+    expect(fail).not.toBeNull();
+    expect(fail![0]).toMatch(/finishLoading\(with: error\)/);
+    expect(fail![0]).toMatch(/stopUpstream\(\)/);
+    const stop = loader.match(/private func stopUpstream\(\)[\s\S]*?\n {4}\}/m);
+    expect(stop).not.toBeNull();
+    expect(stop![0]).toMatch(/dataTask = nil/);
+    expect(stop![0]).toMatch(/invalidateAndCancel\(\)/);
+    expect(loader).toMatch(/finishTasksAndInvalidate\(\)/);
+  });
+
+  it('ties the delegate to its asset and cancels it on teardown', () => {
+    expect(loader).toMatch(/func attach\(to asset: AVURLAsset/);
+    expect(loader).toMatch(/objc_setAssociatedObject/);
+    const preloader = repoFile('ios/Support/Preloader.swift');
+    const tearDown = preloader.match(
+      /private func tearDown\(slot: Slot\)[\s\S]*?\n {4}\}/m
+    );
+    expect(tearDown).not.toBeNull();
+    expect(tearDown![0]).toMatch(/slot\.loaderDelegate\?\.cancel\(\)/);
+    expect(cpc).toMatch(/delegate\.attach\(to: asset/);
+    expect(cpc).not.toMatch(/delegates\[key\] = delegate/);
+  });
+
+  it('declares a UTI, not a MIME type, as the content type', () => {
+    expect(loader).not.toMatch(/"audio\/mpeg"/);
+    expect(loader).toMatch(/UTType\(mimeType: mime\)/);
+    expect(loader).toMatch(/import UniformTypeIdentifiers/);
+  });
+
+  it('falls back to an uncached item for unsupported upstreams', () => {
+    expect(cpc).toMatch(/delegate\.onUnsupportedResponse = \{/);
+    expect(cpc).toMatch(/private func playUncached\(/);
+  });
+});

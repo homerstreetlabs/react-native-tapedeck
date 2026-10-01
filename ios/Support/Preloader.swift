@@ -45,9 +45,9 @@ import Network
         var completed: Bool = false
         // C1 follow-up: when the cache is enabled the asset is built
         // against a custom-scheme URL and a `CachingResourceLoaderDelegate`
-        // services its byte-range requests. The delegate must outlive
-        // the asset, so we strong-ref it here.
-        var loaderDelegate: AnyObject?
+        // services its byte-range requests. The asset owns the delegate;
+        // the slot keeps a reference so `tearDown` can stop its download.
+        var loaderDelegate: CachingResourceLoaderDelegate?
 
         init(trackIndex: Int, url: URL, asset: AVURLAsset, item: AVPlayerItem) {
             self.trackIndex = trackIndex
@@ -156,7 +156,7 @@ import Network
         // `makeCachingURL(from:)` returns nil and we fall back to a
         // plain `AVURLAsset(url:)`.
         let asset: AVURLAsset
-        var loaderDelegate: AnyObject?
+        var loaderDelegate: CachingResourceLoaderDelegate?
         if let cachingURL = AudioCache.shared.makeCachingURL(from: url) {
             asset = AVURLAsset(url: cachingURL)
             let key = url.absoluteString
@@ -165,8 +165,10 @@ import Network
                 upstreamURL: url,
                 cache: AudioCache.shared
             )
-            asset.resourceLoader.setDelegate(
-                delegate,
+            // Owned by the asset, so a warm item adopted by the player
+            // keeps its delegate after the slot is evicted.
+            delegate.attach(
+                to: asset,
                 queue: DispatchQueue(label: "com.rnap.audiocache.preloader.\(AudioCache.hash(key))")
             )
             loaderDelegate = delegate
@@ -272,6 +274,10 @@ import Network
         slot.observation?.invalidate()
         slot.observation = nil
         slot.asset.cancelLoading()
+        // `cancelLoading()` only stops AVFoundation's own key loading; the
+        // cache delegate's upstream download is separate and would
+        // otherwise keep running to the end of the file.
+        slot.loaderDelegate?.cancel()
         slots.removeValue(forKey: slot.trackIndex)
     }
 

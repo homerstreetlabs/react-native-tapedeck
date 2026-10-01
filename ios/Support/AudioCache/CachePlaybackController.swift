@@ -40,11 +40,15 @@ public final class CachePlaybackController {
     private weak var player: QueuedAudioPlayer?
     private weak var cache: AudioCache?
 
-    // Strong refs: the resource-loader delegate must outlive the
-    // `AVPlayerItem` it serves, and we don't own the player item. Keyed
-    // by the cache key so a re-play of the same URL re-uses the
-    // delegate (and its in-flight HTTP fetch, if any).
-    private var delegates: [String: CachingResourceLoaderDelegate] = [:]
+    // The resource-loader delegate is owned by the asset it serves (see
+    // `CachingResourceLoaderDelegate.attach(to:queue:)`), so it lives
+    // exactly as long as the item and its download is cancelled when the
+    // item is released. Nothing is retained here per key.
+
+    /// Keys whose upstream turned out to be a playlist or a live stream
+    /// (no Content-Length). They are played without the cache from then
+    /// on instead of paying a failed round trip on every activation.
+    private var unsupportedKeys: Set<String> = []
 
     // Idempotency: avoid double-swapping if the listener fires twice for
     // the same item.
@@ -112,6 +116,9 @@ public final class CachePlaybackController {
         if lastSwappedKey == key {
             return
         }
+        if unsupportedKeys.contains(key) {
+            return
+        }
 
         guard let avPlayer = avPlayer else { return }
 
@@ -128,19 +135,37 @@ public final class CachePlaybackController {
         // Build a cache-fronted asset.
         let options = (item as? AssetOptionsProviding)?.getAssetOptions() ?? [:]
         let asset = AVURLAsset(url: cachingURL, options: options)
+        // The upstream fetch is ours, not AVFoundation's, so the track's
+        // headers have to be applied to it explicitly.
+        let rawHeaders = options["AVURLAssetHTTPHeaderFieldsKey"] as? [String: Any] ?? [:]
         let delegate = CachingResourceLoaderDelegate(
             cacheKey: key,
             upstreamURL: url,
-            cache: cache
+            cache: cache,
+            httpHeaders: rawHeaders.compactMapValues { $0 as? String }
         )
-        // The delegate is retained weakly by the resource loader, so we
-        // hold it strongly here keyed by the cache key.
-        delegates[key] = delegate
-        asset.resourceLoader.setDelegate(delegate, queue: DispatchQueue(label: "com.rnap.audiocache.loader.\(AudioCache.hash(key))"))
+        // A playlist or live stream behind a plain URL can't be served
+        // through the cache. Play it directly instead of failing the item.
+        delegate.onUnsupportedResponse = { [weak self] in
+            self?.playUncached(key: key, cachingURL: cachingURL, upstreamURL: url, options: options)
+        }
+        delegate.attach(to: asset, queue: DispatchQueue(label: "com.rnap.audiocache.loader.\(AudioCache.hash(key))"))
 
         let newItem = AVPlayerItem(asset: asset)
         (player?.wrapper as? AVPlayerWrapper)?.replaceCurrentItem(with: newItem)
         lastSwappedKey = key
+    }
+
+    /// Replaces a cache-fronted item whose upstream turned out to be
+    /// unsupported with a plain one. Runs on main. A no-op when that item
+    /// is no longer the current one.
+    private func playUncached(key: String, cachingURL: URL, upstreamURL: URL, options: [String: Any]) {
+        unsupportedKeys.insert(key)
+        guard let avPlayer = avPlayer,
+              let current = avPlayer.currentItem,
+              (current.asset as? AVURLAsset)?.url == cachingURL else { return }
+        let item = AVPlayerItem(asset: AVURLAsset(url: upstreamURL, options: options))
+        (player?.wrapper as? AVPlayerWrapper)?.replaceCurrentItem(with: item)
     }
 
     private func resolveURL(for item: AudioItem) -> URL? {
@@ -164,10 +189,8 @@ extension CachePlaybackController {
         handleCurrentItemChanged(item: item)
     }
 
-    /// Test-only: peek the strong delegate map.
-    func _testDelegates() -> [String: CachingResourceLoaderDelegate] {
-        return delegates
-    }
+    /// Test-only: peek the keys that are played without the cache.
+    var _testUnsupportedKeys: Set<String> { unsupportedKeys }
 
     /// Test-only: peek the last swapped key.
     var _testLastSwappedKey: String? { lastSwappedKey }
