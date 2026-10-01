@@ -790,7 +790,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
             resolve(NSNull())
             return
         }
-        var entries: [(index: Int, url: URL)] = []
+        var entries: [(index: Int, url: URL, cacheKey: String?)] = []
         for i in startIndex..<endIndex {
             guard let track = player.items[i] as? Track else { continue }
             // Live streams are endless — the preloader drives completion
@@ -817,7 +817,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
             // (`source / resource unavailable`). AVFoundation does its
             // own segment buffering for these anyway.
             if AudioCache.isStreamingManifest(url: url, trackType: track.type) { continue }
-            entries.append((index: i, url: url))
+            entries.append((index: i, url: url, cacheKey: track.cacheKey))
         }
         preloader.preload(tracks: entries)
         resolve(NSNull())

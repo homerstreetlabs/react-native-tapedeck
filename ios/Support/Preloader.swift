@@ -103,15 +103,15 @@ import Network
         slots.removeValue(forKey: slot.trackIndex)
     }
 
-    /// Begin preloading `tracks` (each entry: index + URL string). Idempotent
-    /// per (trackIndex, URL).
-    public func preload(tracks: [(index: Int, url: URL)]) {
+    /// Begin preloading `tracks` (each entry: index, URL and the track's
+    /// cache key, if it has one). Idempotent per (trackIndex, URL).
+    public func preload(tracks: [(index: Int, url: URL, cacheKey: String?)]) {
         for entry in tracks {
-            preloadOne(trackIndex: entry.index, url: entry.url)
+            preloadOne(trackIndex: entry.index, url: entry.url, cacheKey: entry.cacheKey)
         }
     }
 
-    private func preloadOne(trackIndex: Int, url: URL) {
+    private func preloadOne(trackIndex: Int, url: URL, cacheKey: String?) {
         // Idempotency: if we already have a slot for this track index pointing
         // at the same URL, keep it. If the URL differs (track replaced), tear
         // down the old slot first.
@@ -159,7 +159,10 @@ import Network
         var loaderDelegate: CachingResourceLoaderDelegate?
         if let cachingURL = AudioCache.shared.makeCachingURL(from: url) {
             asset = AVURLAsset(url: cachingURL)
-            let key = url.absoluteString
+            // Same key as `CachePlaybackController` uses for playback, so
+            // bytes warmed here are found again when the track plays. With
+            // a `cacheKeyTransform` the key is not the URL.
+            let key = cacheKey ?? url.absoluteString
             let delegate = CachingResourceLoaderDelegate(
                 cacheKey: key,
                 upstreamURL: url,
