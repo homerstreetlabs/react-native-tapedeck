@@ -112,6 +112,8 @@ static UIImage * RNTPDownsampledImage(NSData *data, CGFloat maxPixelSize) {
   RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
   bridge.sceneHandle = self;
   [self installRootTemplate];
+  // Let JS know the car started browsing so it can refresh its content.
+  [bridge notifyCarPlayConnected];
 }
 
 - (void)templateApplicationScene:(CPTemplateApplicationScene *)templateApplicationScene
@@ -119,6 +121,7 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
   RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
   if (bridge.sceneHandle == self) {
     bridge.sceneHandle = nil;
+    [bridge notifyCarPlayDisconnected];
   }
   self.interfaceController = nil;
 }

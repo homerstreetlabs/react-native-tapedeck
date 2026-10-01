@@ -12,6 +12,7 @@ import type {
 } from './AudioMetadataReceivedEvent';
 import type { AudioRouteChangedEvent } from './AudioRouteChangedEvent';
 import type { BrowseChildrenRequestedEvent } from './BrowseChildrenRequestedEvent';
+import type { BrowseRefreshRequestedEvent } from './BrowseRefreshRequestedEvent';
 import type {
   AndroidControllerConnectedEvent,
   AndroidControllerDisconnectedEvent,
@@ -83,6 +84,7 @@ export type EventPayloadByEvent = {
   [Event.CastDeviceConnected]: CastDeviceConnectedEvent;
   [Event.CastDeviceDisconnected]: CastDeviceDisconnectedEvent;
   [Event.BrowseChildrenRequested]: BrowseChildrenRequestedEvent;
+  [Event.BrowseRefreshRequested]: BrowseRefreshRequestedEvent;
   [Event.AudioRouteChanged]: AudioRouteChangedEvent;
 };
 

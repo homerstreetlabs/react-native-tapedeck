@@ -12,6 +12,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaDescriptionCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -63,6 +64,10 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
      *  awaiting a reply from JS via [provideChildren]. */
     private val pendingResults = ConcurrentHashMap<Int, PendingRequest>()
 
+    /** Last `BrowseRefreshRequested` emission per client package
+     *  (elapsedRealtime ms), used to coalesce reconnect bursts. */
+    private val lastRefreshByPackage = ConcurrentHashMap<String, Long>()
+
     /** Simple TTL cache of resolved children, keyed by parent id. */
     private val childrenCache = ConcurrentHashMap<String, CacheEntry>()
 
@@ -103,6 +108,11 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
         clientUid: Int,
         rootHints: Bundle?
     ): BrowserRoot? {
+        // A browser client (Android Auto, a media controller app) is starting
+        // to browse: tell JS so it can refresh its browse content. Fired even
+        // when no tree is set yet, so a running app can respond by calling
+        // setBrowseTree.
+        emitBrowseRefreshRequested(clientPackageName)
         val rootId = currentRootId
         if (rootId == null) {
             // Browse tree disabled — return null to gracefully tell the
@@ -191,6 +201,30 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
         }
     }
 
+    /**
+     * Emit `BrowseRefreshRequested` for a new browser connection.
+     * `onGetRoot` runs once per `MediaBrowser.connect()`, so this already
+     * fires once per connection; the per-package window additionally
+     * coalesces the reconnect bursts some head units produce. Our own
+     * package is skipped: it is not a car surface.
+     */
+    private fun emitBrowseRefreshRequested(clientPackageName: String) {
+        if (clientPackageName == packageName) return
+        val now = SystemClock.elapsedRealtime()
+        val last = lastRefreshByPackage[clientPackageName]
+        if (last != null && now - last < REFRESH_DEBOUNCE_MS) return
+        lastRefreshByPackage[clientPackageName] = now
+        val intent = Intent(MusicEvents.EVENT_INTENT)
+        val data = Bundle().apply {
+            putString("platform", "android")
+            putString("package", clientPackageName)
+        }
+        intent.putExtra("event", MusicEvents.BROWSE_REFRESH_REQUESTED)
+        intent.putExtra("data", data)
+        intent.setPackage(applicationContext.packageName)
+        sendBroadcast(intent)
+    }
+
     private fun emitBrowseChildrenRequested(
         parentId: String,
         requestId: Int,
@@ -273,6 +307,10 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
 
     companion object {
         private const val CACHE_TTL_MS = 30_000L
+
+        /** Window in which repeated browser connections from the same
+         *  package produce a single `BrowseRefreshRequested` event. */
+        private const val REFRESH_DEBOUNCE_MS = 2_000L
 
         /** Default timeout for a pending search request. Auto users tolerate
          *  ~3-5s; we give JS 10s to account for cold-start of the resolver

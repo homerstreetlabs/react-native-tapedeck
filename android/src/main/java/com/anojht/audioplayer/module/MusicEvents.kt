@@ -72,6 +72,9 @@ class MusicEvents(private val reactContext: ReactContext) : BroadcastReceiver() 
         // Browse tree (Android Auto, D1a) — see
         // `src/constants/Event.ts` and `src/interfaces/Browse.ts`.
         const val BROWSE_CHILDREN_REQUESTED = "browse-children-requested"
+        // Fired once per media browser connection (Android Auto asking the
+        // browser service for its root) so JS can refresh browse content.
+        const val BROWSE_REFRESH_REQUESTED = "browse-refresh-requested"
 
         // Audio route — active output device changed (headphones plugged
         // in, BT speaker connected, etc.). See `src/interfaces/AudioRoute.ts`.

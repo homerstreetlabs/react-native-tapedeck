@@ -55,7 +55,11 @@ jest.mock('../resolveAssetSource', () => ({
 
 import { Event } from '../constants/Event';
 import type { BrowseNode } from '../interfaces/Browse';
-import { setBrowseTree } from '../trackPlayer';
+import type {
+  BrowseRefreshRequestedEvent,
+  EventPayloadByEvent,
+} from '../interfaces/events';
+import { addEventListener, setBrowseTree } from '../trackPlayer';
 
 const read = (...parts: string[]) =>
   fs.readFileSync(path.join(__dirname, '..', '..', ...parts), 'utf8');
@@ -159,5 +163,78 @@ describe('browse wire shape', () => {
     const src = read('src', 'trackPlayer.ts');
     expect(src).not.toMatch(/no-op until D2/);
     expect(src).toMatch(/iOS asks\s+\* the resolver every time/);
+  });
+});
+
+const ktPath = (...parts: string[]) =>
+  read(
+    'android',
+    'src',
+    'main',
+    'java',
+    'com',
+    'anojht',
+    'audioplayer',
+    ...parts
+  );
+const carPlayPath = (file: string) =>
+  read('ios', 'Components', 'CarPlay', file);
+
+describe('BrowseRefreshRequested event', () => {
+  it('is a public event with a typed payload', () => {
+    expect(Event.BrowseRefreshRequested).toBe('browse-refresh-requested');
+    const payload: EventPayloadByEvent[Event.BrowseRefreshRequested] = {
+      platform: 'android',
+      package: 'com.google.android.projection.gearhead',
+    };
+    const ios: BrowseRefreshRequestedEvent = { platform: 'ios' };
+    expect(payload.platform).toBe('android');
+    expect(ios.package).toBeUndefined();
+  });
+
+  it('reaches listeners registered with addEventListener', () => {
+    const handler = jest.fn();
+    addEventListener(Event.BrowseRefreshRequested, handler);
+    const set = mockListeners.get(Event.BrowseRefreshRequested);
+    expect(set?.size).toBe(1);
+    for (const l of set!) l({ platform: 'ios' });
+    expect(handler).toHaveBeenCalledWith({ platform: 'ios' });
+  });
+
+  it('is emitted by the Android browser service from onGetRoot, debounced per package', () => {
+    const kt = ktPath('auto', 'RNAudioPlayerBrowserService.kt');
+    const onGetRoot = kt.slice(kt.indexOf('override fun onGetRoot('));
+    expect(onGetRoot.indexOf('emitBrowseRefreshRequested(')).toBeGreaterThan(
+      -1
+    );
+    expect(onGetRoot.indexOf('emitBrowseRefreshRequested(')).toBeLessThan(
+      onGetRoot.indexOf('return null')
+    );
+    expect(kt).toContain('MusicEvents.BROWSE_REFRESH_REQUESTED');
+    expect(kt).toContain('putString("platform", "android")');
+    expect(kt).toContain('putString("package", clientPackageName)');
+    expect(kt).toMatch(/REFRESH_DEBOUNCE_MS/);
+    expect(ktPath('module', 'MusicEvents.kt')).toContain(
+      'BROWSE_REFRESH_REQUESTED = "browse-refresh-requested"'
+    );
+  });
+
+  it('is emitted once per CarPlay connection on iOS', () => {
+    const bridge = carPlayPath('RNAudioPlayerCarPlayBridge.m');
+    const header = carPlayPath('RNAudioPlayerCarPlayBridge.h');
+    const scene = carPlayPath('RNAudioPlayerCarPlaySceneDelegate.m');
+    expect(header).toContain('- (void)notifyCarPlayConnected;');
+    expect(header).toContain('- (void)notifyCarPlayDisconnected;');
+    expect(bridge).toContain('@"browse-refresh-requested"');
+    expect(bridge).toContain('@{ @"platform": @"ios" }');
+    expect(bridge).toContain('refreshEmittedForConnection');
+    const didConnect = scene.slice(
+      scene.indexOf('didConnectInterfaceController:(CPInterfaceController'),
+      scene.indexOf('didDisconnectInterfaceController:(CPInterfaceController')
+    );
+    expect(didConnect).toContain('[bridge notifyCarPlayConnected]');
+    expect(read('ios', 'TrackPlayer.swift')).toContain(
+      'events.append("browse-refresh-requested")'
+    );
   });
 });

@@ -1605,6 +1605,7 @@ extension NativeTrackPlayerImpl {
         // re-use the existing Android-side event name so consumer apps
         // can use one listener for both surfaces.
         events.append("browse-children-requested")
+        events.append("browse-refresh-requested")
         events.append("remote-play-id")
 
         return events

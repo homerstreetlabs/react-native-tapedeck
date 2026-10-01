@@ -24,10 +24,14 @@
 #import "RNAudioPlayerCarPlayBridge.h"
 
 static NSString *const kRNTPCarPlayBrowseChildrenRequestedEvent = @"browse-children-requested";
+static NSString *const kRNTPCarPlayBrowseRefreshRequestedEvent = @"browse-refresh-requested";
 
 @interface RNAudioPlayerCarPlayBridge ()
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, void (^)(NSArray<NSDictionary *> *)> *pending;
 @property (nonatomic, assign) NSInteger nextRequestId;
+/// YES once `browse-refresh-requested` has been emitted for the current
+/// interface-controller connection. Main queue only.
+@property (nonatomic, assign) BOOL refreshEmittedForConnection;
 @end
 
 @implementation RNAudioPlayerCarPlayBridge
@@ -130,6 +134,28 @@ static NSString *const kRNTPCarPlayBrowseChildrenRequestedEvent = @"browse-child
     if ([handle respondsToSelector:@selector(pushNowPlayingTemplate)]) {
       [handle pushNowPlayingTemplate];
     }
+  });
+}
+
+#pragma mark - Browse refresh notification
+
+- (void)notifyCarPlayConnected {
+  __weak typeof(self) weakSelf = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    typeof(self) strongSelf = weakSelf;
+    if (!strongSelf || strongSelf.refreshEmittedForConnection) return;
+    id<RNAudioPlayerCarPlayEventEmitter> emitter = strongSelf.eventEmitter;
+    if (emitter == nil) return;
+    strongSelf.refreshEmittedForConnection = YES;
+    [emitter sendCarPlayEvent:kRNTPCarPlayBrowseRefreshRequestedEvent
+                         body:@{ @"platform": @"ios" }];
+  });
+}
+
+- (void)notifyCarPlayDisconnected {
+  __weak typeof(self) weakSelf = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    weakSelf.refreshEmittedForConnection = NO;
   });
 }
 

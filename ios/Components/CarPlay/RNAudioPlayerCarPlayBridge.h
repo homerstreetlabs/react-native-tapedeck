@@ -127,6 +127,18 @@ NS_ASSUME_NONNULL_BEGIN
 /// templates from scratch.
 - (void)notifyPlaybackStarted;
 
+/// Called by the scene delegate from
+/// `templateApplicationScene:didConnectInterfaceController:`. Emits
+/// `browse-refresh-requested` (`{ platform: "ios" }`) so JS can refresh
+/// its browse content. Fires at most once per interface-controller
+/// connection; `notifyCarPlayDisconnected` re-arms it. Dropped silently
+/// when no event emitter is registered (JS not running yet).
+- (void)notifyCarPlayConnected;
+
+/// Called by the scene delegate when the interface controller
+/// disconnects. Re-arms `notifyCarPlayConnected`.
+- (void)notifyCarPlayDisconnected;
+
 @end
 
 NS_ASSUME_NONNULL_END

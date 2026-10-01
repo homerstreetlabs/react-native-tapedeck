@@ -1,6 +1,7 @@
 export * from './AudioMetadataReceivedEvent';
 export * from './AudioRouteChangedEvent';
 export * from './BrowseChildrenRequestedEvent';
+export * from './BrowseRefreshRequestedEvent';
 export * from './ControllerConnectedEvent';
 export * from './EventPayloadByEvent';
 export * from './MediaMetadataChangedEvent';
