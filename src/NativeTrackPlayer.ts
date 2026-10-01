@@ -166,9 +166,10 @@ export interface Spec extends TurboModule {
   // Note: TurboModule cannot serialize JS functions across the bridge, so
   // `cacheKeyTransform` from `AudioCacheConfig` is applied JS-side in
   // `trackPlayer.ts` before any of these calls. Only the transformed
-  // (string) key is ever sent to native.
+  // (string) key is ever sent to native. `prefetch` takes both: native
+  // downloads from `url` and stores the bytes under `cacheKey`.
   configureAudioCache(config: UnsafeObject | null): Promise<void>;
-  prefetch(url: string): Promise<void>;
+  prefetch(url: string, cacheKey: string): Promise<void>;
   evictFromCache(url: string): Promise<void>;
   clearCache(): Promise<void>;
   getCacheStats(): Promise<UnsafeObject>;

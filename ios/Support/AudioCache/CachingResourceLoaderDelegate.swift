@@ -2,19 +2,51 @@
 // AVAssetResourceLoaderDelegate that serves byte-range requests from the
 // disk cache when possible and falls through to URLSession on miss.
 //
-// This is a baseline implementation. AVPlayer is finicky with the resource
-// loader (in particular: every range it asks for must eventually be filled
-// or `finishLoading(with:)`-failed). Treat this code as load-bearing under
-// review and lean on the manual test plan in the PR.
+// AVPlayer is finicky with the resource loader: every request it issues
+// must eventually be finished, either with `finishLoading()` once its
+// range has been delivered or with `finishLoading(with:)`. A request that
+// is never finished stalls the item without an error. Treat this code as
+// load-bearing under review.
+//
+// Model:
+//  - One sequential upstream download of the whole resource (no range
+//    requests). Bytes are staged into a `.part` file next to the cache
+//    entry and served to AVPlayer from there, so memory stays bounded
+//    regardless of the asset's size. If the staging file cannot be
+//    written (disk full), staging falls back to memory and the entry is
+//    not cached.
+//  - Each loading request is finished as soon as its own range has been
+//    delivered, not when the whole download completes.
+//  - The download is committed to the cache only when it delivered
+//    exactly the advertised `Content-Length`. A response without a
+//    `Content-Length` (live streams, chunked transfer) cannot be verified
+//    as complete and is never cached.
+//  - Non-2xx responses, playlists / manifests and responses without a
+//    length are never handed to AVFoundation as audio. Non-2xx and
+//    transport errors fail the pending requests. Manifests and
+//    length-less responses go to `onUnsupportedResponse` when it is set,
+//    so the owner can play the item uncached; otherwise they fail with a
+//    descriptive error.
+//  - All state is confined to `processingQueue`, which is also the
+//    URLSession's delegate queue.
 
 import Foundation
 import AVFoundation
+import UniformTypeIdentifiers
 
 final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDelegate {
 
     private let cacheKey: String
     private let upstreamURL: URL
+    private let httpHeaders: [String: String]
     private weak var cache: AudioCache?
+
+    /// Called on the main queue, at most once, when the upstream response
+    /// is a playlist / manifest or has no `Content-Length`. The resource
+    /// cannot be served through this delegate; the owner can replace the
+    /// item with an uncached one. Pending requests are failed right after
+    /// the call returns. Set it before the asset starts loading.
+    var onUnsupportedResponse: (() -> Void)?
 
     private let processingQueue = DispatchQueue(label: "com.rnap.audiocache.loader", qos: .userInitiated)
     private var pendingRequests: [AVAssetResourceLoadingRequest] = []
@@ -22,27 +54,86 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
     private var session: URLSession?
     private var dataTask: URLSessionDataTask?
     private var responseInfoLoaded = false
-    private var contentLength: Int64 = 0
-    private var contentType: String?
+    private var contentLength: Int64 = -1
+    private var contentTypeUTI: String?
 
-    // Where we accumulate bytes for the current upstream fetch, before a final
-    // atomic move into the cache file.
+    /// Set once the delegate has been cancelled (owner torn down) or the
+    /// upstream turned out to be something this delegate cannot serve.
+    /// Later requests fail immediately with it instead of restarting the
+    /// download.
+    private var terminalError: Error?
+
+    // Staging for the current upstream fetch, before the final atomic move
+    // into the cache file. `memoryBuffer` is non-nil only when staging to
+    // disk is unavailable.
     private var tempFileURL: URL?
-    private var tempHandle: FileHandle?
-    private var bytesWritten: Int64 = 0
+    private var writeHandle: FileHandle?
+    private var readHandle: FileHandle?
+    private var memoryBuffer: Data?
+    private var bytesStaged: Int64 = 0
 
-    @objc public init(cacheKey: String, upstreamURL: URL, cache: AudioCache) {
+    private static let readChunkSize = 256 * 1024
+
+    init(cacheKey: String, upstreamURL: URL, cache: AudioCache, httpHeaders: [String: String] = [:]) {
         self.cacheKey = cacheKey
         self.upstreamURL = upstreamURL
+        self.httpHeaders = httpHeaders
         self.cache = cache
         super.init()
     }
 
     deinit {
         dataTask?.cancel()
-        try? tempHandle?.close()
+        session?.invalidateAndCancel()
+        try? writeHandle?.close()
+        try? readHandle?.close()
         if let url = tempFileURL {
             try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    // MARK: - Ownership
+
+    /// Installs this delegate on `asset` and ties its lifetime to it.
+    ///
+    /// The resource loader holds its delegate weakly, so something has to
+    /// keep the delegate alive for as long as the asset can issue
+    /// requests (including after a warm preloaded item has been handed
+    /// to the player). The asset retains a token that retains the
+    /// delegate; when the asset goes away the token cancels any upstream
+    /// download still running for it.
+    func attach(to asset: AVURLAsset, queue: DispatchQueue) {
+        asset.resourceLoader.setDelegate(self, queue: queue)
+        objc_setAssociatedObject(
+            asset,
+            &CachingResourceLoaderDelegate.lifetimeTokenKey,
+            LifetimeToken(delegate: self),
+            .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+        )
+    }
+
+    private static var lifetimeTokenKey: UInt8 = 0
+
+    private final class LifetimeToken: NSObject {
+        let delegate: CachingResourceLoaderDelegate
+        init(delegate: CachingResourceLoaderDelegate) {
+            self.delegate = delegate
+        }
+        deinit {
+            delegate.cancel()
+        }
+    }
+
+    /// Cancels the upstream download, fails every pending request and
+    /// releases the URLSession. Terminal: later requests fail immediately.
+    /// Called when the owner (preloader slot, player item) is torn down.
+    func cancel() {
+        processingQueue.async {
+            let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled, userInfo: nil)
+            if self.terminalError == nil {
+                self.terminalError = error
+            }
+            self.failAll(with: error)
         }
     }
 
@@ -51,14 +142,19 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
     public func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
                                shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
         processingQueue.async {
-            self.pendingRequests.append(loadingRequest)
-            self.tryFulfill(loadingRequest)
+            self.handleNewRequest(loadingRequest)
         }
         return true
     }
 
     public func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
                                didCancel loadingRequest: AVAssetResourceLoadingRequest) {
+        // Only forget the request. AVPlayer routinely cancels a request
+        // and issues a new one from a later offset (seeks, buffer limits),
+        // and this delegate's single sequential download is what serves
+        // that next request; cancelling it here would restart the whole
+        // download from byte 0. The download is stopped when the owner
+        // goes away instead (see `attach(to:queue:)` and `cancel()`).
         processingQueue.async {
             self.pendingRequests.removeAll { $0 === loadingRequest }
         }
@@ -66,182 +162,395 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
 
     // MARK: - Per-request fulfilment
 
-    private func tryFulfill(_ request: AVAssetResourceLoadingRequest) {
-        // Step 1 — try to serve entirely from disk.
-        if let cache = cache,
-           let fileURL = cache.fileURL(forKey: cacheKey),
-           cache.fileExists(forKey: cacheKey),
-           let dataReq = request.dataRequest,
-           serveFromDisk(fileURL: fileURL, dataRequest: dataReq, contentInfoRequest: request.contentInformationRequest) {
-            cache.recordHit(forKey: cacheKey)
-            request.finishLoading()
-            pendingRequests.removeAll { $0 === request }
+    private func handleNewRequest(_ request: AVAssetResourceLoadingRequest) {
+        if let error = terminalError {
+            request.finishLoading(with: error)
             return
         }
-        // Step 2 — start (or continue) an upstream fetch.
+        // Step 1 — try to serve entirely from disk.
+        if let cache = cache,
+           cache.fileExists(forKey: cacheKey),
+           let fileURL = cache.fileURL(forKey: cacheKey),
+           serveFromDisk(request, fileURL: fileURL) {
+            cache.recordHit(forKey: cacheKey)
+            return
+        }
+        // Step 2 — start (or join) the upstream fetch. A failed or
+        // finished fetch leaves `dataTask` nil, so this restarts it.
         cache?.recordMiss()
+        pendingRequests.append(request)
         if dataTask == nil {
             startUpstream()
+        } else {
+            processPendingRequests()
         }
     }
 
-    private func serveFromDisk(fileURL: URL,
-                               dataRequest: AVAssetResourceLoadingDataRequest,
-                               contentInfoRequest: AVAssetResourceLoadingContentInformationRequest?) -> Bool {
+    /// Serves `request` from a committed cache file and finishes it.
+    /// Returns false (leaving the request untouched) if the file can't be
+    /// read, so the caller can fall through to the network.
+    private func serveFromDisk(_ request: AVAssetResourceLoadingRequest, fileURL: URL) -> Bool {
         guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return false }
         defer { try? handle.close() }
         let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
         let totalSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
-        if let info = contentInfoRequest {
-            info.contentType = contentType ?? "audio/mpeg"
+        guard totalSize > 0 else { return false }
+
+        if let info = request.contentInformationRequest {
+            // A UTI, not a MIME type. Use what was recorded when the entry
+            // was committed; otherwise leave AVFoundation's default.
+            if let uti = cache?.contentType(forKey: cacheKey) ?? Self.uti(forPathExtension: upstreamURL.pathExtension) {
+                info.contentType = uti
+            }
             info.contentLength = totalSize
             info.isByteRangeAccessSupported = true
         }
-        let offset = UInt64(max(dataRequest.requestedOffset, 0))
-        let length = dataRequest.requestedLength
-        do {
-            try handle.seek(toOffset: offset)
-            // `FileHandle.read(upToCount:)` is `throws -> Data?`. Under
-            // Swift 4.2 `try?` wrapped that into `Data??`, so this used
-            // to need a second unwrap. Swift 5 flattens nested optionals
-            // produced by `try?` (SE-0230), so one binding is both
-            // sufficient and required — the old double unwrap no longer
-            // compiles.
-            if let data = try? handle.read(upToCount: length),
-               !data.isEmpty {
+        if let dataRequest = request.dataRequest {
+            let end = Self.requestedEnd(of: dataRequest, contentLength: totalSize) ?? totalSize
+            var offset = dataRequest.currentOffset
+            while offset < end {
+                let count = Int(min(Int64(Self.readChunkSize), end - offset))
+                let chunk: Data?
+                do {
+                    try handle.seek(toOffset: UInt64(offset))
+                    chunk = try handle.read(upToCount: count)
+                } catch {
+                    chunk = nil
+                }
+                guard let data = chunk, !data.isEmpty else { break }
                 dataRequest.respond(with: data)
-                return true
+                offset += Int64(data.count)
             }
-        } catch {
-            return false
         }
-        return false
+        request.finishLoading()
+        return true
+    }
+
+    /// Delivers whatever staged bytes each pending request can use, and
+    /// finishes every request whose content information and requested
+    /// range are complete.
+    private func processPendingRequests() {
+        var stillPending: [AVAssetResourceLoadingRequest] = []
+        for request in pendingRequests {
+            if request.isCancelled || request.isFinished { continue }
+            if let info = request.contentInformationRequest {
+                guard responseInfoLoaded else {
+                    stillPending.append(request)
+                    continue
+                }
+                fillContentInfo(info)
+            }
+            if let dataRequest = request.dataRequest, !respondFromStaging(dataRequest) {
+                stillPending.append(request)
+                continue
+            }
+            request.finishLoading()
+        }
+        pendingRequests = stillPending
+    }
+
+    /// Sends the staged bytes `dataRequest` has not received yet, never
+    /// past the end of its requested range. Returns true once the range
+    /// has been delivered in full.
+    private func respondFromStaging(_ dataRequest: AVAssetResourceLoadingDataRequest) -> Bool {
+        let end = Self.requestedEnd(of: dataRequest, contentLength: contentLength)
+        let limit = min(end ?? bytesStaged, bytesStaged)
+        var offset = dataRequest.currentOffset
+        while offset < limit {
+            let count = Int(min(Int64(Self.readChunkSize), limit - offset))
+            guard let data = readStaged(from: offset, count: count), !data.isEmpty else { break }
+            dataRequest.respond(with: data)
+            offset += Int64(data.count)
+        }
+        guard let end = end else { return false }
+        return offset >= end
+    }
+
+    /// The exclusive end offset of a data request, clamped to the content
+    /// length when known. Nil when the request runs to the end of a
+    /// resource whose length is not known yet.
+    private static func requestedEnd(of dataRequest: AVAssetResourceLoadingDataRequest, contentLength: Int64) -> Int64? {
+        if dataRequest.requestsAllDataToEndOfResource {
+            return contentLength > 0 ? contentLength : nil
+        }
+        let end = dataRequest.requestedOffset + Int64(dataRequest.requestedLength)
+        return contentLength > 0 ? min(end, contentLength) : end
+    }
+
+    private func fillContentInfo(_ info: AVAssetResourceLoadingContentInformationRequest) {
+        if let uti = contentTypeUTI {
+            info.contentType = uti
+        }
+        info.contentLength = contentLength
+        info.isByteRangeAccessSupported = true
+    }
+
+    /// Fails and drops every pending request, stops the upstream fetch
+    /// and discards the staged bytes. A later request starts over unless
+    /// `terminalError` is set.
+    private func failAll(with error: Error) {
+        let requests = pendingRequests
+        pendingRequests.removeAll()
+        for request in requests where !request.isFinished && !request.isCancelled {
+            request.finishLoading(with: error)
+        }
+        stopUpstream()
+        discardStaging()
     }
 
     // MARK: - Upstream fetch
 
     private func startUpstream() {
-        let config = URLSessionConfiguration.default
-        let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+        discardStaging()
+
+        let delegateQueue = OperationQueue()
+        delegateQueue.underlyingQueue = processingQueue
+        delegateQueue.maxConcurrentOperationCount = 1
+        let session = URLSession(configuration: .default, delegate: self, delegateQueue: delegateQueue)
         self.session = session
+
         var request = URLRequest(url: upstreamURL)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        // Always fetch the whole asset for v1. Byte-range coalescing is a
-        // future optimisation; AVPlayer copes with us serving from a buffered
+        for (field, value) in httpHeaders {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
+        // The byte count is checked against Content-Length before the
+        // entry is committed, which only holds for an unencoded body.
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        // Always fetch the whole asset. Byte-range coalescing is a future
+        // optimisation; AVPlayer copes with us serving from a buffered
         // prefix for typical audio files.
         let task = session.dataTask(with: request)
         self.dataTask = task
 
-        // Open temp file for streamed write.
         if let cacheURL = cache?.fileURL(forKey: cacheKey) {
+            // Unique name, so two delegates for the same key never write
+            // into the same staging file.
             let tempURL = cacheURL.deletingLastPathComponent()
-                .appendingPathComponent(cacheURL.lastPathComponent + ".part")
-            try? FileManager.default.removeItem(at: tempURL)
-            FileManager.default.createFile(atPath: tempURL.path, contents: nil)
-            self.tempFileURL = tempURL
-            self.tempHandle = try? FileHandle(forWritingTo: tempURL)
+                .appendingPathComponent("\(UUID().uuidString).part")
+            if FileManager.default.createFile(atPath: tempURL.path, contents: nil),
+               let handle = try? FileHandle(forWritingTo: tempURL) {
+                tempFileURL = tempURL
+                writeHandle = handle
+            }
+        }
+        if writeHandle == nil {
+            memoryBuffer = Data()
         }
 
         task.resume()
     }
 
-    // MARK: - URLSessionDataDelegate
+    private func stopUpstream() {
+        dataTask?.cancel()
+        dataTask = nil
+        // The session retains its delegate until it is invalidated.
+        session?.invalidateAndCancel()
+        session = nil
+    }
+
+    // MARK: - Staging
+
+    private func stage(_ data: Data) {
+        if let handle = writeHandle {
+            do {
+                try handle.write(contentsOf: data)
+                bytesStaged += Int64(data.count)
+                return
+            } catch {
+                // Disk full or other write failure — keep serving this
+                // playback from memory, but the entry will not be cached.
+                moveStagingToMemory()
+            }
+        }
+        memoryBuffer?.append(data)
+        bytesStaged += Int64(data.count)
+    }
+
+    private func moveStagingToMemory() {
+        try? writeHandle?.close()
+        writeHandle = nil
+        try? readHandle?.close()
+        readHandle = nil
+        var buffer = Data()
+        if let url = tempFileURL, let onDisk = try? Data(contentsOf: url) {
+            buffer = Data(onDisk.prefix(Int(bytesStaged)))
+        }
+        bytesStaged = Int64(buffer.count)
+        if let url = tempFileURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+        tempFileURL = nil
+        memoryBuffer = buffer
+    }
+
+    private func readStaged(from offset: Int64, count: Int) -> Data? {
+        if let buffer = memoryBuffer {
+            let start = Int(offset)
+            let end = min(buffer.count, start + count)
+            guard start < end else { return nil }
+            return buffer.subdata(in: start..<end)
+        }
+        guard let url = tempFileURL else { return nil }
+        if readHandle == nil {
+            readHandle = try? FileHandle(forReadingFrom: url)
+        }
+        guard let handle = readHandle else { return nil }
+        do {
+            try handle.seek(toOffset: UInt64(offset))
+            return try handle.read(upToCount: count)
+        } catch {
+            return nil
+        }
+    }
+
+    /// Moves the staged file into the cache. Only called once the byte
+    /// count has been checked against `Content-Length`.
+    private func commitStaging() {
+        try? readHandle?.close()
+        readHandle = nil
+        guard let tempURL = tempFileURL,
+              let cache = cache,
+              let dest = cache.fileURL(forKey: cacheKey) else { return }
+        try? FileManager.default.removeItem(at: dest)
+        do {
+            try FileManager.default.moveItem(at: tempURL, to: dest)
+            tempFileURL = nil
+            cache.commit(key: cacheKey, fileSize: bytesStaged, contentType: contentTypeUTI)
+        } catch {
+            // Best-effort; `discardStaging()` removes the temp file.
+        }
+    }
+
+    private func discardStaging() {
+        try? writeHandle?.close()
+        writeHandle = nil
+        try? readHandle?.close()
+        readHandle = nil
+        if let url = tempFileURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+        tempFileURL = nil
+        memoryBuffer = nil
+        bytesStaged = 0
+        responseInfoLoaded = false
+        contentLength = -1
+        contentTypeUTI = nil
+    }
+
+    // MARK: - URLSessionDataDelegate (runs on processingQueue)
 
     public func urlSession(_ session: URLSession,
                            dataTask: URLSessionDataTask,
                            didReceive response: URLResponse,
                            completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        if let http = response as? HTTPURLResponse {
-            self.contentType = http.value(forHTTPHeaderField: "Content-Type")
+        guard dataTask === self.dataTask else {
+            completionHandler(.cancel)
+            return
         }
-        self.contentLength = response.expectedContentLength
-        self.responseInfoLoaded = true
-        processingQueue.async { self.fillContentInfoOnPending() }
+        if let error = AudioCache.validate(response: response) {
+            completionHandler(.cancel)
+            if error.code == AudioCache.unsupportedResponseErrorCode {
+                handleUnsupportedResponse(error)
+            } else {
+                failAll(with: error)
+            }
+            return
+        }
+        contentLength = response.expectedContentLength
+        contentTypeUTI = Self.uti(forMIMEType: response.mimeType)
+            ?? Self.uti(forPathExtension: upstreamURL.pathExtension)
+        responseInfoLoaded = true
         completionHandler(.allow)
+        processPendingRequests()
     }
 
     public func urlSession(_ session: URLSession,
                            dataTask: URLSessionDataTask,
                            didReceive data: Data) {
-        do {
-            try tempHandle?.write(contentsOf: data)
-            bytesWritten += Int64(data.count)
-        } catch {
-            // Disk-full or other write failure — abandon the cache entry
-            // but let playback continue from network.
-            try? tempHandle?.close()
-            tempHandle = nil
-            if let url = tempFileURL { try? FileManager.default.removeItem(at: url) }
-            tempFileURL = nil
-        }
-        processingQueue.async { self.feedPending(with: data) }
+        guard dataTask === self.dataTask else { return }
+        stage(data)
+        processPendingRequests()
     }
 
     public func urlSession(_ session: URLSession,
                            task: URLSessionTask,
                            didCompleteWithError error: Error?) {
-        processingQueue.async {
-            try? self.tempHandle?.close()
-            self.tempHandle = nil
-            if error == nil, let tempURL = self.tempFileURL,
-               let cache = self.cache,
-               let dest = cache.fileURL(forKey: self.cacheKey) {
-                try? FileManager.default.removeItem(at: dest)
-                do {
-                    try FileManager.default.moveItem(at: tempURL, to: dest)
-                    cache.commit(key: self.cacheKey, fileSize: self.bytesWritten)
-                } catch {
-                    // best-effort
-                }
-            } else if let tempURL = self.tempFileURL {
-                try? FileManager.default.removeItem(at: tempURL)
-            }
-            self.tempFileURL = nil
+        // A task this delegate already stopped (or replaced) reports here
+        // too; its outcome was handled when it was stopped.
+        guard task === self.dataTask else { return }
+        dataTask = nil
+        self.session?.finishTasksAndInvalidate()
+        self.session = nil
+        try? writeHandle?.close()
+        writeHandle = nil
 
-            if let error = error {
-                for r in self.pendingRequests { r.finishLoading(with: error) }
-            } else {
-                for r in self.pendingRequests { r.finishLoading() }
+        if let error = error {
+            failAll(with: error)
+            return
+        }
+        processPendingRequests()
+        guard contentLength > 0, bytesStaged == contentLength else {
+            failAll(with: AudioCache.error(
+                code: AudioCache.incompleteDownloadErrorCode,
+                message: "The download of \(upstreamURL.absoluteString) ended after \(bytesStaged) of \(contentLength) bytes"
+            ))
+            return
+        }
+        // Everything is delivered; anything still pending asked for bytes
+        // past the end of the resource.
+        let requests = pendingRequests
+        pendingRequests.removeAll()
+        for request in requests where !request.isFinished && !request.isCancelled {
+            request.finishLoading()
+        }
+        if memoryBuffer == nil {
+            commitStaging()
+        }
+        discardStaging()
+    }
+
+    /// The upstream is a playlist / manifest or has no length (a live
+    /// stream). Nothing here can serve it, and a later request would just
+    /// download it again, so the error is terminal.
+    private func handleUnsupportedResponse(_ error: NSError) {
+        terminalError = error
+        stopUpstream()
+        discardStaging()
+        guard let handOff = onUnsupportedResponse else {
+            failAll(with: error)
+            return
+        }
+        onUnsupportedResponse = nil
+        DispatchQueue.main.async {
+            handOff()
+            self.processingQueue.async {
+                self.failAll(with: error)
             }
-            self.pendingRequests.removeAll()
         }
     }
 
-    // MARK: - Streaming response to AVPlayer
+    // MARK: - Content type
 
-    private var receivedData = Data()
-
-    private func feedPending(with newData: Data) {
-        receivedData.append(newData)
-        for request in pendingRequests {
-            if let info = request.contentInformationRequest, !info.isByteRangeAccessSupported {
-                info.isByteRangeAccessSupported = true
-                info.contentType = contentType ?? "audio/mpeg"
-                info.contentLength = contentLength
-            }
-            guard let dataReq = request.dataRequest else { continue }
-            let requestedOffset = dataReq.currentOffset
-            let bufferStart: Int64 = 0
-            let bufferEnd = Int64(receivedData.count)
-            guard requestedOffset >= bufferStart, requestedOffset < bufferEnd else { continue }
-            let from = Int(requestedOffset - bufferStart)
-            let availableLen = receivedData.count - from
-            let want = dataReq.requestedLength
-            let n = min(want, availableLen)
-            if n > 0 {
-                let slice = receivedData.subdata(in: from..<(from + n))
-                dataReq.respond(with: slice)
-            }
+    /// AVFoundation wants a UTI in `contentType`, not a MIME type. Only
+    /// audiovisual types are returned; anything else is left to
+    /// AVFoundation rather than declared as something it can't decode.
+    static func uti(forMIMEType mimeType: String?) -> String? {
+        guard let mime = mimeType?.lowercased(), !mime.isEmpty else { return nil }
+        if #available(iOS 14.0, *) {
+            guard let type = UTType(mimeType: mime), type.conforms(to: .audiovisualContent) else { return nil }
+            return type.identifier
         }
+        return nil
     }
 
-    private func fillContentInfoOnPending() {
-        for request in pendingRequests {
-            if let info = request.contentInformationRequest {
-                info.isByteRangeAccessSupported = true
-                info.contentType = contentType ?? "audio/mpeg"
-                info.contentLength = contentLength
-            }
+    static func uti(forPathExtension pathExtension: String) -> String? {
+        guard !pathExtension.isEmpty else { return nil }
+        if #available(iOS 14.0, *) {
+            guard let type = UTType(filenameExtension: pathExtension.lowercased()),
+                  type.conforms(to: .audiovisualContent) else { return nil }
+            return type.identifier
         }
+        return nil
     }
 }

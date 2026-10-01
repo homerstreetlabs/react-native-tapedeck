@@ -30,6 +30,7 @@ The new event also includes the full track objects for the newly active and last
 | lastPosition | `number` | The position of the previously active track in seconds.|
 | index | `number` \| `undefined` | The newly active track index or `undefined` if there is no longer an active track.|
 | track | `Track` \| `undefined` | The newly active track or `undefined` if there is no longer an active track.|
+| reason | `'auto'` \| `'seek'` \| `'repeat'` \| `'playlistChanged'` \| `undefined` | Why the active track changed. `auto`: the previous track finished and the queue moved on. `seek`: `skip`, `skipToNext` or `skipToPrevious` (including remote next / previous) selected another track. `repeat`: a track playing with `RepeatMode.Track` looped back to its start; `index` and `lastIndex` are the same and `lastPosition` is where it ended. `playlistChanged`: the queue was edited, replaced or reset. |
 
 ### `PlaybackQueueEnded`
 Fired when the queue reaches the end.

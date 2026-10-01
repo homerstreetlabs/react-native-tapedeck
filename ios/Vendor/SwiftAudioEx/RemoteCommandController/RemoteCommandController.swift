@@ -51,16 +51,49 @@ public class RemoteCommandController {
         commands.forEach { self.disable(command: $0) }
     }
     
+    /// [react-native-audio-player] Removes all targets this controller
+    /// registered and disables the commands it enabled.
+    ///
+    /// `MPRemoteCommandCenter.shared()` is process-wide and outlives the
+    /// player. Without this, a player that is torn down (a JS reload
+    /// deallocates the module) leaves its targets registered, and the
+    /// next player stacks a second set on top. Runs on main, like
+    /// `enable(commands:)`. Clearing `enabledCommands` makes the next
+    /// `enable(commands:)` register again instead of matching the old
+    /// list and returning early.
+    public func removeAllTargets() {
+        DispatchQueue.main.async {
+            let commands = self.enabledCommands
+            self.enabledCommands = []
+            self.disable(commands: commands)
+        }
+    }
+
     private func enableCommand<Command: RemoteCommandProtocol>(_ command: Command) {
-        center[keyPath: command.commandKeyPath].isEnabled = true
-        center[keyPath: command.commandKeyPath].removeTarget(commandTargetPointers[command.id])
-        commandTargetPointers[command.id] = center[keyPath: command.commandKeyPath].addTarget(handler: self[keyPath: command.handlerKeyPath])
+        let remoteCommand = center[keyPath: command.commandKeyPath]
+        remoteCommand.isEnabled = true
+        removeOwnTarget(id: command.id, from: remoteCommand)
+        commandTargetPointers[command.id] = remoteCommand.addTarget(handler: self[keyPath: command.handlerKeyPath])
     }
     
     private func disableCommand<Command: RemoteCommandProtocol>(_ command: Command) {
-        center[keyPath: command.commandKeyPath].isEnabled = false
-        center[keyPath: command.commandKeyPath].removeTarget(commandTargetPointers[command.id])
-        commandTargetPointers.removeValue(forKey: command.id)
+        let remoteCommand = center[keyPath: command.commandKeyPath]
+        remoteCommand.isEnabled = false
+        removeOwnTarget(id: command.id, from: remoteCommand)
+    }
+
+    /// [react-native-audio-player] Removes only the target this controller
+    /// added for `id`.
+    ///
+    /// `removeTarget(nil)` removes *every* target on the command, which
+    /// includes targets the host app or another SDK registered on the
+    /// shared command center. Passing the dictionary lookup straight
+    /// through did exactly that whenever no token was stored yet (the
+    /// first enable of each command, or any disable of a command that
+    /// was never enabled).
+    private func removeOwnTarget(id: String, from remoteCommand: MPRemoteCommand) {
+        guard let token = commandTargetPointers.removeValue(forKey: id) else { return }
+        remoteCommand.removeTarget(token)
     }
     
     private func enable(command: RemoteCommand) {

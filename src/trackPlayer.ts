@@ -777,11 +777,16 @@ export async function configureAudioCache(
 /**
  * Prefetch a URL into the cache without playing it.
  *
- * The URL is run through the active `cacheKeyTransform` (if any) before
- * being passed to native, so the key is consistent with playback.
+ * Native downloads from `url` itself and stores the bytes under the key
+ * the active `cacheKeyTransform` (if any) derives from it, so the entry
+ * is found again when a track with that URL plays.
+ *
+ * Rejects (`prefetch_failed`) when nothing could be cached: an HTTP error
+ * status, a download that ended early, or — on iOS — a response that is a
+ * streaming playlist or has no `Content-Length` (e.g. a live radio stream).
  */
 export async function prefetch(url: string): Promise<void> {
-  return TrackPlayer.prefetch(resolveCacheKey(url));
+  return TrackPlayer.prefetch(url, resolveCacheKey(url));
 }
 
 /**

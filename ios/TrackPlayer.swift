@@ -147,6 +147,11 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
 
     deinit {
         reset(resolve: { _ in }, reject: { _, _, _  in })
+        // The command center is process-wide and outlives this module (a
+        // JS reload deallocates it and builds a new one). Drop the targets
+        // this player registered so the next player's setup doesn't stack
+        // a second set on top of handlers that point at a dead instance.
+        player.remoteCommandController.removeAllTargets()
     }
 
     // MARK: - RCTEventEmitter
@@ -633,7 +638,10 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         // what `handleAudioPlayerCurrentItemChange` does when there's
         // no current item, and the JS hook reads a missing `track` as
         // "cleared". Idempotent if `clear()` did fire the event.
-        var body: [String: Any] = ["lastPosition": lastPosition]
+        var body: [String: Any] = [
+            "lastPosition": lastPosition,
+            "reason": CurrentItemChangeReason.playlistChanged.rawValue,
+        ]
         if lastIndex >= 0 {
             body["lastIndex"] = lastIndex
         }
@@ -785,7 +793,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
             resolve(NSNull())
             return
         }
-        var entries: [(index: Int, url: URL)] = []
+        var entries: [(index: Int, url: URL, cacheKey: String?)] = []
         for i in startIndex..<endIndex {
             guard let track = player.items[i] as? Track else { continue }
             // Live streams are endless — the preloader drives completion
@@ -812,7 +820,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
             // (`source / resource unavailable`). AVFoundation does its
             // own segment buffering for these anyway.
             if AudioCache.isStreamingManifest(url: url, trackType: track.type) { continue }
-            entries.append((index: i, url: url))
+            entries.append((index: i, url: url, cacheKey: track.cacheKey))
         }
         preloader.preload(tracks: entries)
         resolve(NSNull())
@@ -1173,13 +1181,19 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         index: Int?,
         lastItem: AudioItem?,
         lastIndex: Int?,
-        lastPosition: Double?
+        lastPosition: Double?,
+        reason: CurrentItemChangeReason
     ) {
 
         // Sleep timer endOfTrack countdown.
         if case .endOfTrack(let tracksRemaining, let fadeMs) = sleepTimerKind {
             // A new currentItem means the previous track ended/transitioned.
-            // We only count transitions where we had a previous item.
+            // We only count transitions where we had a previous item. A
+            // repeat-one loop (`reason == .repeatTrack`) arrives here too,
+            // with the same item before and after, so "stop at the end of
+            // this track" also stops a track that is set to repeat. The
+            // event is emitted just after the loop restarted playback, so
+            // the pause in `expireSleepTimer` wins over the replay.
             if lastItem != nil {
                 sleepTimerTracksElapsed += 1
                 if sleepTimerTracksElapsed >= tracksRemaining {
@@ -1231,6 +1245,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         if let track = (item as? Track)?.toObject() {
             a["track"] = track
         }
+        a["reason"] = reason.rawValue
         emit(event: EventType.PlaybackActiveTrackChanged, body: a)
     }
 
