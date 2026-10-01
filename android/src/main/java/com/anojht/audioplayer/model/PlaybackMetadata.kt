@@ -9,6 +9,7 @@ import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.id3.UrlLinkFrame
 import androidx.media3.container.MdtaMetadataEntry
+import com.anojht.audioplayer.utils.Cp1252
 
 @OptIn(UnstableApi::class)
 data class PlaybackMetadata(
@@ -85,22 +86,34 @@ data class PlaybackMetadata(
             for (i in 0 until metadata.length()) {
                 when (val entry = metadata[i]) {
                     is IcyHeaders -> {
-                        return PlaybackMetadata("icy-headers", title = entry.name, url = entry.url, genre = entry.genre)
+                        return PlaybackMetadata(
+                            "icy-headers",
+                            title = Cp1252.repair(entry.name),
+                            url = Cp1252.repair(entry.url),
+                            genre = Cp1252.repair(entry.genre)
+                        )
                     }
                     is IcyInfo -> {
+                        // Repair the whole StreamTitle once, before it is
+                        // split, so artist and title are decoded alike.
+                        val streamTitle = Cp1252.repair(entry.title)
                         val artist: String?
                         val title: String?
-                        val index =
-                            if (entry.title == null) -1 else entry.title!!.indexOf(" - ")
-                        if (index != -1) {
-                            artist = entry.title!!.substring(0, index)
-                            title = entry.title!!.substring(index + 3)
+                        val index = streamTitle?.indexOf(" - ") ?: -1
+                        if (streamTitle != null && index != -1) {
+                            artist = streamTitle.substring(0, index)
+                            title = streamTitle.substring(index + 3)
                         } else {
                             artist = null
-                            title = entry.title
+                            title = streamTitle
                         }
 
-                        return PlaybackMetadata("icy", title = title, url = entry.url, artist = artist)
+                        return PlaybackMetadata(
+                            "icy",
+                            title = title,
+                            url = Cp1252.repair(entry.url),
+                            artist = artist
+                        )
                     }
                 }
             }

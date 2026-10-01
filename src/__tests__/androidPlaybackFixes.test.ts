@@ -226,3 +226,123 @@ describe('Android calls made while setupPlayer binds', () => {
     expect(fn).not.toMatch(/await|runBlocking/);
   });
 });
+
+describe('Android Windows-1252 repair for stream metadata', () => {
+  const cp1252Kt = () => repoFile(ANDROID, 'audioplayer/utils/Cp1252.kt');
+
+  // Windows-1252 for bytes 0x80–0x9F; null = undefined byte, left as is.
+  const EXPECTED: (string | null)[] = [
+    '€',
+    null,
+    '‚',
+    'ƒ',
+    '„',
+    '…',
+    '†',
+    '‡',
+    'ˆ',
+    '‰',
+    'Š',
+    '‹',
+    'Œ',
+    null,
+    'Ž',
+    null,
+    null,
+    '‘',
+    '’',
+    '“',
+    '”',
+    '•',
+    '–',
+    '—',
+    '˜',
+    '™',
+    'š',
+    '›',
+    'œ',
+    null,
+    'ž',
+    'Ÿ',
+  ];
+
+  /** The 32 table entries, read from the Kotlin source. */
+  const kotlinTable = (): (string | null)[] => {
+    const body = cp1252Kt().match(/TABLE = charArrayOf\(([\s\S]*?)\n {4}\)/);
+    expect(body).not.toBeNull();
+    const entries = [...body![1]!.matchAll(/'\\u([0-9A-Fa-f]{4})'/g)].map((m) =>
+      String.fromCharCode(parseInt(m[1]!, 16))
+    );
+    return entries.map((c) => (c === '\u0000' ? null : c));
+  };
+
+  /** Same algorithm as Cp1252.repair, driven by the Kotlin table. */
+  const repair = (value: string, table: (string | null)[]): string => {
+    const chars = [...value];
+    if (chars.some((c) => c.charCodeAt(0) > 0xff)) return value;
+    const isC1 = (c: string) =>
+      c.charCodeAt(0) >= 0x80 && c.charCodeAt(0) <= 0x9f;
+    if (!chars.some(isC1)) return value;
+    return chars
+      .map((c) => (isC1(c) ? (table[c.charCodeAt(0) - 0x80] ?? c) : c))
+      .join('');
+  };
+
+  it('pins the Windows-1252 table for 0x80–0x9F', () => {
+    expect(kotlinTable()).toEqual(EXPECTED);
+  });
+
+  it('only remaps strings that look like a Latin-1 mis-decode', () => {
+    const fn = cp1252Kt().match(
+      /fun repair\(value: String\?\): String\?[\s\S]*?\n {4}\}/
+    );
+    expect(fn).not.toBeNull();
+    expect(fn![0]).toMatch(/if \(c > '\\u00FF'\) return value/);
+    expect(fn![0]).toMatch(/if \(!hasC1\) return value/);
+    expect(fn![0]).toMatch(/if \(mapped == '\\u0000'\) c else mapped/);
+  });
+
+  it('repairs typical station titles and leaves good text alone', () => {
+    const table = kotlinTable();
+    expect(repair('Don\u0092t Stop \u0096 Live', table)).toBe(
+      'Don’t Stop – Live'
+    );
+    expect(repair('\u0093Caf\u00e9\u0094 \u0080 5', table)).toBe('“Café” € 5');
+    // Undefined bytes stay put.
+    expect(repair('a\u0081b\u009dc', table)).toBe('a\u0081b\u009dc');
+    // Already-correct text (chars above U+00FF) is untouched, even with C1.
+    expect(repair('Don’t \u0096', table)).toBe('Don’t \u0096');
+    // Plain Latin-1 without C1 characters is untouched.
+    expect(repair('Café Müller', table)).toBe('Café Müller');
+    // Idempotent.
+    const once = repair('It\u0092s', table);
+    expect(repair(once, table)).toBe(once);
+  });
+
+  it('is applied wherever ICY and stream titles reach JS', () => {
+    const adapter = repoFile(ANDROID, 'audioplayer/model/MetadataAdapter.kt');
+    expect(adapter).toMatch(/Cp1252\.repair\(entry\.name\)/);
+    expect(adapter).toMatch(/Cp1252\.repair\(entry\.title\)/);
+    expect(adapter).toMatch(/Cp1252\.repair\(entry\.url\)/);
+    expect(adapter).toMatch(
+      /metadata\.title\?\.let \{ putString\("title", Cp1252\.repair\(/
+    );
+    expect(adapter).toMatch(
+      /metadata\.artist\?\.let \{ putString\("artist", Cp1252\.repair\(/
+    );
+
+    const playback = repoFile(ANDROID, 'audioplayer/model/PlaybackMetadata.kt');
+    const icy = playback.match(
+      /is IcyInfo -> \{[\s\S]*?return PlaybackMetadata/
+    );
+    expect(icy).not.toBeNull();
+    // Repaired before the " - " artist/title split.
+    expect(icy![0].indexOf('Cp1252.repair(entry.title)')).toBeLessThan(
+      icy![0].indexOf('indexOf(" - ")')
+    );
+
+    const svc = serviceKt();
+    expect(svc).toMatch(/Cp1252\.repair\(title\)/);
+    expect(svc).toMatch(/Cp1252\.repair\(common\.getString\("title"\)\)/);
+  });
+});

@@ -71,6 +71,7 @@ import com.anojht.audioplayer.module.MusicEvents.Companion.METADATA_PAYLOAD_KEY
 import com.anojht.audioplayer.utils.BundleUtils
 import com.anojht.audioplayer.utils.BundleUtils.setRating
 import com.anojht.audioplayer.utils.CoilBitmapLoader
+import com.anojht.audioplayer.utils.Cp1252
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.jstasks.HeadlessJsTaskConfig
 import com.google.common.collect.ImmutableList
@@ -1027,8 +1028,10 @@ class MusicService : HeadlessJsMediaService() {
      * update (title only) doesn't wipe an existing artist.
      */
     private fun PlaybackMetadata.toMergeBundle(): Bundle = Bundle().apply {
-        title?.takeIf { it.isNotEmpty() }?.let { putString("title", it) }
-        artist?.takeIf { it.isNotEmpty() }?.let { putString("artist", it) }
+        // Cp1252.repair is a no-op on text that is already decoded, so
+        // ID3 / Vorbis titles pass through unchanged.
+        Cp1252.repair(title)?.takeIf { it.isNotEmpty() }?.let { putString("title", it) }
+        Cp1252.repair(artist)?.takeIf { it.isNotEmpty() }?.let { putString("artist", it) }
         album?.takeIf { it.isNotEmpty() }?.let { putString("album", it) }
         genre?.takeIf { it.isNotEmpty() }?.let { putString("genre", it) }
         date?.takeIf { it.isNotEmpty() }?.let { putString("date", it) }
@@ -1042,8 +1045,8 @@ class MusicService : HeadlessJsMediaService() {
      * on both platforms.
      */
     private fun toMergeBundleFromCommon(common: Bundle): Bundle = Bundle().apply {
-        common.getString("title")?.takeIf { it.isNotEmpty() }?.let { putString("title", it) }
-        common.getString("artist")?.takeIf { it.isNotEmpty() }?.let { putString("artist", it) }
+        Cp1252.repair(common.getString("title"))?.takeIf { it.isNotEmpty() }?.let { putString("title", it) }
+        Cp1252.repair(common.getString("artist"))?.takeIf { it.isNotEmpty() }?.let { putString("artist", it) }
         common.getString("albumName")?.takeIf { it.isNotEmpty() }?.let { putString("album", it) }
         common.getString("genre")?.takeIf { it.isNotEmpty() }?.let { putString("genre", it) }
         common.getString("description")?.takeIf { it.isNotEmpty() }?.let { putString("description", it) }
