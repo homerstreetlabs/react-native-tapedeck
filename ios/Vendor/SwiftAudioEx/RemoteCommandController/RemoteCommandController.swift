@@ -21,6 +21,15 @@ public class RemoteCommandController {
     var commandTargetPointers: [String: Any] = [:]
     private var enabledCommands: [RemoteCommand] = []
 
+    /// [react-native-audio-player] The controller that most recently
+    /// enabled commands on the shared command center. Main queue only.
+    private static weak var commandOwner: RemoteCommandController?
+
+    /// [react-native-audio-player] Set while `removeAllTargets()` runs for
+    /// a controller that no longer owns the command center: its targets
+    /// are removed, but the enabled state belongs to the newer owner.
+    private var keepsEnabledState = false
+
     /**
      Create a new RemoteCommandController.
      
@@ -42,6 +51,7 @@ public class RemoteCommandController {
             }
 
             self.enabledCommands = commands
+            RemoteCommandController.commandOwner = self
             commands.forEach { self.enable(command: $0) }
             self.disable(commands: commandsToDisable)
         }
@@ -61,11 +71,21 @@ public class RemoteCommandController {
     /// `enable(commands:)`. Clearing `enabledCommands` makes the next
     /// `enable(commands:)` register again instead of matching the old
     /// list and returning early.
+    ///
+    /// The work is queued, so a newer controller may already have enabled
+    /// the same commands by the time it runs. In that case only this
+    /// controller's targets are removed and the commands stay enabled.
     public func removeAllTargets() {
         DispatchQueue.main.async {
             let commands = self.enabledCommands
             self.enabledCommands = []
+            let owner = RemoteCommandController.commandOwner
+            self.keepsEnabledState = owner != nil && owner !== self
             self.disable(commands: commands)
+            self.keepsEnabledState = false
+            if owner === self {
+                RemoteCommandController.commandOwner = nil
+            }
         }
     }
 
@@ -78,7 +98,9 @@ public class RemoteCommandController {
     
     private func disableCommand<Command: RemoteCommandProtocol>(_ command: Command) {
         let remoteCommand = center[keyPath: command.commandKeyPath]
-        remoteCommand.isEnabled = false
+        if !keepsEnabledState {
+            remoteCommand.isEnabled = false
+        }
         removeOwnTarget(id: command.id, from: remoteCommand)
     }
 
