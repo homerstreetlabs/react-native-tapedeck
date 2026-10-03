@@ -10,6 +10,7 @@ import { DeviceEventEmitter } from 'react-native';
 
 import type { Spec } from '../src/NativeTrackPlayer';
 import type {
+  ActiveTrackChangedReason,
   Track,
   UpdateOptions,
   PlaybackState,
@@ -197,11 +198,14 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     } else {
       this.playlist[this.currentIndex] = track;
     }
-    this.reportActiveTrack();
+    this.reportActiveTrack('playlistChanged');
     await super.load(track);
   }
 
-  protected onActiveTrackChanged(last?: ActiveTrack) {
+  protected onActiveTrackChanged(
+    last: ActiveTrack | undefined,
+    reason: ActiveTrackChangedReason
+  ) {
     this.emitter.emit(Event.PlaybackActiveTrackChanged, {
       lastTrack: last?.track,
       lastPosition: this.element?.currentTime ?? 0,
@@ -211,6 +215,7 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
         this.currentIndex === undefined
           ? undefined
           : this.playlist[this.currentIndex],
+      reason,
     });
   }
 
@@ -285,7 +290,7 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     await super.stop();
     this.playlist = queue;
     this.currentIndex = queue.length > 0 ? 0 : undefined;
-    this.reportActiveTrack();
+    this.reportActiveTrack('playlistChanged');
   }
 
   public async getActiveTrack(): Promise<Track | undefined> {
@@ -387,6 +392,9 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   public async setBrowseTree(_rootId: string) {}
   public async clearBrowseTree() {}
   public provideBrowseChildren(_requestId: number, _children: unknown[]) {}
+  public async getBrowseTreeInfo() {
+    return { hasPersistedTree: false };
+  }
 
   // CarPlay tabs (D2a) — CarPlay is iOS-only; on web this is a stored
   // no-op so cross-platform call sites don't need to platform-branch.

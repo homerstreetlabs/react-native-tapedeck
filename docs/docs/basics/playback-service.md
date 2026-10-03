@@ -36,6 +36,23 @@ export const PlaybackService = async function() {
 };
 ```
 
+## Async listeners
+
+A listener may be an `async` function, and the `PlayerEventListener<T>` type describes one:
+
+```ts
+import { Event, type PlayerEventListener } from 'react-native-audio-player';
+
+const onTrackChanged: PlayerEventListener<Event.PlaybackActiveTrackChanged> =
+  async (event) => {
+    await reportListen(event.lastTrack, event.lastPosition);
+  };
+
+TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, onTrackChanged);
+```
+
+If the returned promise rejects, the rejection is caught, so it never shows up as an unhandled promise rejection. In development it is logged as a warning that names the event. The player does not wait for the promise, and it does nothing to keep the app running until the promise settles. While audio is playing, the app keeps running in the background. After a pause in the background, the operating system may suspend the app before slow work finishes, so keep work done in background listeners short.
+
 ## Custom Media Controls Notification id & name
 
 react-native-audio-player is using media controls.

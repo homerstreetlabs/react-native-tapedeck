@@ -30,6 +30,25 @@ The new event also includes the full track objects for the newly active and last
 | lastPosition | `number` | The position of the previously active track in seconds.|
 | index | `number` \| `undefined` | The newly active track index or `undefined` if there is no longer an active track.|
 | track | `Track` \| `undefined` | The newly active track or `undefined` if there is no longer an active track.|
+| reason | `'auto'` \| `'seek'` \| `'repeat'` \| `'playlistChanged'` \| `undefined` | Why the active track changed. See below. The player always sets it; it is optional in the type only so hand-built payloads (for example test fixtures) can leave it out. |
+
+`lastIndex` / `lastTrack` describe the track that was active before this
+event, not the queue neighbour of the new track: after jumping from index 0
+to index 5 the event carries `lastIndex: 0`. If the previous track has since
+moved in the queue, `lastIndex` is its current position; if it was removed,
+`lastIndex` is the position it had and `lastTrack` is still set. Both are
+`undefined` when no track was active before this event, such as when the
+first track is added to an empty queue (including right after `reset()`).
+
+| `reason` | When | Notes |
+| -------- | ---- | ----- |
+| `auto` | The previous track finished and playback moved on by itself. | Includes moving to the next track in `RepeatMode.Queue`. |
+| `seek` | A skip or jump selected another track: `skip`, `skipToNext`, `skipToPrevious`, or a remote next / previous handled by your app. | |
+| `repeat` | A track playing with `RepeatMode.Track` looped back to its start, or a queue of one track looped with `RepeatMode.Queue`. | Fires once per loop. `index` equals `lastIndex`, `track` equals `lastTrack`, and `lastPosition` is roughly the track's duration. |
+| `playlistChanged` | The queue was edited, replaced or reset, or the active track was removed. | When the queue becomes empty, `index` and `track` are `undefined` while `lastIndex`, `lastTrack` and `lastPosition` still describe the track that was playing. The event is also re-sent with this reason when the player re-publishes the current track without a change, for example when a Cast session starts or ends; in that case `index` / `track` are the current track. |
+
+Code that only cares about a different track becoming active can ignore
+`reason === 'repeat'`.
 
 ### `PlaybackQueueEnded`
 Fired when the queue reaches the end.
@@ -178,6 +197,41 @@ event in the following situations:
 | paused    | `boolean` | On Android when `true` the player should pause playback, when `false` the player may resume playback. On iOS when `true` the playback was paused and when `false` the player may resume playback. |
 | permanent | `boolean` | Whether the interruption is permanent. On Android the player should stop playback.  |
 
+
+## Car browsing (Android Auto / CarPlay)
+
+### `BrowseChildrenRequested`
+Fired when Android Auto or CarPlay asks for the children of a browse-tree node.
+`TrackPlayer.setBrowseTree(rootId, resolver)` listens for this event and answers
+it with your resolver, so most apps never handle it directly.
+
+| Param     | Type     | Description |
+| --------- | -------- | ----------- |
+| parentId  | `string` | Node whose children are requested. `"search:<query>"` for searches. |
+| requestId | `number` | Correlates the answer with the request. |
+| query     | `string` | Raw search query, only for `"search:"` requests. |
+
+### `BrowseRefreshRequested`
+Fired when a car starts browsing the app: on Android when a media browser client
+(Android Auto) asks the browser service for its root, on iOS when a CarPlay
+interface controller connects. It fires at most once per connection, and only
+while the JS runtime is running.
+
+Refresh the content your resolver serves, then call `setBrowseTree` again with
+the same root id. Android Auto drops its cached lists and asks again; CarPlay
+keeps its navigation stack and updates the visible lists in place.
+
+```ts
+TrackPlayer.addEventListener(Event.BrowseRefreshRequested, async ({ platform }) => {
+  await refreshLibrary();
+  await TrackPlayer.setBrowseTree('root', resolveBrowse);
+});
+```
+
+| Param    | Type                   | Description |
+| -------- | ---------------------- | ----------- |
+| platform | `'android'` \| `'ios'` | Platform whose car surface started browsing. |
+| package  | `string`               | Android only. Package of the connecting browser client, e.g. `com.google.android.projection.gearhead`. |
 
 ## Metadata
 

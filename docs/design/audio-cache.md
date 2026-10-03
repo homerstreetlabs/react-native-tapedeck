@@ -68,8 +68,12 @@ lookup.
 
 The transform runs **JS-side** because TurboModules cannot serialize a JS
 function across the bridge. We apply it in `src/trackPlayer.ts` before every
-call to native (`prefetch`, `evictFromCache`). The transformed key is the
-only thing native ever sees.
+call to native (`prefetch`, `evictFromCache`). `evictFromCache` sends only
+the key. `prefetch` sends both the original URL and the key: native
+downloads from the URL and stores the bytes under the key. (The key is
+usually not fetchable — a transform that strips a signature produces a URL
+the server rejects.) The preloader uses the track's `cacheKey` too, so
+bytes warmed by `preloadNext` are found again at playback.
 
 **Worked example — consumer app's signed URL pattern:**
 
@@ -166,8 +170,48 @@ each segment, with awareness of bitrate selection and segment expiry.
   `AVURLAsset` path); it just isn't cached. Apps that need HLS caching on
   iOS should track v2 of this feature.
 
-Detection is by extension: `.m3u8` → HLS bypass; `.mpd` → DASH bypass.
-Anything else goes through the resource loader delegate.
+Detection is by the track's declared `type` (`hls` / `dash` /
+`smoothstreaming`) first, then by extension: `.m3u8` / `.m3u` → HLS
+bypass; `.mpd` → DASH bypass. Anything else goes through the resource
+loader delegate.
+
+### Responses the cache can't serve (iOS)
+
+The URL is only a hint. The resource loader also checks the upstream
+response before any of its body reaches AVFoundation:
+
+| Response | Behaviour |
+|---|---|
+| Non-2xx status | Every pending loading request fails with an `AudioCache` error whose code is the HTTP status. Nothing is cached; a later request retries. |
+| Playlist / manifest MIME (`application/vnd.apple.mpegurl`, `application/x-mpegurl`, `audio/mpegurl`, `application/dash+xml`, …) | Not servable through the cache. During playback the item is replaced with a plain, uncached one and the key is skipped for the rest of the session. A preload of it fails (`preload-failed`). |
+| No `Content-Length` (Icecast / Shoutcast live streams, chunked responses) | Same as a manifest: completeness can't be verified, so it is never cached, and playback falls back to an uncached item. |
+
+The fallback costs one extra request. Declaring the track's `type`
+(`hls` / `dash`) or `isLiveStream: true` skips the cache path up front.
+
+`prefetch(url)` applies the same checks as soon as the response headers
+arrive, before downloading the body: a non-2xx status, a playlist MIME
+type or a missing `Content-Length` cancels the request and the promise
+rejects with `prefetch_failed` and a message naming the reason. (So
+prefetching an Icecast URL fails immediately instead of downloading
+forever.) A body that ends before its `Content-Length` also rejects, and
+nothing is cached. URLs that look like a manifest by extension still
+resolve without fetching anything, as before.
+
+On Android, `prefetch(url)` rejects with `prefetch_failed` when the
+response has no `Content-Length`. The download is cancelled as soon as its
+first bytes arrive, and the partial entry is removed. A non-2xx status
+also rejects. Android does not check the MIME type.
+
+### Only complete downloads are committed (iOS)
+
+Bytes are staged in a `<uuid>.part` file next to the cache entries and
+served to AVPlayer from there, so memory use doesn't grow with the asset.
+The staged file is moved into the cache only when the body delivered
+exactly the response's `Content-Length`. A transport error or an early
+end fails the pending requests and deletes the partial file; the next
+request starts the download again. Each loading request is finished as
+soon as its own byte range has been delivered.
 
 ## 5. Eviction policy
 
@@ -204,8 +248,9 @@ it's there for tests and debugging.
 
 | Failure | Behaviour |
 |---|---|
-| Disk full mid-write | Delete the partial file. Decrement bytes-used. Surface a one-time native log. Playback continues from the network (no re-download attempt this session). |
-| App killed mid-write | The partial file is left on disk. On next launch, the manifest reconciler sees a file with no manifest entry, deletes it. (iOS only — Android's `SimpleCache` handles this internally via its own ledger.) |
+| Disk full mid-write | iOS: the bytes staged so far move to memory and the partial file is deleted. Playback continues; the entry is not cached. |
+| Download ends early or errors | iOS: pending requests fail, the partial file is deleted, nothing is committed. The next request restarts the download. |
+| App killed mid-write | The partial file is left on disk. On a later `configureAudioCache`, the reconciler deletes `.part` files older than an hour. (iOS only — Android's `SimpleCache` handles this internally via its own ledger.) |
 | OS purge of `Library/Caches` | iOS-only. The manifest reconciler sees missing files on next launch and rebuilds an empty manifest. No crash. |
 | Manifest corrupt on launch | iOS-only. Treat as cold cache; rename the corrupt manifest to `manifest.json.bak` and start fresh. |
 | `clearCache()` called during write | Pending write completes against a temp file; the final `rename` to the cache dir fails silently after the dir is gone. Caller is supposed to wait for `clearCache()` to resolve before issuing more writes. |

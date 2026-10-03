@@ -12,6 +12,7 @@ import androidx.media3.extractor.metadata.id3.ChapterFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.id3.UrlLinkFrame
 import androidx.media3.container.MdtaMetadataEntry
+import com.anojht.audioplayer.utils.Cp1252
 import timber.log.Timber
 
 sealed class MetadataAdapter {
@@ -71,11 +72,13 @@ sealed class MetadataAdapter {
                         }
 
                         is IcyHeaders -> {
-                            putString("title", entry.name)
-                            putString("genre", entry.genre)
+                            val name = Cp1252.repair(entry.name)
+                            val genre = Cp1252.repair(entry.genre)
+                            putString("title", name)
+                            putString("genre", genre)
 
                             rawEntries.add(Bundle().apply {
-                                putString("value", entry.name)
+                                putString("value", name)
                                 putString("commonKey", "title")
                                 putString("key", "StreamTitle")
                                 putString("keySpace", "icy")
@@ -83,14 +86,14 @@ sealed class MetadataAdapter {
                             })
 
                             rawEntries.add(Bundle().apply {
-                                putString("value", entry.url)
+                                putString("value", Cp1252.repair(entry.url))
                                 putString("key", "StreamURL")
                                 putString("keySpace", "icy")
                                 putString("time", "-1")
                             })
 
                             rawEntries.add(Bundle().apply {
-                                putString("value", entry.genre)
+                                putString("value", genre)
                                 putString("commonKey", "genre")
                                 putString("key", "StreamGenre")
                                 putString("keySpace", "icy")
@@ -99,17 +102,18 @@ sealed class MetadataAdapter {
                         }
 
                         is IcyInfo -> {
-                            putString("title", entry.title)
+                            val title = Cp1252.repair(entry.title)
+                            putString("title", title)
 
                             rawEntries.add(Bundle().apply {
-                                putString("value", entry.url)
+                                putString("value", Cp1252.repair(entry.url))
                                 putString("key", "StreamURL")
                                 putString("keySpace", "icy")
                                 putString("time", "-1")
                             })
 
                             rawEntries.add(Bundle().apply {
-                                putString("value", entry.title)
+                                putString("value", title)
                                 putString("commonKey", "title")
                                 putString("key", "StreamTitle")
                                 putString("keySpace", "icy")
@@ -195,8 +199,10 @@ sealed class MetadataAdapter {
 
         fun fromMediaMetadata(metadata: MediaMetadata): Bundle {
             return Bundle().apply {
-                metadata.title?.let { putString("title", it.toString()) }
-                metadata.artist?.let { putString("artist", it.toString()) }
+                // Media3 fills title from ICY StreamTitle and station from
+                // the icy-name header, so they can carry the same mis-decode.
+                metadata.title?.let { putString("title", Cp1252.repair(it.toString())) }
+                metadata.artist?.let { putString("artist", Cp1252.repair(it.toString())) }
                 metadata.albumTitle?.let { putString("albumName", it.toString()) }
                 metadata.subtitle?.let { putString("subtitle", it.toString()) }
                 metadata.description?.let { putString("description", it.toString()) }
@@ -206,7 +212,7 @@ sealed class MetadataAdapter {
                 metadata.conductor?.let { putString("conductor", it.toString()) }
                 metadata.genre?.let { putString("genre", it.toString()) }
                 metadata.compilation?.let { putString("compilation", it.toString()) }
-                metadata.station?.let { putString("station", it.toString()) }
+                metadata.station?.let { putString("station", Cp1252.repair(it.toString())) }
                 metadata.mediaType?.let { putInt("mediaType", it) }
 
                 // This is how SwiftAudioEx outputs it in the metadata dictionary

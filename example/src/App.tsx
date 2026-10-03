@@ -22,6 +22,7 @@ import BottomSheet from '@gorhom/bottom-sheet';
 
 import {
   AirPlayDemo,
+  BrowseDemo,
   Button,
   CastPanel,
   OptionSheet,
@@ -31,6 +32,7 @@ import {
   PreloadDemo,
   Progress,
   SleepTimerDemo,
+  TrackChangeReason,
   Spacer,
   TrackInfo,
 } from './components';
@@ -83,6 +85,12 @@ const Inner: React.FC = () => {
     sleepSheetRef.current?.snapToIndex(0);
   }, [sleepSheetRef]);
 
+  const carSheetRef = useRef<BottomSheet>(null);
+  const carSheetSnapPoints = useMemo(() => ['65%'], []);
+  const handleCarPress = useCallback(() => {
+    carSheetRef.current?.snapToIndex(0);
+  }, [carSheetRef]);
+
   useEffect(() => {
     function deepLinkHandler(data: { url: string }) {
       console.log('deepLinkHandler', data.url);
@@ -116,8 +124,10 @@ const Inner: React.FC = () => {
           <Button title="Actions" onPress={handleActionsPress} type="primary" />
           <Button title="Cache" onPress={handleCachePress} type="primary" />
           <Button title="Sleep" onPress={handleSleepPress} type="primary" />
+          <Button title="Car" onPress={handleCarPress} type="primary" />
         </View>
         <TrackInfo track={track} />
+        <TrackChangeReason />
         <Progress live={track?.isLiveStream} />
         <Spacer />
         <PlayerControls />
@@ -168,6 +178,16 @@ const Inner: React.FC = () => {
       >
         <SleepTimerDemo />
       </BottomSheet>
+      <BottomSheet
+        index={-1}
+        ref={carSheetRef}
+        enablePanDownToClose={true}
+        snapPoints={carSheetSnapPoints}
+        handleIndicatorStyle={styles.sheetHandle}
+        backgroundStyle={styles.sheetBackgroundContainer}
+      >
+        <BrowseDemo />
+      </BottomSheet>
     </SafeAreaView>
   );
 };
@@ -188,7 +208,8 @@ const styles = StyleSheet.create({
   topBarContainer: {
     width: '100%',
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
   },
   sheetBackgroundContainer: {
     backgroundColor: '#181818',
@@ -211,8 +232,8 @@ function useSetupPlayer() {
       if (queue.length <= 0) {
         await QueueInitialTracksService();
       }
-      // D1a demo: register a browse tree so Android Auto / DHU can list
-      // the example categories. No-op on iOS/web until D2 (CarPlay) lands.
+      // Register a browse tree so Android Auto and CarPlay can list the
+      // example categories. The Car sheet republishes it on request.
       try {
         await RegisterBrowseTreeDemo();
       } catch {

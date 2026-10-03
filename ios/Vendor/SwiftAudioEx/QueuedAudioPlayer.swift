@@ -16,6 +16,23 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
     fileprivate var lastIndex: Int = -1
     fileprivate var lastItem: AudioItem? = nil
 
+    /// [react-native-audio-player] The reason the next `event.currentItem`
+    /// emission reports. Set right before a queue operation that may change
+    /// the current item (see `withChangeReason`), consumed by
+    /// `onCurrentItemChanged`, and otherwise `.playlistChanged` — which
+    /// covers add, load, remove, move and clear.
+    fileprivate var pendingChangeReason: CurrentItemChangeReason = .playlistChanged
+
+    /// Runs `body` with `reason` as the pending change reason and restores
+    /// the default afterwards, so a reason can't leak into a later event
+    /// when `body` turns out not to change the current item (e.g. `next()`
+    /// on the last item).
+    private func withChangeReason<T>(_ reason: CurrentItemChangeReason, _ body: () throws -> T) rethrows -> T {
+        pendingChangeReason = reason
+        defer { pendingChangeReason = .playlistChanged }
+        return try body()
+    }
+
     public override init(nowPlayingInfoController: NowPlayingInfoControllerProtocol = NowPlayingInfoController(), remoteCommandController: RemoteCommandController = RemoteCommandController()) {
         super.init(nowPlayingInfoController: nowPlayingInfoController, remoteCommandController: remoteCommandController)
         queue.delegate = self
@@ -107,7 +124,7 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
     public func next() {
         let lastIndex = currentIndex
         let playbackWasActive = wrapper.playbackActive;
-        _ = queue.next(wrap: repeatMode == .queue)
+        _ = withChangeReason(.seek) { queue.next(wrap: repeatMode == .queue) }
         if (playbackWasActive && lastIndex != currentIndex || repeatMode == .queue) {
             event.playbackEnd.emit(data: .skippedToNext)
         }
@@ -119,7 +136,7 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
     public func previous() {
         let lastIndex = currentIndex
         let playbackWasActive = wrapper.playbackActive;
-        _ = queue.previous(wrap: repeatMode == .queue)
+        _ = withChangeReason(.seek) { queue.previous(wrap: repeatMode == .queue) }
         if (playbackWasActive && lastIndex != currentIndex || repeatMode == .queue) {
             event.playbackEnd.emit(data: .skippedToPrevious)
         }
@@ -148,7 +165,7 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
             if (index == currentIndex) {
                 seek(to: 0)
             } else {
-                _ = try queue.jump(to: index)
+                _ = try withChangeReason(.seek) { try queue.jump(to: index) }
             }
             event.playbackEnd.emit(data: .jumpedToIndex)
         }
@@ -190,22 +207,66 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
         event.playbackEnd.emit(data: .playedUntilEnd)
         if (repeatMode == .track) {
             self.pause()
+            let endedIndex = currentIndex
+            let endedDuration = duration
+            let endPosition = endedDuration.isFinite && endedDuration > 0 ? endedDuration : currentTime
 
             // quick workaround for race condition - schedule a call after 2 frames
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.016 * 2) { [weak self] in self?.replay() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.016 * 2) { [weak self] in
+                guard let self = self else { return }
+                self.replay()
+                // Emitted after `replay()` so that a listener reacting to
+                // the loop (a sleep timer set to stop at the end of the
+                // track pauses here) acts after playback restarted, not
+                // before it is overridden by the replay. Skipped if the
+                // queue moved on during the delay.
+                if self.currentIndex == endedIndex {
+                    self.emitRepeat(lastPosition: endPosition)
+                }
+            }
         } else if (repeatMode == .queue) {
-            _ = queue.next(wrap: true)
+            // A one-item queue wraps onto the item that just ended, which
+            // replays it without a current-item change. Report that as a
+            // loop, the same as `RepeatMode.track`.
+            let loopsOntoItself = items.count == 1
+            let endedDuration = duration
+            let endPosition = endedDuration.isFinite && endedDuration > 0 ? endedDuration : currentTime
+            _ = withChangeReason(.auto) { queue.next(wrap: true) }
+            if loopsOntoItself && items.count == 1 {
+                emitRepeat(lastPosition: endPosition)
+            }
         } else if (currentIndex != items.count - 1) {
-            _ = queue.next(wrap: false)
+            _ = withChangeReason(.auto) { queue.next(wrap: false) }
         } else {
             wrapper.state = .ended
         }
+    }
+
+    /// [react-native-audio-player] Reports a repeat-one loop as a
+    /// current-item change: same item and index before and after, with
+    /// `lastPosition` where the item ended.
+    private func emitRepeat(lastPosition: Double) {
+        let index: Int? = currentIndex == -1 ? nil : currentIndex
+        event.currentItem.emit(
+            data: (
+                item: currentItem,
+                index: index,
+                lastItem: currentItem,
+                lastIndex: index,
+                lastPosition: lastPosition,
+                reason: .repeatTrack
+            )
+        )
     }
 
     // MARK: - QueueManagerDelegate
 
     func onCurrentItemChanged() {
         let lastPosition = currentTime;
+        // Consume the reason so a second change in the same operation (or
+        // any later one) can't report it again.
+        let reason = pendingChangeReason
+        pendingChangeReason = .playlistChanged
         if let currentItem = currentItem {
             super.load(item: currentItem)
         } else {
@@ -217,7 +278,8 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
                 index: currentIndex == -1 ? nil : currentIndex,
                 lastItem: lastItem,
                 lastIndex: lastIndex == -1 ? nil : lastIndex,
-                lastPosition: lastPosition
+                lastPosition: lastPosition,
+                reason: reason
             )
         )
         lastItem = currentItem

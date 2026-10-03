@@ -1,0 +1,285 @@
+// Source-level pins for a batch of iOS playback fixes.
+//
+// The behaviour lives in Swift, which this suite cannot compile or run.
+// Following the convention of `iosNextPreviousCommandsSkip.test.ts`,
+// these assert on the source so a later refactor that drops one of the
+// guards fails loudly here rather than silently on a device.
+
+import * as fs from 'fs';
+import * as path from 'path';
+
+const repoFile = (...parts: string[]) =>
+  fs.readFileSync(path.join(__dirname, '..', '..', ...parts), 'utf8');
+
+describe('remote command targets', () => {
+  const controller = repoFile(
+    'ios/Vendor/SwiftAudioEx/RemoteCommandController/RemoteCommandController.swift'
+  );
+
+  it('never passes an optional token to removeTarget', () => {
+    // `removeTarget(nil)` clears every target on the shared command,
+    // including ones the host app registered.
+    expect(controller).not.toMatch(/removeTarget\(commandTargetPointers\[/);
+    expect(controller).toMatch(
+      /guard let token = commandTargetPointers\.removeValue\(forKey: id\) else \{ return \}/
+    );
+    expect(controller).toMatch(/remoteCommand\.removeTarget\(token\)/);
+  });
+
+  it('removes its own targets on teardown and re-registers afterwards', () => {
+    const fn = controller.match(
+      /public func removeAllTargets\(\)[\s\S]*?\n {4}\}/m
+    );
+    expect(fn).not.toBeNull();
+    // Clearing the list is what lets the next enable() re-register.
+    expect(fn![0]).toMatch(/self\.enabledCommands = \[\]/);
+    expect(fn![0]).toMatch(/self\.disable\(commands: commands\)/);
+
+    const tp = repoFile('ios', 'TrackPlayer.swift');
+    const deinit = tp.match(/deinit \{[\s\S]*?\n {4}\}/m);
+    expect(deinit).not.toBeNull();
+    expect(deinit![0]).toMatch(
+      /player\.remoteCommandController\.removeAllTargets\(\)/
+    );
+  });
+});
+
+describe('caching resource loader', () => {
+  const loader = repoFile(
+    'ios/Support/AudioCache/CachingResourceLoaderDelegate.swift'
+  );
+  const cache = repoFile('ios/Support/AudioCache/AudioCache.swift');
+  const cpc = repoFile('ios/Support/AudioCache/CachePlaybackController.swift');
+
+  it('rejects non-2xx, manifest and length-less responses before use', () => {
+    expect(cache).toMatch(/static func validate\(response: URLResponse\)/);
+    expect(cache).toMatch(/!\(200\.\.\.299\)\.contains\(http\.statusCode\)/);
+    expect(cache).toMatch(/"application\/vnd\.apple\.mpegurl"/);
+    expect(cache).toMatch(/"application\/dash\+xml"/);
+    expect(cache).toMatch(/response\.expectedContentLength <= 0/);
+    expect(loader).toMatch(
+      /if let error = AudioCache\.validate\(response: response\) \{\s*completionHandler\(\.cancel\)/
+    );
+  });
+
+  it('commits only a download that matched its Content-Length', () => {
+    expect(loader).toMatch(
+      /guard contentLength > 0, bytesStaged == contentLength else \{/
+    );
+    expect(loader).toMatch(/incompleteDownloadErrorCode/);
+  });
+
+  it('finishes each request once its own range is delivered', () => {
+    expect(loader).toMatch(/private func processPendingRequests\(\)/);
+    expect(loader).toMatch(/requestsAllDataToEndOfResource/);
+    // Never respond past the requested range.
+    expect(loader).toMatch(
+      /let limit = min\(end \?\? bytesStaged, bytesStaged\)/
+    );
+    // Bytes are served from the staging file, not an ever-growing buffer.
+    expect(loader).not.toMatch(/receivedData/);
+  });
+
+  it('propagates errors and resets the task so a later request restarts', () => {
+    const fail = loader.match(
+      /private func failAll\(with error: Error\)[\s\S]*?\n {4}\}/m
+    );
+    expect(fail).not.toBeNull();
+    expect(fail![0]).toMatch(/finishLoading\(with: error\)/);
+    expect(fail![0]).toMatch(/stopUpstream\(\)/);
+    const stop = loader.match(/private func stopUpstream\(\)[\s\S]*?\n {4}\}/m);
+    expect(stop).not.toBeNull();
+    expect(stop![0]).toMatch(/dataTask = nil/);
+    expect(stop![0]).toMatch(/invalidateAndCancel\(\)/);
+    expect(loader).toMatch(/finishTasksAndInvalidate\(\)/);
+  });
+
+  it('ties the delegate to its asset and cancels it on teardown', () => {
+    expect(loader).toMatch(/func attach\(to asset: AVURLAsset/);
+    expect(loader).toMatch(/objc_setAssociatedObject/);
+    const preloader = repoFile('ios/Support/Preloader.swift');
+    const tearDown = preloader.match(
+      /private func tearDown\(slot: Slot\)[\s\S]*?\n {4}\}/m
+    );
+    expect(tearDown).not.toBeNull();
+    expect(tearDown![0]).toMatch(/slot\.loaderDelegate\?\.cancel\(\)/);
+    expect(cpc).toMatch(/delegate\.attach\(to: asset/);
+    expect(cpc).not.toMatch(/delegates\[key\] = delegate/);
+  });
+
+  it('declares a UTI, not a MIME type, as the content type', () => {
+    expect(loader).not.toMatch(/"audio\/mpeg"/);
+    expect(loader).toMatch(/UTType\(mimeType: mime\)/);
+    expect(loader).toMatch(/import UniformTypeIdentifiers/);
+  });
+
+  it('falls back to an uncached item for unsupported upstreams', () => {
+    expect(cpc).toMatch(/delegate\.onUnsupportedResponse = \{/);
+    expect(cpc).toMatch(/private func playUncached\(/);
+  });
+});
+
+describe('cache failures and clearing', () => {
+  it('reports a swapped-in item whose asset fails to load', () => {
+    // Without it, an HTTP error behind the cache left the player
+    // buffering with no error.
+    const wrapper = repoFile(
+      'ios/Vendor/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift'
+    );
+    const fn = wrapper.match(
+      /func replaceCurrentItem\(with item: AVPlayerItem\) \{[\s\S]*?\n {4}\}\n/
+    );
+    expect(fn).not.toBeNull();
+    expect(fn![0]).toMatch(
+      /loadValuesAsynchronously\(forKeys: \["playable"\]\)/
+    );
+    expect(fn![0]).toMatch(/self\.asset === swappedAsset/);
+    expect(fn![0]).toMatch(/self\.playbackFailed\(/);
+  });
+
+  it('clears the default directory before the cache is configured', () => {
+    const cache = repoFile('ios/Support/AudioCache/AudioCache.swift');
+    const fn = cache.match(/public func clear\(\) \{[\s\S]*?\n {4}\}\n/);
+    expect(fn).not.toBeNull();
+    expect(fn![0]).toMatch(
+      /let dir = self\.directory \?\? AudioCache\.defaultDirectory\(\)/
+    );
+    expect(fn![0]).not.toMatch(/guard let dir = self\.directory/);
+  });
+});
+
+describe('cache keys', () => {
+  it('the preloader keys the cache like playback does', () => {
+    const preloader = repoFile('ios/Support/Preloader.swift');
+    expect(preloader).toMatch(/let key = cacheKey \?\? url\.absoluteString/);
+    const tp = repoFile('ios', 'TrackPlayer.swift');
+    expect(tp).toMatch(
+      /entries\.append\(\(index: i, url: url, cacheKey: track\.cacheKey\)\)/
+    );
+    const cpc = repoFile(
+      'ios/Support/AudioCache/CachePlaybackController.swift'
+    );
+    expect(cpc).toMatch(
+      /\(item as\? Track\)\?\.cacheKey \?\? url\.absoluteString/
+    );
+  });
+
+  it('prefetch downloads the real URL and stores it under the key', () => {
+    const ts = repoFile('src', 'trackPlayer.ts');
+    expect(ts).toMatch(/TrackPlayer\.prefetch\(url, resolveCacheKey\(url\)\)/);
+    const mm = repoFile('ios', 'TrackPlayer.mm');
+    expect(mm).toMatch(/prefetchWithUrl:url cacheKey:cacheKey completion:/);
+    const cache = repoFile('ios/Support/AudioCache/AudioCache.swift');
+    expect(cache).toMatch(
+      /public func prefetch\(url urlString: String, cacheKey: String\?/
+    );
+  });
+});
+
+describe('prefetch and preload of live streams', () => {
+  const cache = repoFile('ios/Support/AudioCache/AudioCache.swift');
+
+  it('checks the prefetch response before downloading the body', () => {
+    // A download task only reports once the body is complete, which for
+    // an Icecast stream is never.
+    expect(cache).not.toMatch(/URLSession\.shared\.downloadTask/);
+    const download = cache.match(
+      /private final class PrefetchDownload[\s\S]*?\n\}/m
+    );
+    expect(download).not.toBeNull();
+    expect(download![0]).toMatch(
+      /if let error = AudioCache\.validate\(response: response\) \{[\s\S]*?completionHandler\(\.cancel\)/
+    );
+    expect(download![0]).toMatch(
+      /expectedLength > 0 && bytesWritten == expectedLength/
+    );
+    expect(download![0]).toMatch(/finishTasksAndInvalidate\(\)/);
+  });
+
+  it('preloadNext skips live and manifest items', () => {
+    const tp = repoFile('ios', 'TrackPlayer.swift');
+    const fn = tp.match(/public func preloadNext\([\s\S]*?\n {4}\}/m);
+    expect(fn).not.toBeNull();
+    expect(fn![0]).toMatch(/if track\.isLiveStream == true \{ continue \}/);
+    expect(fn![0]).toMatch(/AudioCache\.isStreamingManifest\(url: url/);
+  });
+});
+
+describe('active track change reason', () => {
+  const queued = repoFile('ios/Vendor/SwiftAudioEx/QueuedAudioPlayer.swift');
+  const event = repoFile('ios/Vendor/SwiftAudioEx/Event.swift');
+  const tp = repoFile('ios', 'TrackPlayer.swift');
+
+  it('maps native reasons onto the JS strings', () => {
+    expect(event).toMatch(/public enum CurrentItemChangeReason: String/);
+    expect(event).toMatch(/case repeatTrack = "repeat"/);
+    expect(event).toMatch(/case playlistChanged/);
+    expect(event).toMatch(/reason: CurrentItemChangeReason\n {4}\)/);
+  });
+
+  it('sets the reason before the queue mutation and resets it', () => {
+    const helper = queued.match(
+      /private func withChangeReason<T>[\s\S]*?\n {4}\}/m
+    );
+    expect(helper).not.toBeNull();
+    expect(helper![0]).toMatch(
+      /defer \{ pendingChangeReason = \.playlistChanged \}/
+    );
+    // Skips and jumps are `seek`; an item playing to its end is `auto`.
+    expect(queued).toMatch(
+      /withChangeReason\(\.seek\) \{ queue\.next\(wrap: repeatMode == \.queue\) \}/
+    );
+    expect(queued).toMatch(
+      /withChangeReason\(\.seek\) \{ queue\.previous\(wrap: repeatMode == \.queue\) \}/
+    );
+    expect(queued).toMatch(
+      /withChangeReason\(\.seek\) \{ try queue\.jump\(to: index\) \}/
+    );
+    expect(queued).toMatch(
+      /withChangeReason\(\.auto\) \{ queue\.next\(wrap: true\) \}/
+    );
+    expect(queued).toMatch(
+      /withChangeReason\(\.auto\) \{ queue\.next\(wrap: false\) \}/
+    );
+    // Consumed on emit so it can't leak into a later event.
+    const changed = queued.match(
+      /func onCurrentItemChanged\(\)[\s\S]*?\n {4}\}/m
+    );
+    expect(changed).not.toBeNull();
+    expect(changed![0]).toMatch(
+      /let reason = pendingChangeReason\s*pendingChangeReason = \.playlistChanged/
+    );
+  });
+
+  it('reports a repeat-one loop after the replay', () => {
+    const end = queued.match(
+      /override func AVWrapperItemDidPlayToEndTime\(\)[\s\S]*?\n {4}\}/m
+    );
+    expect(end).not.toBeNull();
+    expect(end![0]).toMatch(
+      /self\.replay\(\)[\s\S]*self\.emitRepeat\(lastPosition: endPosition\)/
+    );
+    expect(queued).toMatch(/lastItem: currentItem,\s*lastIndex: index,/);
+    expect(queued).toMatch(/reason: \.repeatTrack/);
+  });
+
+  it('forwards the reason to JS, including from reset()', () => {
+    expect(tp).toMatch(/a\["reason"\] = reason\.rawValue/);
+    const reset = tp.match(/public func reset\([\s\S]*?\n {4}\}/m);
+    expect(reset).not.toBeNull();
+    expect(reset![0]).toMatch(
+      /"reason": CurrentItemChangeReason\.playlistChanged\.rawValue/
+    );
+  });
+
+  it('item swap-in controllers ignore repeat loops', () => {
+    for (const file of [
+      'ios/Support/PreloadSwapInController.swift',
+      'ios/Support/AudioCache/CachePlaybackController.swift',
+    ]) {
+      expect(repoFile(file)).toMatch(
+        /if data\.reason == \.repeatTrack \{ return \}/
+      );
+    }
+  });
+});

@@ -415,6 +415,21 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         avPlayer.replaceCurrentItem(with: item)
         startObservingAVPlayer(item: item)
         applyAVPlayerRate()
+
+        // The cold load reports an asset that fails to load, and this
+        // item skipped it. Without the check, a swapped-in asset that
+        // fails (an HTTP error behind the cache) leaves the player
+        // buffering with no error.
+        let swappedAsset = item.asset
+        swappedAsset.loadValuesAsynchronously(forKeys: ["playable"]) { [weak self] in
+            DispatchQueue.main.async {
+                guard let self = self, self.asset === swappedAsset else { return }
+                var error: NSError?
+                if swappedAsset.statusOfValue(forKey: "playable", error: &error) == .failed {
+                    self.playbackFailed(error: AudioPlayerError.PlaybackError.failedToLoadKeyValue)
+                }
+            }
+        }
     }
 
     // MARK: - Util

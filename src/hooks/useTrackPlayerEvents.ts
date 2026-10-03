@@ -11,7 +11,9 @@ import type { EventPayloadByEventWithType } from '../interfaces';
  */
 export const useTrackPlayerEvents = <
   T extends Event[],
-  H extends (data: EventPayloadByEventWithType[T[number]]) => void,
+  H extends (
+    data: EventPayloadByEventWithType[T[number]]
+  ) => void | Promise<void>,
 >(
   events: T,
   handler: H
@@ -37,10 +39,10 @@ export const useTrackPlayerEvents = <
     }
 
     const subs = events.map((type) =>
-      addEventListener(type, (payload) => {
+      addEventListener(type, (payload) =>
         // @ts-expect-error - we know the type is correct
-        savedHandler.current({ ...payload, type });
-      })
+        savedHandler.current({ ...payload, type })
+      )
     );
 
     return () => subs.forEach((sub) => sub.remove());

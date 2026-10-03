@@ -1,5 +1,68 @@
 # Changelog
 
+## 8.0.0 (unreleased)
+
+Two runtime behaviours change for existing callers, and Android now has to be compiled against API level 36, which is why this is a major version. The rest of the release adds async listeners, a reason on track changes and cold-start car browsing, and fixes defects across iOS, Android and web.
+
+### Breaking changes
+
+**`PlaybackActiveTrackChanged` fires on every repeat-one loop.** On all platforms, each loop of a track playing with `RepeatMode.Track` now fires the event with `reason: 'repeat'`, with the same track as `track` and `lastTrack`. A queue of one track looping with `RepeatMode.Queue` fires the same way. Before, iOS, Android and web fired nothing on a loop. If a listener treats every event as a new track, for example for play counts, check `event.reason`.
+
+**An end-of-track sleep timer counts a repeat-one loop as the end of the track.** A timer armed on a repeating track used to never fire. It now pauses at the end of the current loop.
+
+**Android requires `compileSdkVersion` 36.** media3 is upgraded from 1.8.0 to 1.11.1, whose libraries require it. React Native 0.83 apps already compile against 36. The library's own default `TrackPlayer_compileSdkVersion` is raised from 35 to 36.
+
+### Added
+
+- `reason` on `PlaybackActiveTrackChanged`: `auto` when the previous track finished and playback moved on, `seek` for a skip or jump, `repeat` for a loop, and `playlistChanged` when the queue was edited, replaced or reset. The field is optional in the type, so hand-built payloads still compile. The `ActiveTrackChangedReason` type is exported.
+- `PlayerEventListener<T>`, the listener type `addEventListener` takes. Listeners may be `async`. A rejected promise is caught instead of surfacing as an unhandled rejection, and in development it is logged with the event's name. `useTrackPlayerEvents` accepts async handlers too.
+- `Event.BrowseRefreshRequested`, fired with `{ platform, package? }` when Android Auto starts browsing and when CarPlay connects, so the app can publish fresh content.
+- `getBrowseTreeInfo()`, which tells you whether a persisted browse root exists, and its id.
+- Opt-in cold start for Android Auto: the `com.anojht.audioplayer.AUTO_START_JS` application meta-data flag, or `androidAuto.autoStartJs` in the Expo config plugin. When Android Auto browses an app whose process was killed, the playback service is started so `registerPlaybackService` runs. Off by default.
+
+### Changed
+
+- The browse root is persisted on Android and iOS, and CarPlay's tabs on iOS, along with a bounded snapshot of the last lists the app provided. Android Auto and CarPlay show those lists on a cold start, before JavaScript runs, and replace them when the app answers again.
+- Browse requests that JavaScript does not answer time out after 10 seconds on both platforms. They are answered from the snapshot, or with an empty list. Before, they could wait forever.
+- On Android, calls made right after `setupPlayer()` while the playback service is still binding wait for it, up to 10 seconds, and then run in order. They used to reject with `player_not_initialized`, so a non-awaited `setupPlayer(); add(); play()` stayed silent. Calls made before any `setupPlayer()` still reject.
+- `prefetch()` rejects with `prefetch_failed` for a response without a `Content-Length`, such as a live radio stream, instead of downloading without end. It also rejects for an HTTP error status and for a download that ends early. On iOS a playlist or manifest response rejects too.
+- On iOS with caching enabled, a response the cache cannot serve no longer stalls. That covers a playlist or manifest, a live stream without a `Content-Length`, and an HTTP error status. The track falls back to uncached playback, or the error is reported. Only complete downloads are kept.
+
+### Fixed, iOS
+
+- The player no longer removes `MPRemoteCommandCenter` targets that other libraries or the app's own native code added. It used to clear every target on a command the first time it enabled it. Its own targets are removed when the module is torn down, so a JS reload no longer stacks a second set.
+- The caching resource loader finishes each request once its range is delivered, never sends bytes past the requested range, fails pending requests as soon as the download fails, and starts a fresh download for the next request instead of hanging. Downloads are cancelled when their asset is released, and the session no longer leaks.
+- Cached entries carry a UTI content type instead of a MIME type, and keep it on disk hits.
+- Preloaded tracks are cached under the track's cache key, so a `cacheKeyTransform` no longer makes playback download them again.
+- CarPlay updates lists in place when the app publishes a new browse tree. Before, every update rebuilt each screen and sent the driver back to the first tab. A pushed list goes back only when its item was removed or renamed.
+- Browse node `extras` reach native, so a CarPlay tap carries them in `RemotePlayId`.
+- `clearCache()` deletes the cache on disk when the cache has not been configured in the current launch, as on Android.
+
+### Fixed, Android
+
+- Invalid arguments reject the call instead of crashing the app. That covers `skip()` with an out-of-range index, `move()` with a bad index, `remove()` with a non-integer index and an unknown capability in `updateOptions()`. Any other error thrown inside a call also rejects it now.
+- Calls made right after `reset()` without awaiting it are no longer wiped. `reset()` used to pause for 300 ms before clearing the queue, so a following `setQueue()`, `add()` or `play()` was undone. The new queue also keeps its own titles. Metadata raised for the replaced track no longer lands on the track that took its place.
+- `lastIndex` and `lastTrack` on `PlaybackActiveTrackChanged` describe the track that was actually active before. They used to be the queue neighbour of the new track, which was wrong after a jump, in shuffle and after a removal. They are also kept when the active track is removed and the queue becomes empty.
+- Media keys send `interval` with `RemoteJumpForward` and `RemoteJumpBackward`. They sent no payload before. Every jump event now keeps fractional seconds, and an interval of 0 or less falls back to 15 seconds.
+- The notification's Previous and Next buttons follow their own capabilities. They were swapped, so enabling only `SkipToNext` showed a Previous button. Each button also keeps its side: Previous and Jump Backward on the left, Next and Jump Forward on the right, whichever of them are enabled. Jump buttons show the 5, 10, 15 or 30 second icon for those intervals.
+- Button changes from `updateOptions()` reach Android Auto and Automotive, not only the notification.
+- Stream titles from stations that send Windows-1252 show curly quotes, dashes and other punctuation instead of invisible control characters.
+- The reported position of a live stream no longer jumps backwards while it buffers. It still resets on seeks and track changes.
+- `clearCache()` deletes the cache on disk when the cache has not been configured in the current launch. It used to return without deleting anything.
+- `prefetch()` downloads from the URL you pass and stores the bytes under the key from `cacheKeyTransform`. iOS does the same. Before, a transform that strips a token sent the stripped URL to the server.
+- Debug logging is limited to debuggable apps and set up once per process. Release builds logged every library log line, and a recreated service duplicated each one.
+- An end-of-track sleep timer no longer expires as soon as it is armed. It used to count the last track change, which happened before the timer was set.
+- media3 1.11.1 fixes a crash where Android killed the app because the playback service did not start in the foreground in time.
+
+### Fixed, web
+
+- `PlaybackActiveTrackChanged` carries `reason` and fires on repeat-one loops, matching iOS and Android.
+- Production builds no longer log a warning every time the queue ends. The remaining warnings and the error debug line print only in development.
+
+### Known issues
+
+- When a controller such as a voice assistant or a Bluetooth remote sends play and then disconnects immediately, Android may stay silent. Remote play is delivered to JavaScript, and the service may stop before JavaScript handles it. This predates 8.0.0.
+
 ## 7.1.0 (2026-09-21)
 
 Both known issues from 7.0.0 are resolved. Two related defects remain and are recorded under known issues below. Both fixes were written from this fork's own code.

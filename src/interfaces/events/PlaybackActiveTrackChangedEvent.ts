@@ -1,5 +1,23 @@
 import type { Track } from '../Track';
 
+/**
+ * Why the active track changed.
+ *
+ * - `auto`: the previous track finished and playback moved on by itself.
+ * - `seek`: a skip or jump (`skip`, `skipToNext`, `skipToPrevious`, or a
+ *   remote next/previous) selected another track.
+ * - `repeat`: a track playing with `RepeatMode.Track` looped back to its
+ *   start, or a queue of one track looped with `RepeatMode.Queue`. `index`
+ *   and `lastIndex` are the same.
+ * - `playlistChanged`: the queue was edited, replaced or reset, or the
+ *   current track was removed.
+ */
+export type ActiveTrackChangedReason =
+  | 'auto'
+  | 'seek'
+  | 'repeat'
+  | 'playlistChanged';
+
 export interface PlaybackActiveTrackChangedEvent {
   /** The index of previously active track. */
   lastIndex?: number;
@@ -26,4 +44,11 @@ export interface PlaybackActiveTrackChangedEvent {
    * active track.
    */
   track?: Track;
+
+  /**
+   * Why the active track changed. Optional because a payload built by
+   * app code (for example a test fixture) may leave it out; the player
+   * always sets it.
+   */
+  reason?: ActiveTrackChangedReason;
 }

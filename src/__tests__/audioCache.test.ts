@@ -9,7 +9,7 @@ import type { AudioCacheConfig } from '../interfaces/AudioCache';
 
 const mockNative = {
   configureAudioCache: jest.fn(async (_cfg: unknown) => undefined),
-  prefetch: jest.fn(async (_url: string) => undefined),
+  prefetch: jest.fn(async (_url: string, _cacheKey: string) => undefined),
   evictFromCache: jest.fn(async (_url: string) => undefined),
   clearCache: jest.fn(async () => undefined),
   getCacheStats: jest.fn(async () => ({
@@ -80,6 +80,7 @@ describe('Audio cache JS layer', () => {
       await trackPlayer.configureAudioCache({ maxBytes: 1024 });
       await trackPlayer.prefetch('https://cdn.example.com/a.mp3?sig=xyz');
       expect(mockNative.prefetch).toHaveBeenCalledWith(
+        'https://cdn.example.com/a.mp3?sig=xyz',
         'https://cdn.example.com/a.mp3?sig=xyz'
       );
     });
@@ -102,9 +103,19 @@ describe('Audio cache JS layer', () => {
       );
 
       // Two distinct URLs, but the transform reduces them to the same key.
+      // The download itself must use the real (signed) URL: the key has
+      // the auth stripped and would not be authorized.
       expect(transform).toHaveBeenCalledTimes(2);
-      expect(mockNative.prefetch).toHaveBeenNthCalledWith(1, '/track-1.mp3');
-      expect(mockNative.prefetch).toHaveBeenNthCalledWith(2, '/track-1.mp3');
+      expect(mockNative.prefetch).toHaveBeenNthCalledWith(
+        1,
+        'https://cdn.example.com/track-1.mp3?Expires=12345&Sig=abc',
+        '/track-1.mp3'
+      );
+      expect(mockNative.prefetch).toHaveBeenNthCalledWith(
+        2,
+        'https://cdn.example.com/track-1.mp3?Expires=99999&Sig=def',
+        '/track-1.mp3'
+      );
 
       await trackPlayer.evictFromCache(
         'https://cdn.example.com/track-1.mp3?Expires=11111&Sig=ghi'
@@ -155,7 +166,10 @@ describe('Audio cache JS layer', () => {
       // After clearing, the transform must NOT be applied any more.
       await trackPlayer.prefetch('https://x/b.mp3');
       expect(transform).toHaveBeenCalledTimes(1);
-      expect(mockNative.prefetch).toHaveBeenLastCalledWith('https://x/b.mp3');
+      expect(mockNative.prefetch).toHaveBeenLastCalledWith(
+        'https://x/b.mp3',
+        'https://x/b.mp3'
+      );
     });
   });
 

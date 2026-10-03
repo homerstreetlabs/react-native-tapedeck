@@ -1,6 +1,7 @@
 export * from './AudioMetadataReceivedEvent';
 export * from './AudioRouteChangedEvent';
 export * from './BrowseChildrenRequestedEvent';
+export * from './BrowseRefreshRequestedEvent';
 export * from './ControllerConnectedEvent';
 export * from './EventPayloadByEvent';
 export * from './MediaMetadataChangedEvent';
@@ -8,6 +9,7 @@ export * from './PlaybackActiveTrackChangedEvent';
 export * from './PlaybackErrorEvent';
 export * from './PlaybackPlayWhenReadyChangedEvent';
 export * from './PlaybackProgressUpdatedEvent';
+export * from './PlayerEventListener';
 export * from './PlaybackQueueEndedEvent';
 export * from './PreloadEvent';
 export * from './RemoteDuckEvent';

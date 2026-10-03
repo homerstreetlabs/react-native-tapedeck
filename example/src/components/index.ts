@@ -12,3 +12,5 @@ export * from './SleepTimerDemo';
 export * from './Spacer';
 export * from './AirPlayDemo';
 export * from './BridgelessSmokeTest';
+export * from './BrowseDemo';
+export * from './TrackChangeReason';

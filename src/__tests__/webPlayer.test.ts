@@ -108,6 +108,12 @@ function activeTrackChanges() {
     }));
 }
 
+function activeTrackReasons() {
+  return emit.mock.calls
+    .filter(([event]) => event === Event.PlaybackActiveTrackChanged)
+    .map(([, payload]) => payload.reason);
+}
+
 function stoppedStateEmits() {
   return emit.mock.calls.filter(
     ([event, payload]) =>
@@ -308,6 +314,85 @@ describe('web active track events', () => {
     ]);
   });
 
+  it('give seek as the reason for a skip', async () => {
+    const player = await playingSecondTrack(['a', 'b', 'c']);
+    await player.skip(2);
+    await player.skipToPrevious();
+    expect(activeTrackReasons()).toEqual(['seek', 'seek']);
+  });
+
+  it('give auto as the reason when a finished track moves on', async () => {
+    await playingSecondTrack(['a', 'b', 'c']);
+    await endTrack();
+    expect(activeTrackChanges()).toEqual([
+      { lastIndex: 1, lastTrack: 'b', index: 2, track: 'c' },
+    ]);
+    expect(activeTrackReasons()).toEqual(['auto']);
+  });
+
+  it('report each repeat-one loop with the repeat reason', async () => {
+    const player = await playingSecondTrack(['a', 'b', 'c']);
+    player.setRepeatMode(RepeatMode.Track);
+    element.currentTime = 42;
+    await endTrack();
+    await endTrack();
+    expect(activeTrackChanges()).toEqual([
+      { lastIndex: 1, lastTrack: 'b', index: 1, track: 'b' },
+      { lastIndex: 1, lastTrack: 'b', index: 1, track: 'b' },
+    ]);
+    expect(activeTrackReasons()).toEqual(['repeat', 'repeat']);
+    const [, payload] = emit.mock.calls.find(
+      ([event]) => event === Event.PlaybackActiveTrackChanged
+    );
+    expect(payload.lastPosition).toBe(42);
+  });
+
+  it('report a one-track queue looping under repeat-queue as a repeat', async () => {
+    const player = await setup();
+    await player.add([{ url: 'a' }]);
+    await player.play();
+    player.setRepeatMode(RepeatMode.Playlist);
+    emit.mockClear();
+    await endTrack();
+    expect(activeTrackReasons()).toEqual(['repeat']);
+  });
+
+  it('give auto as the reason when repeat-queue wraps to the first track', async () => {
+    const player = await playingSecondTrack(['a', 'b']);
+    player.setRepeatMode(RepeatMode.Playlist);
+    await endTrack();
+    expect(activeTrackChanges()).toEqual([
+      { lastIndex: 1, lastTrack: 'b', index: 0, track: 'a' },
+    ]);
+    expect(activeTrackReasons()).toEqual(['auto']);
+  });
+
+  it('give playlistChanged as the reason for queue edits', async () => {
+    const player = await playingSecondTrack(['a', 'b', 'c']);
+    await player.remove([1]);
+    await player.setQueue([{ url: 'x' }]);
+    await player.load({ url: 'y' });
+    await player.remove([0]);
+    expect(activeTrackReasons()).toEqual([
+      'playlistChanged',
+      'playlistChanged',
+      'playlistChanged',
+      'playlistChanged',
+    ]);
+    expect(activeTrackChanges()[3]).toEqual({
+      lastIndex: 0,
+      lastTrack: 'y',
+      index: undefined,
+      track: undefined,
+    });
+  });
+
+  it('give playlistChanged as the reason for the first add()', async () => {
+    const player = await setup();
+    await player.add([{ url: 'a' }]);
+    expect(activeTrackReasons()).toEqual(['playlistChanged']);
+  });
+
   it('report the new first track when setQueue() replaces the queue', async () => {
     const player = await setup();
     await player.add([{ url: 'a' }]);
@@ -456,6 +541,7 @@ describe('web reset()', () => {
     expect(activeTrackChanges()).toEqual([
       { lastIndex: 1, lastTrack: 'b', index: undefined, track: undefined },
     ]);
+    expect(activeTrackReasons()).toEqual(['playlistChanged']);
   });
 });
 

@@ -23,11 +23,12 @@ import type {
   AudioOutputPort,
   BrowseNode,
   BrowseResolver,
+  BrowseTreeInfo,
   CacheStats,
   CarPlayTab,
   CastDevice,
   CastState,
-  EventPayloadByEvent,
+  PlayerEventListener,
   NowPlayingMetadata,
   PlaybackState,
   PlayerOptions,
@@ -79,14 +80,13 @@ const supportsListenerRefCount =
  */
 function subscribeNative(
   eventName: string,
-  listener: (...args: unknown[]) => void
+  listener: (...args: unknown[]) => unknown
 ): EmitterSubscription {
   if (supportsListenerRefCount) {
     TrackPlayer.addListener(eventName);
   }
-  const sub = DeviceEventEmitter.addListener(
-    eventName,
-    listener
+  const sub = DeviceEventEmitter.addListener(eventName, (...args: unknown[]) =>
+    catchListenerRejection(eventName, listener(...args))
   ) as EmitterSubscription;
   // Wrap `.remove` so we also decrement the native ref count exactly once,
   // matching `NativeEventEmitter`'s historical behavior. `remove()` may be
@@ -106,6 +106,28 @@ function subscribeNative(
     }
   };
   return sub;
+}
+
+/**
+ * Listeners may be async. `DeviceEventEmitter` ignores what a listener
+ * returns, so a rejected promise would otherwise surface as an unhandled
+ * rejection with no hint of which event's listener threw.
+ */
+function catchListenerRejection(eventName: string, result: unknown) {
+  if (
+    result !== null &&
+    typeof result === 'object' &&
+    typeof (result as PromiseLike<unknown>).then === 'function'
+  ) {
+    (result as PromiseLike<unknown>).then(undefined, (error: unknown) => {
+      if (__DEV__) {
+        console.warn(
+          `A TrackPlayer listener for '${eventName}' rejected:`,
+          error
+        );
+      }
+    });
+  }
 }
 
 // MARK: - Helpers
@@ -217,11 +239,9 @@ export function registerPlaybackService(factory: () => ServiceHandler) {
  */
 export function addEventListener<T extends Event>(
   event: T,
-  listener: EventPayloadByEvent[T] extends never
-    ? () => void
-    : (event: EventPayloadByEvent[T]) => void
+  listener: PlayerEventListener<T>
 ): EmitterSubscription {
-  return subscribeNative(event, listener as (...args: unknown[]) => void);
+  return subscribeNative(event, listener as (...args: unknown[]) => unknown);
 }
 
 // MARK: - Queue API
@@ -758,11 +778,17 @@ export async function configureAudioCache(
 /**
  * Prefetch a URL into the cache without playing it.
  *
- * The URL is run through the active `cacheKeyTransform` (if any) before
- * being passed to native, so the key is consistent with playback.
+ * Native downloads from `url` itself and stores the bytes under the key
+ * the active `cacheKeyTransform` (if any) derives from it, so the entry
+ * is found again when a track with that URL plays.
+ *
+ * Rejects (`prefetch_failed`) when nothing could be cached: an HTTP error
+ * status, a download that ended early, a response with no `Content-Length`
+ * (e.g. a live radio stream), or — on iOS — a response that is a streaming
+ * playlist.
  */
 export async function prefetch(url: string): Promise<void> {
-  return TrackPlayer.prefetch(resolveCacheKey(url));
+  return TrackPlayer.prefetch(url, resolveCacheKey(url));
 }
 
 /**
@@ -927,9 +953,16 @@ let browseResolverSubscription: EmitterSubscription | null = null;
  * `children` because it is rebuilt lazily from subsequent resolver calls;
  * sending pre-populated children would cause the native side to also call
  * back for them and double-emit.
+ *
+ * `extras` is forwarded when it is a plain object: the CarPlay scene
+ * delegate reads it from the wire node and hands it back in the
+ * `RemotePlayId` payload when a playable item is tapped. Everything on the
+ * wire is JSON-serialisable (strings, booleans, and the JSON-only
+ * `extras` object), which is what lets native persist a snapshot of the
+ * last answer per parent id.
  */
 function browseNodeToWire(node: BrowseNode): Record<string, unknown> {
-  return {
+  const wire: Record<string, unknown> = {
     id: node.id,
     title: node.title,
     subtitle: node.subtitle,
@@ -937,22 +970,42 @@ function browseNodeToWire(node: BrowseNode): Record<string, unknown> {
     playable: !!node.playable,
     browsable: !!node.browsable,
   };
+  if (
+    node.extras !== undefined &&
+    node.extras !== null &&
+    typeof node.extras === 'object' &&
+    !Array.isArray(node.extras)
+  ) {
+    wire.extras = node.extras;
+  }
+  return wire;
 }
 
 /**
  * Registers a browse tree for in-car media surfaces.
  *
  * On Android, this wires up the `MediaBrowserService` so Android Auto can
- * browse and play content provided by your app. On iOS this stores the
- * resolver in JS only — the iOS native side is a no-op until D2 (CarPlay)
- * lands.
+ * browse and play content provided by your app. On iOS it drives the
+ * CarPlay scene delegate: the root list (or the tabs configured with
+ * {@link setCarPlayTabs}) is populated from the resolver. Calling this
+ * again with the same `rootId` while CarPlay is connected refreshes the
+ * visible lists in place instead of resetting the navigation stack.
  *
  * The `resolver` is invoked in JS in response to native
  * `BrowseChildrenRequested` events. It must return the children of the
  * given parent id; the root call receives the `rootId` you passed in. Cache
- * results in your resolver if computing them is expensive — the native
- * layer also caches recent responses for ~30 seconds to keep dashboard
- * scrolling snappy.
+ * results in your resolver if computing them is expensive. On Android the
+ * browser service additionally keeps an in-memory cache of answers for
+ * ~30 seconds per parent id (cleared whenever this is called); iOS asks
+ * the resolver every time a list is shown.
+ *
+ * Both platforms persist the root id and a bounded snapshot of the last
+ * answer per parent id. When the car asks for children while JS is not
+ * running (cold start) or the resolver does not answer within 10 seconds,
+ * native serves that snapshot (or an empty list) so the dashboard never
+ * hangs; a later answer from JS is not delivered to that request but
+ * refreshes the snapshot. Listen for {@link Event.BrowseRefreshRequested}
+ * to refresh content when a car starts browsing.
  *
  * @param rootId Identifier of the root node. Returned from the native
  *               `onGetRoot()`.
@@ -1007,13 +1060,42 @@ export async function setBrowseTree(
 
 /**
  * Removes the browse tree. After this returns, the Android Auto dashboard
- * will see an empty/unbrowsable surface for this app. Existing playback is
- * unaffected.
+ * will see an empty/unbrowsable surface for this app and CarPlay shows an
+ * empty list. The persisted root id, CarPlay tabs and children snapshots
+ * are deleted as well. Existing playback is unaffected.
  */
 export async function clearBrowseTree(): Promise<void> {
   browseResolverSubscription?.remove();
   browseResolverSubscription = null;
   return TrackPlayer.clearBrowseTree();
+}
+
+/**
+ * Reports what native has persisted from the last {@link setBrowseTree}
+ * call: Android stores the root id in SharedPreferences, iOS in
+ * NSUserDefaults. This is the root Android Auto / CarPlay are served on a
+ * cold start before JS registers its resolver. Resolves
+ * `{ hasPersistedTree: false }` on web, on native builds without the
+ * method, or on error.
+ */
+export async function getBrowseTreeInfo(): Promise<BrowseTreeInfo> {
+  if (!TrackPlayer?.getBrowseTreeInfo) return { hasPersistedTree: false };
+  try {
+    const raw = (await TrackPlayer.getBrowseTreeInfo()) as {
+      hasPersistedTree?: unknown;
+      rootId?: unknown;
+    } | null;
+    const rootId =
+      typeof raw?.rootId === 'string' && raw.rootId.length > 0
+        ? raw.rootId
+        : undefined;
+    const hasPersistedTree = raw?.hasPersistedTree === true && !!rootId;
+    return hasPersistedTree
+      ? { hasPersistedTree, rootId }
+      : { hasPersistedTree };
+  } catch {
+    return { hasPersistedTree: false };
+  }
 }
 
 // MARK: - CarPlay (D2a — iOS only)
@@ -1099,7 +1181,10 @@ function validateCarPlayTabs(tabs: CarPlayTab[]): CarPlayTab[] {
  * native side is a no-op.
  *
  * The tab list is applied to the live CarPlay scene immediately when one
- * is connected; otherwise it is cached and applied on next connect. CarPlay
+ * is connected; otherwise it is stored and applied on next connect. It is
+ * persisted across launches. With an unchanged root id, a changed tab set
+ * is applied in place (`CPTabBarTemplate updateTemplates:`) and an
+ * identical one just refreshes the visible lists. CarPlay
  * scenes only attach when the host app declares the
  * `com.apple.developer.carplay-audio` entitlement, so calling this on a
  * non-entitled build is safe — the tabs are stored but never displayed.
