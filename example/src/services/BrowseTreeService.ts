@@ -19,6 +19,10 @@ import TrackPlayer, {
  *     └── cat-music     (browsable)
  *           └── trk-1   (playable)
  *
+ * `revision` changes the tree for republish tests: from revision 1, News
+ * gains an "Update <n>" episode, and News holds a browsable Archive folder
+ * in even revisions only.
+ *
  * Search:
  *   parentId = "search:<query>" → case-insensitive substring match
  *   against the demo `title` + `subtitle` fields. Returns up to 25 hits.
@@ -35,7 +39,7 @@ import TrackPlayer, {
  * head unit to run normally — `setBrowseTree` and `setCarPlayTabs` only
  * surface UI when an in-car dashboard actually connects.
  */
-export const RegisterBrowseTreeDemo = async (): Promise<void> => {
+export const RegisterBrowseTreeDemo = async (revision = 0): Promise<void> => {
   const news: BrowseNode[] = [
     {
       id: 'ep-1',
@@ -48,6 +52,32 @@ export const RegisterBrowseTreeDemo = async (): Promise<void> => {
       id: 'ep-2',
       title: 'Tech Roundup',
       subtitle: 'Yesterday',
+      playable: true,
+      browsable: false,
+    },
+  ];
+  if (revision > 0) {
+    news.push({
+      id: `ep-update-${revision}`,
+      title: `Update ${revision}`,
+      subtitle: 'Republished',
+      playable: true,
+      browsable: false,
+    });
+  }
+  if (revision % 2 === 0) {
+    news.push({
+      id: 'cat-archive',
+      title: 'Archive',
+      playable: false,
+      browsable: true,
+    });
+  }
+  const archive: BrowseNode[] = [
+    {
+      id: 'ep-old',
+      title: 'Last Year',
+      subtitle: 'Archive',
       playable: true,
       browsable: false,
     },
@@ -99,6 +129,8 @@ export const RegisterBrowseTreeDemo = async (): Promise<void> => {
         return news;
       case 'cat-music':
         return music;
+      case 'cat-archive':
+        return revision % 2 === 0 ? archive : [];
       default:
         return [];
     }
