@@ -36,14 +36,15 @@ Two runtime behaviours change for existing callers, and Android now has to be co
 - Preloaded tracks are cached under the track's cache key, so a `cacheKeyTransform` no longer makes playback download them again.
 - CarPlay updates lists in place when the app publishes a new browse tree. Before, every update rebuilt each screen and sent the driver back to the first tab. A pushed list goes back only when its item was removed or renamed.
 - Browse node `extras` reach native, so a CarPlay tap carries them in `RemotePlayId`.
+- `clearCache()` deletes the cache on disk when the cache has not been configured in the current launch, as on Android.
 
 ### Fixed, Android
 
 - Invalid arguments reject the call instead of crashing the app. That covers `skip()` with an out-of-range index, `move()` with a bad index, `remove()` with a non-integer index and an unknown capability in `updateOptions()`. Any other error thrown inside a call also rejects it now.
-- Calls made right after `reset()` without awaiting it are no longer wiped. `reset()` used to pause for 300 ms before clearing the queue, so a following `setQueue()`, `add()` or `play()` was undone.
+- Calls made right after `reset()` without awaiting it are no longer wiped. `reset()` used to pause for 300 ms before clearing the queue, so a following `setQueue()`, `add()` or `play()` was undone. The new queue also keeps its own titles. Metadata raised for the replaced track no longer lands on the track that took its place.
 - `lastIndex` and `lastTrack` on `PlaybackActiveTrackChanged` describe the track that was actually active before. They used to be the queue neighbour of the new track, which was wrong after a jump, in shuffle and after a removal. They are also kept when the active track is removed and the queue becomes empty.
 - Media keys send `interval` with `RemoteJumpForward` and `RemoteJumpBackward`. They sent no payload before. Every jump event now keeps fractional seconds, and an interval of 0 or less falls back to 15 seconds.
-- The notification's Previous and Next buttons follow their own capabilities. They were swapped, so enabling only `SkipToNext` showed a Previous button. Jump buttons show the 5, 10, 15 or 30 second icon for those intervals.
+- The notification's Previous and Next buttons follow their own capabilities. They were swapped, so enabling only `SkipToNext` showed a Previous button. Each button also keeps its side: Previous and Jump Backward on the left, Next and Jump Forward on the right, whichever of them are enabled. Jump buttons show the 5, 10, 15 or 30 second icon for those intervals.
 - Button changes from `updateOptions()` reach Android Auto and Automotive, not only the notification.
 - Stream titles from stations that send Windows-1252 show curly quotes, dashes and other punctuation instead of invisible control characters.
 - The reported position of a live stream no longer jumps backwards while it buffers. It still resets on seeks and track changes.
