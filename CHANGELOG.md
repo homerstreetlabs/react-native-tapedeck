@@ -1,6 +1,6 @@
 # Changelog
 
-## 8.0.0 (unreleased)
+## 8.0.0 (2026-10-02)
 
 Two runtime behaviours change for existing callers, and Android now has to be compiled against API level 36, which is why this is a major version. The rest of the release adds async listeners, a reason on track changes and cold-start car browsing, and fixes defects across iOS, Android and web.
 
