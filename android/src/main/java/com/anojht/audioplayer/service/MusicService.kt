@@ -1255,6 +1255,12 @@ class MusicService : HeadlessJsMediaService() {
 
         scope.launch {
             event.onCommonMetadata.collect {
+                // This arrives a dispatch after the player raised it. When
+                // the queue was replaced in between, as by an unawaited
+                // reset() then setQueue(), it describes the previous item,
+                // and merging it would write that item's title into the
+                // new track at the same index.
+                if (it != player.exoPlayer.mediaMetadata) return@collect
                 val data = MetadataAdapter.fromMediaMetadata(it)
                 val bundle = Bundle().apply {
                     putBundle(METADATA_PAYLOAD_KEY, data)

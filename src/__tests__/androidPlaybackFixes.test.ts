@@ -86,6 +86,18 @@ describe('Android reset() ordering', () => {
     expect(fn).not.toMatch(/delay\(/);
     expect(fn).toMatch(/musicService\.stop\(\)\s*\n\s*musicService\.clear\(\)/);
   });
+
+  it('drops common metadata raised for an item that was replaced', () => {
+    // It is collected a dispatch late. Without the check, the previous
+    // item's title is merged into the new track at the same index.
+    const collector = serviceKt().match(
+      /event\.onCommonMetadata\.collect \{[\s\S]*?mergeStreamMetadataIntoActiveTrack/
+    );
+    expect(collector).not.toBeNull();
+    expect(collector![0]).toMatch(
+      /if \(it != player\.exoPlayer\.mediaMetadata\) return@collect[\s\S]*MetadataAdapter\.fromMediaMetadata\(it\)/
+    );
+  });
 });
 
 describe('Android remote jump interval', () => {
