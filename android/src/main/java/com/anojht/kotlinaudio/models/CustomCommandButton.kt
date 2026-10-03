@@ -13,30 +13,35 @@ enum class CustomCommandButton(
     val capability: Capability,
     private val displayName: String,
     private val defaultIcon: Int,
+    private val slot: Int,
 ) {
     JUMP_BACKWARD(
         customAction = "JUMP_BACKWARD",
         capability = Capability.JUMP_BACKWARD,
         displayName = "Jump Backward",
         defaultIcon = CommandButton.ICON_SKIP_BACK,
+        slot = CommandButton.SLOT_BACK,
     ),
     JUMP_FORWARD(
         customAction = "JUMP_FORWARD",
         capability = Capability.JUMP_FORWARD,
         displayName = "Jump Forward",
         defaultIcon = CommandButton.ICON_SKIP_FORWARD,
+        slot = CommandButton.SLOT_FORWARD,
     ),
     PREVIOUS(
         customAction = "PREVIOUS",
         capability = Capability.SKIP_TO_PREVIOUS,
         displayName = "Previous",
         defaultIcon = CommandButton.ICON_PREVIOUS,
+        slot = CommandButton.SLOT_BACK,
     ),
     NEXT(
         customAction = "NEXT",
         capability = Capability.SKIP_TO_NEXT,
         displayName = "Next",
         defaultIcon = CommandButton.ICON_NEXT,
+        slot = CommandButton.SLOT_FORWARD,
     );
 
     /** The button with its generic icon (no jump interval shown). */
@@ -59,6 +64,9 @@ enum class CustomCommandButton(
         CommandButton.Builder(icon)
             .setDisplayName(displayName)
             .setSessionCommand(SessionCommand(customAction, Bundle()))
+            // Without a slot, a controller places custom buttons in order,
+            // so Next alone lands where Previous belongs.
+            .setSlots(slot)
             .build()
 
     companion object {

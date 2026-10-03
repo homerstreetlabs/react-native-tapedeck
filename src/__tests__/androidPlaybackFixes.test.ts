@@ -166,6 +166,27 @@ describe('Android notification buttons', () => {
     );
   });
 
+  it('places back buttons left and forward buttons right', () => {
+    // A custom layout fills a controller's slots in list order, so Next
+    // alone showed where Previous belongs. Slotted media button
+    // preferences make the session reserve the right slot.
+    const src = buttonsKt();
+    for (const [button, slot] of [
+      ['JUMP_BACKWARD', 'SLOT_BACK'],
+      ['JUMP_FORWARD', 'SLOT_FORWARD'],
+      ['PREVIOUS', 'SLOT_BACK'],
+      ['NEXT', 'SLOT_FORWARD'],
+    ]) {
+      expect(src).toMatch(
+        new RegExp(`${button}\\([^)]*slot = CommandButton\\.${slot},`)
+      );
+    }
+    expect(src).toMatch(/\.setSlots\(slot\)/);
+    const service = serviceKt();
+    expect(service).not.toMatch(/setCustomLayout\(/);
+    expect(service).toMatch(/\.setMediaButtonPreferences\(customLayout\)/);
+  });
+
   it('builds the layout from the configured intervals', () => {
     expect(serviceKt()).toMatch(
       /c\.commandButton\(forwardInterval, backwardInterval\)/
@@ -177,7 +198,7 @@ describe('Android notification buttons', () => {
     expect(fn).toMatch(/mediaSession\.connectedControllers/);
     expect(fn).toMatch(/receivesCustomLayout\(controller\)/);
     expect(fn).toMatch(
-      /mediaSession\.setCustomLayout\(controller, customLayout\)/
+      /mediaSession\.setMediaButtonPreferences\(controller, customLayout\)/
     );
     expect(fn).not.toMatch(/mediaNotificationControllerInfo!!/);
     const check = serviceKt().match(

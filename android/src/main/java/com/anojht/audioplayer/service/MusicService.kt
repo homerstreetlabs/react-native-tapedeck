@@ -458,7 +458,7 @@ class MusicService : HeadlessJsMediaService() {
         mediaSession.mediaNotificationControllerInfo?.let { controllers.add(it) }
         for (controller in controllers) {
             if (receivesCustomLayout(controller)) {
-                mediaSession.setCustomLayout(controller, customLayout)
+                mediaSession.setMediaButtonPreferences(controller, customLayout)
                 mediaSession.setAvailableCommands(controller, newSessionCommands, newPlayerCommands)
             }
         }
@@ -1568,7 +1568,7 @@ class MusicService : HeadlessJsMediaService() {
                 isAutoCompanionController
             ) {
                 MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                    .setCustomLayout(customLayout)
+                    .setMediaButtonPreferences(customLayout)
                     .setAvailableSessionCommands(
                         sessionCommands
                             ?: MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
