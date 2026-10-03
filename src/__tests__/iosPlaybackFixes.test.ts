@@ -119,6 +119,25 @@ describe('caching resource loader', () => {
   });
 });
 
+describe('cache failures and clearing', () => {
+  it('reports a swapped-in item whose asset fails to load', () => {
+    // Without it, an HTTP error behind the cache left the player
+    // buffering with no error.
+    const wrapper = repoFile(
+      'ios/Vendor/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift'
+    );
+    const fn = wrapper.match(
+      /func replaceCurrentItem\(with item: AVPlayerItem\) \{[\s\S]*?\n {4}\}\n/
+    );
+    expect(fn).not.toBeNull();
+    expect(fn![0]).toMatch(
+      /loadValuesAsynchronously\(forKeys: \["playable"\]\)/
+    );
+    expect(fn![0]).toMatch(/self\.asset === swappedAsset/);
+    expect(fn![0]).toMatch(/self\.playbackFailed\(/);
+  });
+});
+
 describe('cache keys', () => {
   it('the preloader keys the cache like playback does', () => {
     const preloader = repoFile('ios/Support/Preloader.swift');
