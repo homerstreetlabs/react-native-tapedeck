@@ -142,7 +142,9 @@ import CryptoKit
 
     @objc public func clear() {
         queue.sync {
-            guard let dir = self.directory else { return }
+            // Before configure() in this launch, clear the default
+            // directory, which holds files from earlier launches.
+            let dir = self.directory ?? AudioCache.defaultDirectory()
             try? FileManager.default.removeItem(at: dir)
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             self.manifest = [:]

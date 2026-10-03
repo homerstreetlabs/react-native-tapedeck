@@ -136,6 +136,16 @@ describe('cache failures and clearing', () => {
     expect(fn![0]).toMatch(/self\.asset === swappedAsset/);
     expect(fn![0]).toMatch(/self\.playbackFailed\(/);
   });
+
+  it('clears the default directory before the cache is configured', () => {
+    const cache = repoFile('ios/Support/AudioCache/AudioCache.swift');
+    const fn = cache.match(/public func clear\(\) \{[\s\S]*?\n {4}\}\n/);
+    expect(fn).not.toBeNull();
+    expect(fn![0]).toMatch(
+      /let dir = self\.directory \?\? AudioCache\.defaultDirectory\(\)/
+    );
+    expect(fn![0]).not.toMatch(/guard let dir = self\.directory/);
+  });
 });
 
 describe('cache keys', () => {
