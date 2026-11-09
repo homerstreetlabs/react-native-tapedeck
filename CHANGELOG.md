@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.0.2 (2026-11-09)
+
+### Fixed, iOS
+
+- After the queue ends with `RepeatMode.Off`, the player stays ended instead of falling to paused or ready by itself, so `play()` restarts the track from the start. This happened with long mp3s whose estimated duration runs past where they stop, such as podcast episodes played from a local file. The player then showed paused or playing while stuck at the end, and `play()` did nothing.
+
 ## 8.0.1 (2026-11-09)
 
 ### Fixed, cross-platform
