@@ -324,3 +324,20 @@ describe('play after the queue ended', () => {
     expect(leave![0]).toMatch(/state = \.paused/);
   });
 });
+
+describe('skip to the current index after the queue ended', () => {
+  const queued = repoFile('ios/Vendor/SwiftAudioEx/QueuedAudioPlayer.swift');
+
+  // The same index rewinds with seek(to: 0), which leaves the ended state.
+  // queue.jump would reach onSkippedToSameCurrentItem, whose playbackActive
+  // guard ignores an ended player.
+  it('jumpToItem rewinds the current index with a seek', () => {
+    const jump = queued.match(
+      /public func jumpToItem\(atIndex[\s\S]*?\n {4}\}/m
+    );
+    expect(jump).not.toBeNull();
+    expect(jump![0]).toMatch(
+      /if \(index == currentIndex\) \{\s*seek\(to: 0\)\s*\} else \{\s*_ = try withChangeReason\(\.seek\) \{ try queue\.jump\(to: index\) \}/
+    );
+  });
+});

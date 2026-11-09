@@ -306,6 +306,24 @@ const playFromEnded: Scenario = async (t) => {
   t.check('the seek leaves the ended state', state !== State.Ended, state);
   await resume('play after pause, seek', () => TrackPlayer.play(), 2);
 
+  // Skipping to the current index replays it, from ended as from playing.
+  await resume('skip(1) after the end', () => TrackPlayer.skip(1));
+
+  await t.step('pause after the skip', () => TrackPlayer.pause());
+  await t.step('skip(1) while ended and paused', () => TrackPlayer.skip(1));
+  await t.wait(1_000);
+  const skipped = await t.step('state after the paused skip', async () => ({
+    ...(await TrackPlayer.getPlaybackState()),
+    position: await position(),
+  }));
+  t.check(
+    'the paused skip leaves the ended state',
+    skipped.state !== State.Ended,
+    skipped.state
+  );
+  t.check('the paused skip rewinds', skipped.position < 0.5, skipped.position);
+  await resume('play after pause, skip', () => TrackPlayer.play());
+
   await t.step('reset', () => TrackPlayer.reset());
 };
 
