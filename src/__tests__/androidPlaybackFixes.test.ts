@@ -595,3 +595,28 @@ describe('Android media3 dependency', () => {
     );
   });
 });
+
+describe('Android play after the queue ended', () => {
+  const player = () =>
+    repoFile(ANDROID, 'kotlinaudio/players/BaseAudioPlayer.kt');
+
+  it('play() restarts an ended item from its default position', () => {
+    const src = player();
+    expect(src).toMatch(
+      /val hasEnded: Boolean\s*get\(\) = exoPlayer\.playbackState == Player\.STATE_ENDED/
+    );
+    const fn = kotlinFn(src, 'play');
+    expect(fn).toMatch(/\|\| hasEnded/);
+    const restart = fn.indexOf('seekToDefaultPosition()');
+    expect(restart).toBeGreaterThan(-1);
+    expect(fn.indexOf('exoPlayer.play()')).toBeGreaterThan(restart);
+  });
+
+  it('setting playWhenReady to true after the end goes through play()', () => {
+    const prop = player().match(/var playWhenReady: Boolean[\s\S]*?\n {8}\}/m);
+    expect(prop).not.toBeNull();
+    expect(prop![0]).toMatch(
+      /if \(value && \(playerState == AudioPlayerState\.STOPPED \|\| hasEnded\)\) \{\s*play\(\)/
+    );
+  });
+});
