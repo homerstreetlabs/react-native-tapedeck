@@ -245,6 +245,70 @@ const stopThenPlay: Scenario = async (t) => {
   t.check('ended queue restarts at 0', replayed < 3, replayed);
 };
 
+// After the queue ends with repeat off, play() and setPlayWhenReady(true)
+// restart the last item from the start. A seek while ended leaves the ended
+// state: it plays on when playWhenReady is set, and a later play() keeps it.
+const playFromEnded: Scenario = async (t) => {
+  await t.step('setupPlayer', () => TrackPlayer.setupPlayer());
+  await t.step('add two short clips', () =>
+    TrackPlayer.add([
+      { url: mediaUrl(t, '/short.m4a'), title: 'A' },
+      { url: mediaUrl(t, '/short.m4a'), title: 'B' },
+    ])
+  );
+
+  const ended = async (label: string, queueEnded: Promise<unknown>) => {
+    t.check(`${label}: queue ends`, (await queueEnded) !== undefined);
+    await t.wait(500);
+    const { state } = await t.step(`state after ${label}`, () =>
+      TrackPlayer.getPlaybackState()
+    );
+    t.check(`${label}: state is ended`, state === State.Ended, state);
+  };
+
+  // Plays from the end and checks it restarts the last item at `from`, then
+  // waits for the queue to end again.
+  const resume = async (
+    label: string,
+    action: () => Promise<unknown>,
+    from = 0
+  ) => {
+    const queueEnded = t.waitForEvent(
+      Event.PlaybackQueueEnded,
+      undefined,
+      30_000
+    );
+    await playAndWait(t, label, action);
+    await t.wait(1_000);
+    const at = await t.step(`position after ${label}`, position);
+    t.check(`${label} plays from ${from}`, at >= from && at < from + 2.5, at);
+    const index = TrackPlayer.getActiveTrackIndex();
+    t.check(`${label} keeps the last item`, index === 1, index);
+    await ended(label, queueEnded);
+  };
+
+  const firstEnd = t.waitForEvent(Event.PlaybackQueueEnded, undefined, 30_000);
+  await playAndWait(t, 'play');
+  await ended('first pass', firstEnd);
+
+  await resume('play after the end', () => TrackPlayer.play());
+  await resume('setPlayWhenReady(true) after the end', () =>
+    TrackPlayer.setPlayWhenReady(true)
+  );
+  await resume('seekTo(1) after the end', () => TrackPlayer.seekTo(1), 1);
+
+  await t.step('pause after the end', () => TrackPlayer.pause());
+  await t.step('seekTo(2) while ended and paused', () => TrackPlayer.seekTo(2));
+  await t.wait(1_000);
+  const { state } = await t.step('state after the paused seek', () =>
+    TrackPlayer.getPlaybackState()
+  );
+  t.check('the seek leaves the ended state', state !== State.Ended, state);
+  await resume('play after pause, seek', () => TrackPlayer.play(), 2);
+
+  await t.step('reset', () => TrackPlayer.reset());
+};
+
 // Android: play() on an empty queue latches playWhenReady, so the next add()
 // starts playing without a second play() call.
 const playEmptyQueueLatches: Scenario = async (t) => {
@@ -283,5 +347,6 @@ export const scenarios: Record<string, Scenario> = {
   'cross-live-edge-unmarked-stream': liveEdgeUnmarkedStream,
   'cross-live-edge-marked-on-demand': liveEdgeMarkedOnDemand,
   'cross-stop-then-play': stopThenPlay,
+  'cross-play-from-ended': playFromEnded,
   'cross-play-empty-queue-latches': playEmptyQueueLatches,
 };

@@ -283,3 +283,44 @@ describe('active track change reason', () => {
     }
   });
 });
+
+describe('play after the queue ended', () => {
+  const wrapper = repoFile(
+    'ios/Vendor/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift'
+  );
+  const audioPlayer = repoFile('ios/Vendor/SwiftAudioEx/AudioPlayer.swift');
+
+  it('play() restarts an ended item from the start', () => {
+    const play = wrapper.match(/\n {4}func play\(\) \{[\s\S]*?\n {4}\}/m);
+    expect(play).not.toBeNull();
+    const restart = play![0].indexOf('if (state == .ended)');
+    expect(restart).toBeGreaterThan(-1);
+    expect(play![0].indexOf('seek(to: 0)')).toBeGreaterThan(restart);
+    expect(play![0].indexOf('playWhenReady = true')).toBeGreaterThan(restart);
+  });
+
+  it('setting playWhenReady to true goes through play()', () => {
+    const prop = audioPlayer.match(
+      /public var playWhenReady: Bool \{[\s\S]*?\n {4}\}/m
+    );
+    expect(prop).not.toBeNull();
+    expect(prop![0]).toMatch(/if \(newValue\) \{\s*wrapper\.play\(\)/);
+  });
+
+  it('a seek leaves the ended state', () => {
+    for (const name of ['seek\\(to seconds', 'seek\\(by seconds']) {
+      const fn = wrapper.match(
+        new RegExp(`func ${name}: TimeInterval\\)[\\s\\S]*?\\n {4}\\}`, 'm')
+      );
+      expect(fn).not.toBeNull();
+      expect(fn![0]).toMatch(/leaveEndedState\(\)/);
+    }
+    const leave = wrapper.match(
+      /private func leaveEndedState\(\) \{[\s\S]*?\n {4}\}/m
+    );
+    expect(leave).not.toBeNull();
+    expect(leave![0]).toMatch(/guard state == \.ended else \{ return \}/);
+    expect(leave![0]).toMatch(/applyAVPlayerRate\(\)/);
+    expect(leave![0]).toMatch(/state = \.paused/);
+  });
+});

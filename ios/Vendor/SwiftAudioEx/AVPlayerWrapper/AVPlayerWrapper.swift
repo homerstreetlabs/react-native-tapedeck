@@ -183,6 +183,12 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     }
     
     func play() {
+        // [react-native-audio-player] After the queue ends, the item
+        // sits at its end and a rate alone cannot play it. Restart it
+        // from the start, as Android does.
+        if (state == .ended) {
+            seek(to: 0)
+        }
         playWhenReady = true
     }
     
@@ -217,6 +223,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
            avPlayer.seek(to: time, toleranceBefore: CMTime.zero, toleranceAfter: CMTime.zero) { (finished) in
              self.delegate?.AVWrapper(seekTo: Double(seconds), didFinish: finished)
          }
+           leaveEndedState()
        }
      }
 
@@ -228,6 +235,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
             ) { (finished) in
                   self.delegate?.AVWrapper(seekTo: Double(time), didFinish: finished)
             }
+            leaveEndedState()
         } else {
             if let timeToSeekToAfterLoading = timeToSeekToAfterLoading {
                 self.timeToSeekToAfterLoading = timeToSeekToAfterLoading + seconds
@@ -237,6 +245,18 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         }
     }
     
+    /// [react-native-audio-player] A seek moves an ended item off its
+    /// end. Playback resumes from there when `playWhenReady` is set, as
+    /// on Android, and otherwise the player waits paused.
+    private func leaveEndedState() {
+        guard state == .ended else { return }
+        if (playWhenReady) {
+            applyAVPlayerRate()
+        } else {
+            state = .paused
+        }
+    }
+
     private func playbackFailed(error: AudioPlayerError.PlaybackError) {
         state = .failed
         self.playbackError = error

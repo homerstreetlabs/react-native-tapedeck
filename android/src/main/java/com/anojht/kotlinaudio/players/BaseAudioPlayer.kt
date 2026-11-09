@@ -98,6 +98,9 @@ abstract class BaseAudioPlayer internal constructor(
      * [play] would have picked instead of leaving a later [play] to
      * jump back to the start mid-playback.
      *
+     * Assigning `true` after the queue ended also routes through [play],
+     * because media3 sets the flag but stays ended.
+     *
      * Every other state assigns the flag and nothing else, keeping a
      * resume from [pause] on media3's own path. An empty queue reaches
      * the stopped branch after reset() and still only latches the flag,
@@ -106,7 +109,7 @@ abstract class BaseAudioPlayer internal constructor(
     var playWhenReady: Boolean
         get() = exoPlayer.playWhenReady
         set(value) {
-            if (value && playerState == AudioPlayerState.STOPPED) {
+            if (value && (playerState == AudioPlayerState.STOPPED || hasEnded)) {
                 play()
             } else {
                 exoPlayer.playWhenReady = value
@@ -252,10 +255,19 @@ abstract class BaseAudioPlayer internal constructor(
     /** Set by [stop] and cleared by a seek, so a seek while stopped wins. */
     private var restartOnPlay = false
 
+    /**
+     * Whether the last item played to its end with no repeat. media3
+     * ignores play() in this state, and a seek leaves it.
+     */
+    private val hasEnded: Boolean
+        get() = exoPlayer.playbackState == Player.STATE_ENDED
+
     fun play() {
-        // stop() keeps the position, so restart the item from its default
+        // stop() keeps the position, and an ended queue sits at the end
+        // of its last item, so restart the item from its default
         // position: the start, or the live edge for a live window.
-        if (restartOnPlay && playerState == AudioPlayerState.STOPPED && currentItem != null) {
+        val restart = (restartOnPlay && playerState == AudioPlayerState.STOPPED) || hasEnded
+        if (restart && currentItem != null) {
             exoPlayer.seekToDefaultPosition()
         }
         restartOnPlay = false

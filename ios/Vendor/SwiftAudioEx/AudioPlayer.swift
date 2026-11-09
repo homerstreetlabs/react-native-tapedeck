@@ -144,7 +144,12 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
     public var playWhenReady: Bool {
         get { wrapper.playWhenReady }
         set {
-            wrapper.playWhenReady = newValue
+            // `play()` also restarts an ended item.
+            if (newValue) {
+                wrapper.play()
+            } else {
+                wrapper.playWhenReady = false
+            }
         }
     }
     
