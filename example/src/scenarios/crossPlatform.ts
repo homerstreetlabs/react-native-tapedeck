@@ -1,4 +1,4 @@
-import { TurboModuleRegistry, type TurboModule } from 'react-native';
+import { Platform, TurboModuleRegistry, type TurboModule } from 'react-native';
 import TrackPlayer, {
   Event,
   State,
@@ -327,6 +327,99 @@ const playFromEnded: Scenario = async (t) => {
   await t.step('reset', () => TrackPlayer.reset());
 };
 
+// A one-item queue of a 78 min episode that runs out after a seek near its
+// end. The state stays ended. On iOS the item stops short of the duration
+// AVPlayer estimates for an mp3 without a Xing header, and a paused
+// timeControlStatus or a late playbackLikelyToKeepUp must not move the
+// player out of ended. play() then restarts the episode from 0. Only a
+// local file shows this, so the iOS Simulator plays the media server's file
+// from the host file system. `params.episode` overrides the URL.
+const longEpisodeEnds: Scenario = async (t) => {
+  await t.step('setupPlayer', () => TrackPlayer.setupPlayer());
+  const url = await t.step('episode url', async () => {
+    if (typeof t.params.episode === 'string') return t.params.episode;
+    if (Platform.OS !== 'ios') return mediaUrl(t, '/episode.mp3');
+    const dir = await (await fetch(mediaUrl(t, '/dir'))).text();
+    return `file://${dir}/episode.mp3`;
+  });
+  await t.step('add the episode', () =>
+    TrackPlayer.add({ url, title: 'Episode' })
+  );
+
+  const states = () =>
+    t
+      .events()
+      .filter((e) => e.event === Event.PlaybackState)
+      .map((e) => (e.payload as { state: State }).state);
+
+  // Runs `toEnd` and waits for the queue to end, then checks that the
+  // state settles on ended with nothing after it.
+  const runOut = async (label: string, toEnd: () => Promise<unknown>) => {
+    const queueEnded = t.waitForEvent(
+      Event.PlaybackQueueEnded,
+      undefined,
+      60_000
+    );
+    await t.step(label, toEnd);
+    t.check(`${label}: queue ends`, (await queueEnded) !== undefined);
+    const before = states().length;
+    await t.wait(3_000);
+    const after = states().slice(before - 1);
+    t.check(
+      `${label}: state stays ended`,
+      after.every((s) => s === State.Ended),
+      after
+    );
+    const { state } = await t.step(`state after ${label}`, () =>
+      TrackPlayer.getPlaybackState()
+    );
+    t.check(`${label}: state is ended`, state === State.Ended, state);
+  };
+
+  const restart = async (label: string) => {
+    await playAndWait(t, label);
+    await t.wait(1_500);
+    const at = await t.step(`position after ${label}`, position);
+    t.check(`${label} plays from 0`, at >= 0 && at < 4, at);
+  };
+
+  await playAndWait(t, 'play');
+  const duration = await t.step('duration', async () => {
+    for (let i = 0; i < 20; i++) {
+      const d = TrackPlayer.getProgress().duration;
+      if (d > 0) return d;
+      await t.wait(250);
+    }
+    return 0;
+  });
+  t.check('duration is about 78 min', duration > 4600, duration);
+
+  await runOut('seek to 4 s before the end', () =>
+    TrackPlayer.seekTo(duration - 4)
+  );
+  await restart('play after the natural end');
+
+  // Scrub to the end, then skip back while ended.
+  await runOut('scrub to the end', () => TrackPlayer.seekTo(duration));
+  await t.step('seekBy(-10) while ended', () => TrackPlayer.seekBy(-10));
+  await t.wait(2_000);
+  const resumed = await t.step('position after seekBy(-10)', position);
+  t.check(
+    'seekBy(-10) while ended plays on from the new position',
+    resumed > duration - 10 && resumed < duration,
+    resumed
+  );
+  const { state } = await t.step('state after seekBy(-10)', () =>
+    TrackPlayer.getPlaybackState()
+  );
+  t.check('seekBy(-10) leaves ended', state === State.Playing, state);
+
+  await runOut('play on to the end', () => Promise.resolve());
+  await restart('play after the second end');
+
+  await t.step('reset', () => TrackPlayer.reset());
+};
+
 // Android: play() on an empty queue latches playWhenReady, so the next add()
 // starts playing without a second play() call.
 const playEmptyQueueLatches: Scenario = async (t) => {
@@ -366,5 +459,6 @@ export const scenarios: Record<string, Scenario> = {
   'cross-live-edge-marked-on-demand': liveEdgeMarkedOnDemand,
   'cross-stop-then-play': stopThenPlay,
   'cross-play-from-ended': playFromEnded,
+  'cross-long-episode-ends': longEpisodeEnds,
   'cross-play-empty-queue-latches': playEmptyQueueLatches,
 };

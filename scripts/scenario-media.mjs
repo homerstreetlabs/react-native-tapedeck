@@ -61,6 +61,9 @@ function prepare() {
   sine(3, 659, 'tiny.m4a', aac);
   sine(8, 587, 'short.mp3', mp3);
   sine(60, 392, 'long.mp3', mp3);
+  // A podcast-length episode without a Xing header. AVPlayer estimates its
+  // duration slightly past the point where the item stops playing.
+  sine(4680, 349, 'episode.mp3', [...mp3, '-write_xing', '0']);
   if (!existsSync(join(dir, 'seg', `${SEGMENTS - 1}.ts`))) {
     ffmpeg([
       '-f',
@@ -184,6 +187,12 @@ const server = http.createServer((req, res) => {
     if (req.method === 'DELETE') requests.length = 0;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify(requests));
+  }
+  // The host path of the media directory. The iOS Simulator shares the
+  // host's file system, so a scenario can play a file:// URL from it.
+  if (url.pathname === '/dir') {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    return res.end(dir);
   }
   if (url.pathname === '/stall') {
     stallUntil = Date.now() + (Number(url.searchParams.get('ms')) || 0);

@@ -555,7 +555,12 @@ extension AVPlayerWrapper: AVPlayerObserverDelegate {
             let state = self.state
             if self.asset == nil && state != .stopped {
                 self.state = .idle
-            } else if (state != .failed && state != .stopped) {
+            } else if (state != .failed && state != .stopped && state != .ended) {
+                // [react-native-audio-player] An ended item pauses at its
+                // end, which can fall short of the asset's estimated
+                // duration. That is not an external pause, and only
+                // play(), a seek, load or stop leave the ended state.
+                //
                 // Playback may have become paused externally for example due to a bluetooth device disconnecting:
                 if (self.playWhenReady) {
                     // Only if we are not on the boundaries of the track, otherwise itemDidPlayToEndTime will handle it instead.
@@ -628,7 +633,9 @@ extension AVPlayerWrapper: AVPlayerItemObserverDelegate {
     // MARK: - AVPlayerItemObserverDelegate
 
     func item(didUpdatePlaybackLikelyToKeepUp playbackLikelyToKeepUp: Bool) {
-        if (playbackLikelyToKeepUp && state != .playing) {
+        // [react-native-audio-player] The item can report this after it
+        // plays to its end, which must not move an ended player to ready.
+        if (playbackLikelyToKeepUp && state != .playing && state != .ended) {
             state = .ready
         }
     }

@@ -341,3 +341,32 @@ describe('skip to the current index after the queue ended', () => {
     );
   });
 });
+
+describe('the ended state holds until something leaves it', () => {
+  const wrapper = repoFile(
+    'ios/Vendor/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift'
+  );
+
+  // AVPlayerItem can report playbackLikelyToKeepUp after it plays to its
+  // end. Moving an ended player to ready kept playWhenReady set with no
+  // progress, and play() no longer saw .ended, so it never restarted.
+  it('a late playbackLikelyToKeepUp does not move ended to ready', () => {
+    const fn = wrapper.match(
+      /func item\(didUpdatePlaybackLikelyToKeepUp[\s\S]*?\n {4}\}/m
+    );
+    expect(fn).not.toBeNull();
+    expect(fn![0]).toMatch(/state != \.ended/);
+  });
+
+  it('a paused timeControlStatus does not move ended to paused', () => {
+    const fn = wrapper.match(
+      /func player\(didChangeTimeControlStatus[\s\S]*?\n {4}\}/m
+    );
+    expect(fn).not.toBeNull();
+    const paused = fn![0].slice(
+      fn![0].indexOf('case .paused:'),
+      fn![0].indexOf('case .waitingToPlayAtSpecifiedRate:')
+    );
+    expect(paused).toMatch(/state != \.ended/);
+  });
+});
