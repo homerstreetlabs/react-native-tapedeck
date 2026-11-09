@@ -1894,7 +1894,7 @@ PODS:
     - React-RCTFBReactNativeSpec
     - ReactCommon/turbomodule/core
     - SocketRocket
-  - react-native-audio-player (7.1.0):
+  - react-native-audio-player (8.0.1):
     - boost
     - DoubleConversion
     - fast_float
@@ -1912,7 +1912,7 @@ PODS:
     - React-graphics
     - React-ImageManager
     - React-jsi
-    - react-native-audio-player/Cast (= 7.1.0)
+    - react-native-audio-player/Cast (= 8.0.1)
     - React-NativeModulesApple
     - React-RCTFabric
     - React-renderercss
@@ -1923,7 +1923,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - SocketRocket
     - Yoga
-  - react-native-audio-player/Cast (7.1.0):
+  - react-native-audio-player/Cast (8.0.1):
     - boost
     - DoubleConversion
     - fast_float
@@ -3181,7 +3181,7 @@ SPEC CHECKSUMS:
   React-logger: 984bd45f1fddb75e49627ca13c9470a4f4abe7a7
   React-Mapbuffer: ceeccd6570db88ba4bc04278073392adf96a0fc1
   React-microtasksnativemodule: c71eb8a79998c20dd13de58a7525eb32d200d9c8
-  react-native-audio-player: 6579a0fef54579d0437e2596e3a02162b669cf28
+  react-native-audio-player: d0aeaf94e529aece913ff5e72bbf0b2ee17fda4a
   react-native-safe-area-context: c00143b4823773bba23f2f19f85663ae89ceb460
   react-native-segmented-control: bf6e0032726727498e18dd437ae88afcdbc18e99
   react-native-slider: 34064ca1a6864d7b263e44dd76a2d794e8d26744
@@ -3227,4 +3227,4 @@ SPEC CHECKSUMS:
 
 PODFILE CHECKSUM: f567f624689a9c38d95e2c34cc50290befa42335
 
-COCOAPODS: 1.16.2
+COCOAPODS: 1.17.0
