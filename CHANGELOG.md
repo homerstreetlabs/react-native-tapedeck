@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.0.1 (2026-11-09)
+
+### Fixed, cross-platform
+
+- After the queue ends with `RepeatMode.Off`, `play()` and `setPlayWhenReady(true)` restart the last track from the start (Android: its default position) instead of doing nothing. On iOS, a seek while ended also leaves the ended state.
+
 ## 8.0.0 (2026-10-02)
 
 Two runtime behaviours change for existing callers, and Android now has to be compiled against API level 36, which is why this is a major version. The rest of the release adds async listeners, a reason on track changes and cold-start car browsing, and fixes defects across iOS, Android and web.
