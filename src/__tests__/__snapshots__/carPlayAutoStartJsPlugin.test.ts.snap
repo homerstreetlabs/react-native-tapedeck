@@ -1,0 +1,71 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`carPlay.autoStartJs generated Swift adds audioPlayerStartJavaScriptForCarPlay to the AppDelegate 1`] = `
+"internal import Expo
+import React
+import ReactAppDependencyProvider
+
+@main
+class AppDelegate: ExpoAppDelegate {
+  var window: UIWindow?
+  var reactNativeFactory: RCTReactNativeFactory?
+}
+
+// @generated react-native-audio-player carPlay.autoStartJs
+extension AppDelegate {
+  /// Called by react-native-audio-player when CarPlay launched the app, so no
+  /// window scene has started React Native. Starts it in a window without a
+  /// scene, which SceneDelegate shows once the app is opened on the phone.
+  @objc func audioPlayerStartJavaScriptForCarPlay() {
+    guard window == nil, let factory = reactNativeFactory else { return }
+    let window = UIWindow(frame: UIScreen.main.bounds)
+    self.window = window
+    SceneDelegate.windowStartedForCarPlay = window
+    factory.startReactNative(
+      withModuleName: reactNativeFactoryModuleName,
+      in: window,
+      launchOptions: nil
+    )
+  }
+}
+"
+`;
+
+exports[`carPlay.autoStartJs generated Swift overrides scene(_:willConnectTo:options:) in the Expo SceneDelegate 1`] = `
+"internal import Expo
+
+@objc(SceneDelegate)
+class SceneDelegate: ExpoAppSceneDelegate {
+  // @generated react-native-audio-player carPlay.autoStartJs
+  /// The window React Native was started in when CarPlay launched the app.
+  static var windowStartedForCarPlay: UIWindow?
+
+  override func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    guard let windowScene = scene as? UIWindowScene,
+      let window = SceneDelegate.windowStartedForCarPlay
+    else {
+      super.scene(scene, willConnectTo: session, options: connectionOptions)
+      return
+    }
+    // React Native is already running: show its window instead of starting a
+    // second React tree, and deliver what launched the scene as warm events.
+    SceneDelegate.windowStartedForCarPlay = nil
+    window.frame = windowScene.coordinateSpace.bounds
+    window.windowScene = windowScene
+    self.window = window
+    window.makeKeyAndVisible()
+    if !connectionOptions.urlContexts.isEmpty {
+      self.scene(scene, openURLContexts: connectionOptions.urlContexts)
+    }
+    connectionOptions.userActivities.forEach { self.scene(scene, continue: $0) }
+    if let shortcutItem = connectionOptions.shortcutItem {
+      self.windowScene(windowScene, performActionFor: shortcutItem) { _ in }
+    }
+  }
+}
+"
+`;
