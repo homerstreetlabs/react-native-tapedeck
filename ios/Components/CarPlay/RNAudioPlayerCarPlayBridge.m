@@ -39,6 +39,7 @@ NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout = 10.0;
 
 // NSUserDefaults keys. Namespaced so they cannot collide with host-app keys.
 static NSString *const kRNAPCarPlayDefaultsRootIdKey = @"com.anojht.audioplayer.carplay.rootId";
+static NSString *const kRNAPCarPlayDefaultsPublishCountKey = @"com.anojht.audioplayer.carplay.publishCount";
 static NSString *const kRNAPCarPlayDefaultsTabsKey = @"com.anojht.audioplayer.carplay.tabs";
 
 static NSString *const kRNAPCarPlaySnapshotFileName = @"rnap_carplay_browse_snapshot.json";
@@ -145,12 +146,18 @@ static NSUInteger const kRNAPCarPlayMaxTimedOutRequests = 32;
   return [out copy];
 }
 
+/// Also counts how many times this root id was published in a row,
+/// across launches. A different root id starts the count again at 1.
 - (void)persistRootId:(nullable NSString *)rootId {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   if (rootId.length > 0) {
+    BOOL samePersisted = [rootId isEqualToString:[defaults stringForKey:kRNAPCarPlayDefaultsRootIdKey]];
+    NSInteger count = samePersisted ? [defaults integerForKey:kRNAPCarPlayDefaultsPublishCountKey] + 1 : 1;
     [defaults setObject:rootId forKey:kRNAPCarPlayDefaultsRootIdKey];
+    [defaults setInteger:count forKey:kRNAPCarPlayDefaultsPublishCountKey];
   } else {
     [defaults removeObjectForKey:kRNAPCarPlayDefaultsRootIdKey];
+    [defaults removeObjectForKey:kRNAPCarPlayDefaultsPublishCountKey];
   }
 }
 
@@ -320,7 +327,11 @@ static NSUInteger const kRNAPCarPlayMaxTimedOutRequests = 32;
   if (rootId.length == 0) {
     return @{ @"hasPersistedTree": @NO };
   }
-  return @{ @"hasPersistedTree": @YES, @"rootId": rootId };
+  NSInteger count = [[NSUserDefaults standardUserDefaults] integerForKey:kRNAPCarPlayDefaultsPublishCountKey];
+  if (count <= 0) {
+    return @{ @"hasPersistedTree": @YES, @"rootId": rootId };
+  }
+  return @{ @"hasPersistedTree": @YES, @"rootId": rootId, @"publishCount": @(count) };
 }
 
 #pragma mark - In-flight request map

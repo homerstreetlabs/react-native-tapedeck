@@ -10,7 +10,7 @@ import AVFoundation
 
 protocol AVPlayerItemNotificationObserverDelegate: AnyObject {
     func itemDidPlayToEndTime()
-    func itemFailedToPlayToEndTime()
+    func itemFailedToPlayToEndTime(error: Error?)
     func itemPlaybackStalled()
 }
 
@@ -50,7 +50,7 @@ class AVPlayerItemNotificationObserver {
         )
         notificationCenter.addObserver(
             self,
-            selector: #selector(itemFailedToPlayToEndTime),
+            selector: #selector(itemFailedToPlayToEndTime(_:)),
             name: NSNotification.Name.AVPlayerItemFailedToPlayToEndTime,
             object: item
         )
@@ -92,8 +92,10 @@ class AVPlayerItemNotificationObserver {
         delegate?.itemDidPlayToEndTime()
     }
 
-    @objc private func itemFailedToPlayToEndTime() {
-        delegate?.itemFailedToPlayToEndTime()
+    @objc private func itemFailedToPlayToEndTime(_ notification: Notification) {
+        delegate?.itemFailedToPlayToEndTime(
+            error: notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+        )
     }
 
     @objc private func itemPlaybackStalled() {

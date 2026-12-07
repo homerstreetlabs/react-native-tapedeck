@@ -138,13 +138,14 @@ public final class CachePlaybackController {
         let options = (item as? AssetOptionsProviding)?.getAssetOptions() ?? [:]
         let asset = AVURLAsset(url: cachingURL, options: options)
         // The upstream fetch is ours, not AVFoundation's, so the track's
-        // headers have to be applied to it explicitly.
+        // headers and user agent have to be applied to it explicitly.
         let rawHeaders = options["AVURLAssetHTTPHeaderFieldsKey"] as? [String: Any] ?? [:]
         let delegate = CachingResourceLoaderDelegate(
             cacheKey: key,
             upstreamURL: url,
             cache: cache,
-            httpHeaders: rawHeaders.compactMapValues { $0 as? String }
+            httpHeaders: rawHeaders.compactMapValues { $0 as? String },
+            userAgent: (item as? Track)?.userAgent
         )
         // A playlist or live stream behind a plain URL can't be served
         // through the cache. Play it directly instead of failing the item.

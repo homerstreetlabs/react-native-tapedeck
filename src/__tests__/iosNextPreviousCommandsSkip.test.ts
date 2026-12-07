@@ -3,8 +3,8 @@
 //
 // The behaviour itself lives in iOS native (see
 // `ios/TrackPlayer.swift` — `handleNextTrackCommand` /
-// `handlePreviousTrackCommand` branch on the flag and seek instead of
-// emit). These tests guard against silent regressions on the JS
+// `handlePreviousTrackCommand` branch on the flag and become a jump by
+// the configured interval). These tests guard against silent regressions on the JS
 // surface: the type definition exists, the option threads through
 // `updateOptions` to the native module, and the default stays `false`
 // so existing music-app integrations are unaffected.
@@ -85,21 +85,49 @@ describe('iOS handler branches on the flag (source-level pin)', () => {
     'utf8'
   );
 
-  it('handleNextTrackCommand reads iosNextPreviousCommandsSkip', () => {
-    const next = swiftSource.match(
-      /handleNextTrackCommand\s*=\s*\{[\s\S]*?return\s+MPRemoteCommandHandlerStatus\.success\s*\}/m
+  const handler = (name: string) => {
+    const match = swiftSource.match(
+      new RegExp(`${name}\\s*=\\s*\\{[\\s\\S]*?\\n {8}\\}`)
     );
-    expect(next).not.toBeNull();
-    expect(next![0]).toMatch(/iosNextPreviousCommandsSkip/);
-    expect(next![0]).toMatch(/seek\(by:\s*interval\)/);
+    expect(match).not.toBeNull();
+    return match![0];
+  };
+
+  // The jump goes through the same path as the jump buttons: the event
+  // when JS listens for it, the seek otherwise, never both.
+  it('handleNextTrackCommand reads iosNextPreviousCommandsSkip', () => {
+    const next = handler('handleNextTrackCommand');
+    expect(next).toMatch(
+      /if \(self\.iosNextPreviousCommandsSkip\) \{\s*return self\.handleRemote\(\.jumpForward\(\(self\.forwardJumpInterval \?\? 30\)\.doubleValue\)\)/
+    );
+    expect(next).toMatch(/return self\.handleRemote\(\.next\)/);
+    expect(next).not.toMatch(/seek\(by:/);
+    expect(next).not.toMatch(/emit\(/);
   });
 
   it('handlePreviousTrackCommand reads iosNextPreviousCommandsSkip', () => {
-    const prev = swiftSource.match(
-      /handlePreviousTrackCommand\s*=\s*\{[\s\S]*?return\s+MPRemoteCommandHandlerStatus\.success\s*\}/m
+    const prev = handler('handlePreviousTrackCommand');
+    expect(prev).toMatch(
+      /if \(self\.iosNextPreviousCommandsSkip\) \{\s*return self\.handleRemote\(\.jumpBackward\(\(self\.backwardJumpInterval \?\? 15\)\.doubleValue\)\)/
     );
-    expect(prev).not.toBeNull();
-    expect(prev![0]).toMatch(/iosNextPreviousCommandsSkip/);
-    expect(prev![0]).toMatch(/seek\(by:\s*-interval\)/);
+    expect(prev).toMatch(/return self\.handleRemote\(\.previous\)/);
+    expect(prev).not.toMatch(/seek\(by:/);
+    expect(prev).not.toMatch(/emit\(/);
+  });
+
+  it('a jump either emits or seeks', () => {
+    const fn = swiftSource.match(
+      /private func handleRemote\(_ command: RemoteCommand\)[\s\S]*?\n {4}\}/
+    );
+    expect(fn).not.toBeNull();
+    expect(fn![0]).toMatch(
+      /if jsHandles \{\s*emit\(event: command\.event, body: command\.body\)\s*return MPRemoteCommandHandlerStatus\.success\s*\}/
+    );
+    expect(fn![0]).toMatch(
+      /case \.jumpForward\(let interval\): player\.seek\(by: interval\)/
+    );
+    expect(fn![0]).toMatch(
+      /case \.jumpBackward\(let interval\): player\.seek\(by: -interval\)/
+    );
   });
 });

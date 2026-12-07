@@ -511,10 +511,6 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
         wrapper.state = .ended
     }
 
-    func AVWrapperItemFailedToPlayToEndTime() {
-        AVWrapper(failedWithError: AudioPlayerError.PlaybackError.playbackFailed)
-    }
-
     func AVWrapperItemPlaybackStalled() {
 
     }

@@ -119,14 +119,21 @@ describe('iOS setQueue', () => {
 });
 
 describe('iOS play() on an empty queue', () => {
-  it('resolves before starting playback', () => {
+  it('resolves without starting playback', () => {
     const swift = repoFile('ios', 'TrackPlayer.swift');
-    const fn = extract(swift, /public func play\(resolve:[\s\S]*?\n {4}\}/);
-    const guardAt = fn.search(
-      /guard let track = player\.currentItem as\? Track else \{\s*resolve\(NSNull\(\)\)\s*return false/
+    const play = extract(swift, /public func play\(resolve:[\s\S]*?\n {4}\}/);
+    expect(play).toMatch(
+      /let started = startPlayback\(\)\s*resolve\(NSNull\(\)\)\s*return started/
+    );
+    const start = extract(
+      swift,
+      /private func startPlayback\(\) -> Bool \{[\s\S]*?\n {4}\}/
+    );
+    const guardAt = start.search(
+      /guard let track = player\.currentItem as\? Track else \{\s*return false/
     );
     expect(guardAt).toBeGreaterThan(-1);
-    expect(guardAt).toBeLessThan(fn.indexOf('player.play()'));
+    expect(guardAt).toBeLessThan(start.indexOf('player.play()'));
   });
 
   it('shows CarPlay Now Playing only when playback was requested', () => {

@@ -262,6 +262,17 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         self.playbackError = error
         self.delegate?.AVWrapper(failedWithError: error)
     }
+
+    /// One failure can reach the wrapper as the item's status, the
+    /// failed-to-play-to-end notification and the player's status, so
+    /// only the first is reported. A new load leaves the failed state.
+    private func reportObservedFailure(_ error: Error?) {
+        guard state != .failed else { return }
+        playbackFailed(error: (error as NSError?)?.code == URLError.notConnectedToInternet.rawValue
+            ? AudioPlayerError.PlaybackError.notConnectedToInternet
+            : AudioPlayerError.PlaybackError.playbackFailed
+        )
+    }
     
     func load() {
         if (state == .failed) {
@@ -586,11 +597,7 @@ extension AVPlayerWrapper: AVPlayerObserverDelegate {
     
     func player(statusDidChange status: AVPlayer.Status) {
         if (status == .failed) {
-            let error = item!.error as NSError?
-            playbackFailed(error: error?.code == URLError.notConnectedToInternet.rawValue
-                 ? AudioPlayerError.PlaybackError.notConnectedToInternet
-                 : AudioPlayerError.PlaybackError.playbackFailed
-            )
+            reportObservedFailure(avPlayer.error)
         }
     }
 }
@@ -614,9 +621,8 @@ extension AVPlayerWrapper: AVPlayerTimeObserverDelegate {
 extension AVPlayerWrapper: AVPlayerItemNotificationObserverDelegate {
     // MARK: - AVPlayerItemNotificationObserverDelegate
 
-    func itemFailedToPlayToEndTime() {
-        playbackFailed(error: AudioPlayerError.PlaybackError.playbackFailed)
-        delegate?.AVWrapperItemFailedToPlayToEndTime()
+    func itemFailedToPlayToEndTime(error: Error?) {
+        reportObservedFailure(error)
     }
     
     func itemPlaybackStalled() {
@@ -631,6 +637,10 @@ extension AVPlayerWrapper: AVPlayerItemNotificationObserverDelegate {
 
 extension AVPlayerWrapper: AVPlayerItemObserverDelegate {
     // MARK: - AVPlayerItemObserverDelegate
+
+    func item(didFailWithError error: Error?) {
+        reportObservedFailure(error)
+    }
 
     func item(didUpdatePlaybackLikelyToKeepUp playbackLikelyToKeepUp: Bool) {
         // [react-native-audio-player] The item can report this after it

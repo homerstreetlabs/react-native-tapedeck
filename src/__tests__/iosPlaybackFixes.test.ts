@@ -56,6 +56,10 @@ describe('caching resource loader', () => {
     expect(cache).toMatch(/!\(200\.\.\.299\)\.contains\(http\.statusCode\)/);
     expect(cache).toMatch(/"application\/vnd\.apple\.mpegurl"/);
     expect(cache).toMatch(/"application\/dash\+xml"/);
+    // A redirect can end at a playlist served with a generic MIME type.
+    expect(cache).toMatch(
+      /if let finalURL = response\.url, isStreamingManifestURL\(finalURL\)/
+    );
     expect(cache).toMatch(/response\.expectedContentLength <= 0/);
     expect(loader).toMatch(
       /if let error = AudioCache\.validate\(response: response\) \{\s*completionHandler\(\.cancel\)/
@@ -151,10 +155,12 @@ describe('cache failures and clearing', () => {
 describe('cache keys', () => {
   it('the preloader keys the cache like playback does', () => {
     const preloader = repoFile('ios/Support/Preloader.swift');
-    expect(preloader).toMatch(/let key = cacheKey \?\? url\.absoluteString/);
+    expect(preloader).toMatch(
+      /let key = track\.cacheKey \?\? url\.absoluteString/
+    );
     const tp = repoFile('ios', 'TrackPlayer.swift');
     expect(tp).toMatch(
-      /entries\.append\(\(index: i, url: url, cacheKey: track\.cacheKey\)\)/
+      /entries\.append\(\(index: i, url: url, track: track\)\)/
     );
     const cpc = repoFile(
       'ios/Support/AudioCache/CachePlaybackController.swift'
@@ -196,12 +202,25 @@ describe('prefetch and preload of live streams', () => {
     expect(download![0]).toMatch(/finishTasksAndInvalidate\(\)/);
   });
 
-  it('preloadNext skips live and manifest items', () => {
+  it('preloadNext skips live and manifest items and reports them', () => {
     const tp = repoFile('ios', 'TrackPlayer.swift');
     const fn = tp.match(/public func preloadNext\([\s\S]*?\n {4}\}/m);
     expect(fn).not.toBeNull();
-    expect(fn![0]).toMatch(/if track\.isLiveStream == true \{ continue \}/);
-    expect(fn![0]).toMatch(/AudioCache\.isStreamingManifest\(url: url/);
+    expect(fn![0]).toMatch(
+      /if track\.isLiveStream == true \{\s*preloader\.reportNotPreloaded\(trackIndex: i, error: "[^"]+"\)\s*continue/
+    );
+    expect(fn![0]).toMatch(
+      /AudioCache\.isStreamingManifest\(url: url, trackType: track\.type\) \{\s*preloader\.reportNotPreloaded\(trackIndex: i, error: "[^"]+"\)\s*continue/
+    );
+    // Same payload as Android for a track it has nothing to preload for.
+    const preloader = repoFile('ios/Support/Preloader.swift');
+    const report = preloader.match(
+      /func reportNotPreloaded\(trackIndex: Int, error: String\) \{[\s\S]*?\n {4}\}/
+    );
+    expect(report).not.toBeNull();
+    expect(report![0]).toMatch(/"preload-failed"/);
+    expect(report![0]).toMatch(/"reason": "unknown"/);
+    expect(report![0]).toMatch(/"error": error/);
   });
 });
 
@@ -368,5 +387,128 @@ describe('the ended state holds until something leaves it', () => {
       fn![0].indexOf('case .waitingToPlayAtSpecifiedRate:')
     );
     expect(paused).toMatch(/state != \.ended/);
+  });
+});
+
+describe('playback failures', () => {
+  const wrapper = repoFile(
+    'ios/Vendor/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift'
+  );
+  const audioPlayer = repoFile('ios/Vendor/SwiftAudioEx/AudioPlayer.swift');
+  const itemObserver = repoFile(
+    'ios/Vendor/SwiftAudioEx/Observer/AVPlayerItemObserver.swift'
+  );
+
+  it('reports a failure that arrives by several routes once', () => {
+    const report = wrapper.match(
+      /private func reportObservedFailure\(_ error: Error\?\) \{[\s\S]*?\n {4}\}/
+    );
+    expect(report).not.toBeNull();
+    expect(report![0]).toMatch(/guard state != \.failed else \{ return \}/);
+    expect(wrapper).toMatch(
+      /func itemFailedToPlayToEndTime\(error: Error\?\) \{\s*reportObservedFailure\(error\)\s*\}/
+    );
+    // The second route that made each failure reach JS twice.
+    expect(wrapper).not.toMatch(/AVWrapperItemFailedToPlayToEndTime/);
+    expect(audioPlayer).not.toMatch(/AVWrapperItemFailedToPlayToEndTime/);
+  });
+
+  it('reads the player error without force-unwrapping the item', () => {
+    const status = wrapper.match(
+      /func player\(statusDidChange status: AVPlayer\.Status\) \{[\s\S]*?\n {4}\}/
+    );
+    expect(status).not.toBeNull();
+    expect(status![0]).toMatch(/reportObservedFailure\(avPlayer\.error\)/);
+    expect(wrapper).not.toMatch(/item!\./);
+  });
+
+  it('observes the item status', () => {
+    expect(itemObserver).toMatch(
+      /static let status = #keyPath\(AVPlayerItem\.status\)/
+    );
+    expect(itemObserver).toMatch(
+      /forKeyPath: AVPlayerItemKeyPath\.status, options: \[\.initial, \.new\]/
+    );
+    expect(itemObserver).toMatch(
+      /removeObserver\(self, forKeyPath: AVPlayerItemKeyPath\.status/
+    );
+    expect(itemObserver).toMatch(
+      /item\.status == \.failed \{\s*delegate\?\.item\(didFailWithError: item\.error\)/
+    );
+    expect(wrapper).toMatch(
+      /func item\(didFailWithError error: Error\?\) \{\s*reportObservedFailure\(error\)\s*\}/
+    );
+  });
+});
+
+describe('cache stats and origin requests', () => {
+  const loader = repoFile(
+    'ios/Support/AudioCache/CachingResourceLoaderDelegate.swift'
+  );
+
+  it('counts one hit or miss per playback or preload', () => {
+    expect(loader).toMatch(/private var lookupRecorded = false/);
+    expect(loader).toMatch(
+      /if !lookupRecorded \{\s*lookupRecorded = true\s*cache\.recordHit\(forKey: cacheKey\)/
+    );
+    expect(loader).toMatch(
+      /if !lookupRecorded \{\s*lookupRecorded = true\s*cache\?\.recordMiss\(\)/
+    );
+  });
+
+  it('sends the track user agent to the server', () => {
+    expect(loader).toMatch(
+      /if let userAgent = userAgent \{\s*request\.setValue\(userAgent, forHTTPHeaderField: "User-Agent"\)/
+    );
+    const cpc = repoFile(
+      'ios/Support/AudioCache/CachePlaybackController.swift'
+    );
+    expect(cpc).toMatch(/userAgent: \(item as\? Track\)\?\.userAgent/);
+  });
+
+  it('preloads with the track headers and user agent', () => {
+    const preloader = repoFile('ios/Support/Preloader.swift');
+    expect(preloader).toMatch(/let options = track\.getAssetOptions\(\)/);
+    expect(preloader).toMatch(
+      /AVURLAsset\(url: cachingURL, options: options\)/
+    );
+    expect(preloader).toMatch(/AVURLAsset\(url: url, options: options\)/);
+    expect(preloader).toMatch(
+      /httpHeaders: track\.headers\?\.compactMapValues \{ \$0 as\? String \} \?\? \[:\],\s*userAgent: track\.userAgent/
+    );
+    // A manifest URL is reported as not preloaded, not as completed.
+    expect(preloader).toMatch(
+      /if AudioCache\.isStreamingManifestURL\(url\) \{\s*reportNotPreloaded\(/
+    );
+  });
+});
+
+describe('CarPlay publish count', () => {
+  const bridge = repoFile(
+    'ios/Components/CarPlay/RNAudioPlayerCarPlayBridge.m'
+  );
+
+  it('counts publishes of one root id across launches', () => {
+    const persist = bridge.match(
+      /- \(void\)persistRootId:\(nullable NSString \*\)rootId \{[\s\S]*?\n\}/
+    );
+    expect(persist).not.toBeNull();
+    expect(persist![0]).toMatch(
+      /\[rootId isEqualToString:\[defaults stringForKey:kRNAPCarPlayDefaultsRootIdKey\]\]/
+    );
+    expect(persist![0]).toMatch(
+      /\[defaults setInteger:count forKey:kRNAPCarPlayDefaultsPublishCountKey\]/
+    );
+    expect(persist![0]).toMatch(
+      /\[defaults removeObjectForKey:kRNAPCarPlayDefaultsPublishCountKey\]/
+    );
+  });
+
+  it('reports the count with the root id', () => {
+    const info = bridge.match(
+      /- \(NSDictionary<NSString \*, id> \*\)browseTreeInfo \{[\s\S]*?\n\}/
+    );
+    expect(info).not.toBeNull();
+    expect(info![0]).toMatch(/@"publishCount": @\(count\)/);
   });
 });

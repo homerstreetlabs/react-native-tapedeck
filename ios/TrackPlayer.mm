@@ -350,6 +350,26 @@ RCT_EXPORT_MODULE()
   return [NativeTrackPlayerImpl supportedEvents];
 }
 
+- (void)invalidate {
+  [super invalidate];
+  [nativeTrackPlayer invalidate];
+}
+
+- (void)setHandledRemoteEvents:(NSArray *)eventNames {
+  NSMutableArray<NSString *> *names = [NSMutableArray arrayWithCapacity:eventNames.count];
+  for (id name in eventNames) {
+    if ([name isKindOfClass:[NSString class]]) [names addObject:name];
+  }
+  [nativeTrackPlayer setHandledRemoteEvents:names];
+}
+
+- (void)setListenerPending:(BOOL)pending {
+  [nativeTrackPlayer setListenerPending:pending];
+}
+
+// Root children styles are an Android Auto layout option.
+- (void)setBrowseRootChildrenStyle:(NSDictionary *)style {}
+
 /*****************************************
  * Sleep Timer
  *****************************************/

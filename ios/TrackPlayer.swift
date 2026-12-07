@@ -64,6 +64,13 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
 
     private var forwardJumpInterval: NSNumber? = nil;
     private var backwardJumpInterval: NSNumber? = nil;
+
+    /// The `remote-*` events JS has a listener for. Written on the module
+    /// queue, read by the remote command handlers on main.
+    private var handledRemoteEvents: Set<String> = []
+    private let handledRemoteEventsLock = NSLock()
+    private let pendingListenerTask = PendingListenerTask()
+
     private var sessionCategory: AVAudioSession.Category = .playback
     private var sessionCategoryMode: AVAudioSession.Mode = .default
     private var sessionCategoryPolicy: AVAudioSession.RouteSharingPolicy = .default
@@ -187,6 +194,93 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         }
     }
 
+    // MARK: - Remote commands
+
+    private enum RemoteCommand {
+        case play, pause, stop, next, previous
+        case seek(to: Double)
+        case jumpForward(Double)
+        case jumpBackward(Double)
+
+        var event: EventType {
+            switch self {
+            case .play: return .RemotePlay
+            case .pause: return .RemotePause
+            case .stop: return .RemoteStop
+            case .next: return .RemoteNext
+            case .previous: return .RemotePrevious
+            case .seek: return .RemoteSeek
+            case .jumpForward: return .RemoteJumpForward
+            case .jumpBackward: return .RemoteJumpBackward
+            }
+        }
+
+        var body: [String: Any]? {
+            switch self {
+            case .seek(let position): return ["position": position]
+            case .jumpForward(let interval), .jumpBackward(let interval): return ["interval": interval]
+            default: return nil
+            }
+        }
+    }
+
+    /// Emits the command's event when JS listens for it, and otherwise
+    /// carries the command out, so it works before JS has started and in
+    /// an app with no listener for it.
+    private func handleRemote(_ command: RemoteCommand) -> MPRemoteCommandHandlerStatus {
+        handledRemoteEventsLock.lock()
+        let jsHandles = handledRemoteEvents.contains(command.event.rawValue)
+        handledRemoteEventsLock.unlock()
+        if jsHandles {
+            emit(event: command.event, body: command.body)
+            return MPRemoteCommandHandlerStatus.success
+        }
+        switch command {
+        case .play:
+            if !startPlayback() { return MPRemoteCommandHandlerStatus.noActionableNowPlayingItem }
+        case .pause: player.pause()
+        case .stop: player.stop()
+        case .next: player.next()
+        case .previous: player.previous()
+        case .seek(let position): player.seek(to: position)
+        case .jumpForward(let interval): player.seek(by: interval)
+        case .jumpBackward(let interval): player.seek(by: -interval)
+        }
+        return MPRemoteCommandHandlerStatus.success
+    }
+
+    /// Like the play/pause button iOS shows: play when playback is not
+    /// requested, or when there is nothing playing to pause (stopped,
+    /// ended, failed or empty).
+    private var toggleStartsPlayback: Bool {
+        if !player.playWhenReady { return true }
+        switch player.playerState {
+        case .idle, .stopped, .ended, .failed: return true
+        default: return false
+        }
+    }
+
+    @objc
+    public func setHandledRemoteEvents(_ eventNames: [String]) {
+        handledRemoteEventsLock.lock()
+        handledRemoteEvents = Set(eventNames)
+        handledRemoteEventsLock.unlock()
+    }
+
+    @objc
+    public func setListenerPending(_ pending: Bool) {
+        pendingListenerTask.setPending(pending)
+    }
+
+    /// The module is torn down, for example by a JS reload, and the JS
+    /// listeners go with it. Until this instance is released its commands
+    /// act on its own player instead of emitting into the old runtime.
+    @objc
+    public func invalidate() {
+        setHandledRemoteEvents([])
+        pendingListenerTask.setPending(false)
+    }
+
     // MARK: - Bridged Methods
 
     private func rejectWhenNotInitialized(reject: RCTPromiseRejectBlock) -> Bool {
@@ -268,12 +362,10 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
 
         // setup event listeners
         player.remoteCommandController.handleChangePlaybackPositionCommand = { [weak self] event in
-            if let event = event as? MPChangePlaybackPositionCommandEvent {
-                self?.emit(event: EventType.RemoteSeek, body: ["position": event.positionTime])
-                return MPRemoteCommandHandlerStatus.success
+            guard let self = self, let event = event as? MPChangePlaybackPositionCommandEvent else {
+                return MPRemoteCommandHandlerStatus.commandFailed
             }
-
-            return MPRemoteCommandHandlerStatus.commandFailed
+            return self.handleRemote(.seek(to: event.positionTime))
         }
 
         player.remoteCommandController.handleNextTrackCommand = { [weak self] _ in
@@ -283,69 +375,52 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
             // jumps within the current episode rather than switching
             // tracks. Music apps leave the default behaviour.
             if (self.iosNextPreviousCommandsSkip) {
-                let interval = (self.forwardJumpInterval ?? 30).doubleValue
-                self.player.seek(by: interval)
-                self.emit(event: EventType.RemoteJumpForward, body: ["interval": interval])
-            } else {
-                self.emit(event: EventType.RemoteNext)
+                return self.handleRemote(.jumpForward((self.forwardJumpInterval ?? 30).doubleValue))
             }
-            return MPRemoteCommandHandlerStatus.success
+            return self.handleRemote(.next)
         }
 
         player.remoteCommandController.handlePauseCommand = { [weak self] _ in
-            self?.emit(event: EventType.RemotePause)
-            return MPRemoteCommandHandlerStatus.success
+            self?.handleRemote(.pause) ?? MPRemoteCommandHandlerStatus.commandFailed
         }
 
         player.remoteCommandController.handlePlayCommand = { [weak self] _ in
-            self?.emit(event: EventType.RemotePlay)
-            return MPRemoteCommandHandlerStatus.success
+            self?.handleRemote(.play) ?? MPRemoteCommandHandlerStatus.commandFailed
         }
 
         player.remoteCommandController.handlePreviousTrackCommand = { [weak self] _ in
             guard let self = self else { return MPRemoteCommandHandlerStatus.commandFailed }
             if (self.iosNextPreviousCommandsSkip) {
-                let interval = (self.backwardJumpInterval ?? 15).doubleValue
-                self.player.seek(by: -interval)
-                self.emit(event: EventType.RemoteJumpBackward, body: ["interval": interval])
-            } else {
-                self.emit(event: EventType.RemotePrevious)
+                return self.handleRemote(.jumpBackward((self.backwardJumpInterval ?? 15).doubleValue))
             }
-            return MPRemoteCommandHandlerStatus.success
+            return self.handleRemote(.previous)
         }
 
         player.remoteCommandController.handleSkipBackwardCommand = { [weak self] event in
-            if let command = event.command as? MPSkipIntervalCommand,
-               let interval = command.preferredIntervals.first {
-                self?.emit(event: EventType.RemoteJumpBackward, body: ["interval": interval])
-                return MPRemoteCommandHandlerStatus.success
+            guard let self = self,
+                  let command = event.command as? MPSkipIntervalCommand,
+                  let interval = command.preferredIntervals.first else {
+                return MPRemoteCommandHandlerStatus.commandFailed
             }
-
-            return MPRemoteCommandHandlerStatus.commandFailed
+            return self.handleRemote(.jumpBackward(interval.doubleValue))
         }
 
         player.remoteCommandController.handleSkipForwardCommand = { [weak self] event in
-            if let command = event.command as? MPSkipIntervalCommand,
-               let interval = command.preferredIntervals.first {
-                self?.emit(event: EventType.RemoteJumpForward, body: ["interval": interval])
-                return MPRemoteCommandHandlerStatus.success
+            guard let self = self,
+                  let command = event.command as? MPSkipIntervalCommand,
+                  let interval = command.preferredIntervals.first else {
+                return MPRemoteCommandHandlerStatus.commandFailed
             }
-
-            return MPRemoteCommandHandlerStatus.commandFailed
+            return self.handleRemote(.jumpForward(interval.doubleValue))
         }
 
         player.remoteCommandController.handleStopCommand = { [weak self] _ in
-            self?.emit(event: EventType.RemoteStop)
-            return MPRemoteCommandHandlerStatus.success
+            self?.handleRemote(.stop) ?? MPRemoteCommandHandlerStatus.commandFailed
         }
 
         player.remoteCommandController.handleTogglePlayPauseCommand = { [weak self] _ in
-            self?.emit(event: self?.player.playerState == .paused
-                ? EventType.RemotePlay
-                : EventType.RemotePause
-            )
-
-            return MPRemoteCommandHandlerStatus.success
+            guard let self = self else { return MPRemoteCommandHandlerStatus.commandFailed }
+            return self.handleRemote(self.toggleStartsPlayback ? .play : .pause)
         }
 
         player.remoteCommandController.handleLikeCommand = { [weak self] _ in
@@ -658,10 +733,15 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     @objc
     public func play(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) -> Bool {
         if (rejectWhenNotInitialized(reject: reject)) { return false }
+        let started = startPlayback()
+        resolve(NSNull())
+        return started
+    }
+
+    private func startPlayback() -> Bool {
         // An empty queue is a no-op. Setting `playWhenReady` here would
         // start the next `add()` without a `play()`.
         guard let track = player.currentItem as? Track else {
-            resolve(NSNull())
             return false
         }
         // Eagerly push the active item's metadata to MPNowPlayingInfoCenter
@@ -675,15 +755,13 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         Metadata.update(for: player, with: track.toObject())
         // `liveResumeBehavior: 'live-edge'` — catch a live stream up to
         // what's on air before resuming, instead of replaying the audio
-        // buffered while we were paused. Remote play commands (lock screen,
-        // Control Center, CarPlay, headphones) only emit `RemotePlay`. The
-        // app's handler then calls `play()` or `setPlayWhenReady(true)`,
-        // and both snap.
+        // buffered while we were paused. A remote play command with a JS
+        // listener only emits `RemotePlay`; the app's handler then calls
+        // `play()` or `setPlayWhenReady(true)`, and both snap.
         if (resumeLiveAtEdge) {
             snapToLiveEdgeIfLive()
         }
         player.play()
-        resolve(NSNull())
         return true
     }
 
@@ -793,7 +871,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
             resolve(NSNull())
             return
         }
-        var entries: [(index: Int, url: URL, cacheKey: String?)] = []
+        var entries: [(index: Int, url: URL, track: Track)] = []
         for i in startIndex..<endIndex {
             guard let track = player.items[i] as? Track else { continue }
             // Live streams are endless — the preloader drives completion
@@ -801,7 +879,10 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
             // never happens for Icecast/Shoutcast radio. Preloading one
             // would hold an open connection and an observation forever
             // without ever emitting `preload-completed`. Skip them.
-            if track.isLiveStream == true { continue }
+            if track.isLiveStream == true {
+                preloader.reportNotPreloaded(trackIndex: i, error: "Live streams are not preloaded")
+                continue
+            }
             let urlString = track.getSourceUrl()
             // Local files come back as paths; remote URLs as absoluteString.
             let url: URL
@@ -810,6 +891,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
             } else if let parsed = URL(string: urlString) {
                 url = parsed
             } else {
+                preloader.reportNotPreloaded(trackIndex: i, error: "The track URL is not valid")
                 continue
             }
             // Adaptive-streaming manifests (HLS / DASH / SmoothStreaming)
@@ -819,8 +901,11 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
             // the healthy cold one, so the track never plays
             // (`source / resource unavailable`). AVFoundation does its
             // own segment buffering for these anyway.
-            if AudioCache.isStreamingManifest(url: url, trackType: track.type) { continue }
-            entries.append((index: i, url: url, cacheKey: track.cacheKey))
+            if AudioCache.isStreamingManifest(url: url, trackType: track.type) {
+                preloader.reportNotPreloaded(trackIndex: i, error: "HLS and DASH streams are not preloaded")
+                continue
+            }
+            entries.append((index: i, url: url, track: track))
         }
         preloader.preload(tracks: entries)
         resolve(NSNull())
@@ -1607,7 +1692,8 @@ extension NativeTrackPlayerImpl {
     public static var supportedEvents: [String] {
         var events = EventType.allRawValues()
 
-        // Stub out events that are only supported on Android
+        // Android only. iOS sends its toggle command as `remote-play` or
+        // `remote-pause`; listing this lets a shared listener register.
         events.append("remote-play-pause")
 
         // Cast (C3) events emitted from the Obj-C bridge.

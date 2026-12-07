@@ -21,7 +21,6 @@ protocol AVPlayerWrapperDelegate: AnyObject {
     func AVWrapper(didReceiveTimedMetadata metadata: [AVTimedMetadataGroup])
     func AVWrapper(didChangePlayWhenReady playWhenReady: Bool)
     func AVWrapperItemDidPlayToEndTime()
-    func AVWrapperItemFailedToPlayToEndTime()
     func AVWrapperItemPlaybackStalled()
     func AVWrapperDidRecreateAVPlayer()
 }
