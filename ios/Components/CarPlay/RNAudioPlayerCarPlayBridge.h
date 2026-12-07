@@ -75,6 +75,11 @@ FOUNDATION_EXPORT NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout;
 /// delegate should push the singleton `CPNowPlayingTemplate.sharedTemplate`
 /// — but only if it isn't already the topmost template. Idempotent.
 - (void)pushNowPlayingTemplate;
+@optional
+/// JS answered `parentId` after the request had timed out. Show the
+/// answer in every list of that id.
+- (void)showLateChildren:(NSArray<NSDictionary<NSString *, id> *> *)children
+             forParentId:(NSString *)parentId;
 @end
 
 @interface RNAudioPlayerCarPlayBridge : NSObject
@@ -138,6 +143,10 @@ FOUNDATION_EXPORT NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout;
 /// Resolves the matching in-flight request, if any. Replies for unknown
 /// or already-answered request ids are ignored (a reply that arrived
 /// after the timeout only refreshes the snapshot).
+/// The last answer kept for `parentId`: rows, or an `empty` message. Nil
+/// when there is none.
+- (nullable NSArray<NSDictionary<NSString *, id> *> *)snapshotForParentId:(NSString *)parentId;
+
 - (void)provideChildren:(NSArray<NSDictionary<NSString *, id> *> *)children
               requestId:(NSInteger)requestId;
 

@@ -256,42 +256,84 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
   }
 }
 
-/// Ask for `parentId`'s children, update `listTemplate` in place, then pop
-/// pushed lists opened from it whose node disappeared or was renamed.
+/// Ask for `parentId`'s children and show them in `listTemplate`.
 - (void)reloadTemplate:(CPListTemplate *)listTemplate parentId:(NSString *)parentId {
   RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
   __weak typeof(self) weakSelf = self;
   __weak CPListTemplate *weakTemplate = listTemplate;
   [bridge requestChildrenForParentId:parentId
                           completion:^(NSArray<NSDictionary<NSString *, id> *> *children) {
-    typeof(self) strongSelf = weakSelf;
     CPListTemplate *strongTemplate = weakTemplate;
-    if (!strongSelf || !strongTemplate || strongSelf.interfaceController == nil) return;
-    // An empty answer is also what a timed-out request with no snapshot
-    // gets. Keep what the driver is looking at rather than blanking the
-    // list and popping every screen opened from it.
-    if (children.count == 0) return;
-    NSDictionary *message = [RNAudioPlayerCarPlayBridge messageInAnswer:children];
-    if (message != nil) {
-      NSString *subtitle = message[@"subtitle"];
-      strongTemplate.emptyViewTitleVariants = @[message[@"title"]];
-      strongTemplate.emptyViewSubtitleVariants =
-          [subtitle isKindOfClass:[NSString class]] ? @[subtitle] : @[];
-      // "unavailable" keeps the rows on screen; the message shows only
-      // when there are none. CarPlay draws the empty view when sections
-      // are set, so they are set again either way.
-      BOOL empty = [message[@"kind"] isEqual:@"empty"];
-      [strongTemplate updateSections:empty ? @[] : strongTemplate.sections];
-      if (empty) {
-        [strongSelf popPushedNodesMissingFromChildren:@[] containerParentId:parentId];
-      }
-      return;
+    if (strongTemplate != nil) {
+      [weakSelf showChildren:children inTemplate:strongTemplate parentId:parentId];
     }
-    strongTemplate.emptyViewTitleVariants = @[];
-    strongTemplate.emptyViewSubtitleVariants = @[];
-    [strongTemplate updateSections:[strongSelf sectionsForChildren:children containerParentId:parentId]];
-    [strongSelf popPushedNodesMissingFromChildren:children containerParentId:parentId];
   }];
+}
+
+/// Update `listTemplate` in place with an answer for `parentId`, then pop
+/// pushed lists opened from it whose node disappeared or was renamed.
+- (void)showChildren:(NSArray<NSDictionary<NSString *, id> *> *)children
+          inTemplate:(CPListTemplate *)listTemplate
+            parentId:(NSString *)parentId {
+  if (self.interfaceController == nil) return;
+  // An empty answer is also what a timed-out request with no snapshot
+  // gets. Keep what the driver is looking at rather than blanking the
+  // list and popping every screen opened from it.
+  if (children.count == 0) return;
+  NSDictionary *message = [RNAudioPlayerCarPlayBridge messageInAnswer:children];
+  if (message != nil) {
+    BOOL empty = [message[@"kind"] isEqual:@"empty"];
+    if (!empty && [self rowCountOfTemplate:listTemplate] == 0) {
+      // Nothing on screen to keep: the last good answer beats a message.
+      NSArray *snapshot = [[RNAudioPlayerCarPlayBridge sharedInstance] snapshotForParentId:parentId];
+      if (snapshot.count > 0) {
+        [self showChildren:snapshot inTemplate:listTemplate parentId:parentId];
+        return;
+      }
+    }
+    NSString *subtitle = message[@"subtitle"];
+    listTemplate.emptyViewTitleVariants = @[message[@"title"]];
+    listTemplate.emptyViewSubtitleVariants =
+        [subtitle isKindOfClass:[NSString class]] ? @[subtitle] : @[];
+    // "unavailable" keeps the rows on screen; the message shows only
+    // when there are none. CarPlay draws the empty view when sections
+    // are set, so they are set again either way.
+    [listTemplate updateSections:empty ? @[] : listTemplate.sections];
+    if (empty) {
+      [self popPushedNodesMissingFromChildren:@[] containerParentId:parentId];
+    }
+    return;
+  }
+  listTemplate.emptyViewTitleVariants = @[];
+  listTemplate.emptyViewSubtitleVariants = @[];
+  [listTemplate updateSections:[self sectionsForChildren:children containerParentId:parentId]];
+  [self popPushedNodesMissingFromChildren:children containerParentId:parentId];
+}
+
+- (NSUInteger)rowCountOfTemplate:(CPListTemplate *)listTemplate {
+  NSUInteger count = 0;
+  for (CPListSection *section in listTemplate.sections) {
+    count += section.items.count;
+  }
+  return count;
+}
+
+- (void)showLateChildren:(NSArray<NSDictionary<NSString *, id> *> *)children
+             forParentId:(NSString *)parentId {
+  if (self.rootListTemplate != nil && [self.installedRootId isEqualToString:parentId]) {
+    [self showChildren:children inTemplate:self.rootListTemplate parentId:parentId];
+  }
+  CPListTemplate *tab = [self.tabTemplatesById objectForKey:parentId];
+  if (self.tabBarTemplate != nil && tab != nil) {
+    [self showChildren:children inTemplate:tab parentId:parentId];
+  }
+  [self prunePushedNodes];
+  for (RNAPCarPlayPushedNode *node in [self.pushedNodes copy]) {
+    CPListTemplate *t = node.listTemplate;
+    if (t != nil && [node.nodeId isEqualToString:parentId]) {
+      [self showChildren:children inTemplate:t parentId:parentId];
+    }
+  }
 }
 
 - (void)prunePushedNodes {

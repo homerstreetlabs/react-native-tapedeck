@@ -79,8 +79,8 @@ export interface BrowseNode {
  *   them and shows the message. The message is also what CarPlay shows
  *   for this list on the next launch until the resolver answers again.
  * - `unavailable`: the items could not be loaded this time. CarPlay keeps
- *   the rows it already shows, and shows the message only when the list
- *   has none.
+ *   the rows it already shows. A list with no rows gets the rows of the
+ *   last good answer, or the message when there is none.
  *
  * Returning `[]` keeps its meaning: CarPlay leaves the list as it is.
  *

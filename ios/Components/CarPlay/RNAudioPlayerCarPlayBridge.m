@@ -18,7 +18,8 @@
 //   after `RNAudioPlayerCarPlayBrowseTimeout` seconds with the persisted
 //   snapshot for that parent id (or []). A JS reply for an id that is no
 //   longer pending is dropped, except that a reply arriving after the
-//   timeout still refreshes the snapshot.
+//   timeout refreshes the snapshot and is shown through
+//   `showLateChildren:forParentId:`.
 // - Without an emitter (JS not running) the completion is invoked with
 //   the snapshot (or []) on the next runloop tick, so the CarPlay scene
 //   delegate never hangs.
@@ -461,14 +462,18 @@ static NSUInteger const kRNAPCarPlayMaxTimedOutRequests = 32;
     NSNumber *key = @(requestId);
     void (^completion)(NSArray<NSDictionary *> *) = strongSelf.pending[key];
     if (completion == nil) {
-      // Already answered (twice, or by the timeout) or unknown — never
-      // invoke anything. A late answer for a timed-out request is still
-      // the freshest data for that parent id: keep it in the snapshot.
+      // Already answered (twice, or by the timeout) or unknown. A late
+      // answer for a timed-out request is still the freshest data for
+      // that parent id: keep it and show it.
       NSString *lateParentId = strongSelf.timedOutParentIds[key];
       if (lateParentId == nil) return;
       [strongSelf.timedOutParentIds removeObjectForKey:key];
       if ([RNAudioPlayerCarPlayBridge shouldKeepAnswer:answer]) {
         [strongSelf storeSnapshot:answer forParentId:lateParentId];
+      }
+      id<RNAudioPlayerCarPlaySceneHandle> handle = strongSelf.sceneHandle;
+      if ([handle respondsToSelector:@selector(showLateChildren:forParentId:)]) {
+        [handle showLateChildren:answer forParentId:lateParentId];
       }
       return;
     }

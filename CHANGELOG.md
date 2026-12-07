@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed, iOS
+
+- A CarPlay list that has no rows yet shows the rows of the last good answer when the browse resolver answers `{ kind: 'unavailable' }`. Before, an answer that arrived before CarPlay had drawn those rows, as on a cold launch without a network, showed the message in their place.
+- A browse answer that arrives after the 10 second timeout updates the lists on screen. Before, it only refreshed the snapshot for the next request, so a slow `unavailable` answer never showed its message and slow rows appeared only after the next refresh.
+
 ## 8.1.0 (2026-12-06)
 
 ### Added

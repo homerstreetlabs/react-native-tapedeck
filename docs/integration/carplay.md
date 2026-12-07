@@ -163,8 +163,9 @@ not at all. To keep the dashboard usable:
 - While JS is not running, or has not called `setBrowseTree` in this
   launch, lists are answered from the snapshot (or empty) immediately.
 - Otherwise each request waits up to 10 seconds for the resolver, the same
-  as on Android, then falls back to the snapshot or an empty list. A late
-  answer is ignored for that request and refreshes the snapshot.
+  as on Android, then falls back to the snapshot or an empty list. An answer
+  that arrives after that still refreshes the snapshot and updates the
+  lists on screen. A search result that arrives late is dropped.
 
 `TrackPlayer.getBrowseTreeInfo()` resolves `{ hasPersistedTree, rootId? }`
 with the persisted root id, for example to decide at startup whether the
@@ -237,7 +238,7 @@ await TrackPlayer.setBrowseTree('root', async (parentId) => {
 | Answer | Rows already on screen | Lists opened from them | Next launch, before JS answers |
 | --- | --- | --- | --- |
 | `{ kind: 'empty', ... }` | Removed, message shown | Closed | Message |
-| `{ kind: 'unavailable', ... }` | Kept. The message shows only when there are none | Kept | Rows of the last good answer |
+| `{ kind: 'unavailable', ... }` | Kept. A list with no rows shows the rows of the last good answer, or the message when there is none | Kept | Rows of the last good answer |
 | `[]` | Kept | Kept | Rows of the last good answer |
 
 To replace a message with content, publish the tree again with the same root id, for example when the user signs in. See the next section.
