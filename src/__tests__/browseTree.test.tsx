@@ -373,3 +373,50 @@ describe('BrowseNode wire-shape snapshot', () => {
     expect(wire).toMatchSnapshot();
   });
 });
+
+describe('children style', () => {
+  it('sends the root style before the root id', async () => {
+    await setBrowseTree('root', async () => [], {
+      childrenStyle: { browsable: 'grid', playable: 'list' },
+    });
+    const names = mockNativeCalls.map((c) => c.name);
+    expect(findCall('setBrowseRootChildrenStyle')[0]?.args).toEqual([
+      { browsable: 'grid', playable: 'list' },
+    ]);
+    expect(names.indexOf('setBrowseRootChildrenStyle')).toBeLessThan(
+      names.indexOf('setBrowseTree')
+    );
+  });
+
+  it('clears the root style when none is given', async () => {
+    await setBrowseTree('root', async () => []);
+    expect(findCall('setBrowseRootChildrenStyle')[0]?.args).toEqual([{}]);
+  });
+
+  it('sends a folder its style and drops it from a playable item', async () => {
+    const folder: BrowseNode = {
+      id: 'albums',
+      title: 'Albums',
+      playable: false,
+      browsable: true,
+      childrenStyle: { playable: 'grid' },
+    };
+    const track: BrowseNode = {
+      id: 'track',
+      title: 'Track',
+      playable: true,
+      browsable: false,
+      childrenStyle: { playable: 'grid' },
+    };
+    await setBrowseTree('root', async () => [folder, track]);
+    fireBrowseRequest('root', 1);
+    await Promise.resolve();
+    await Promise.resolve();
+    const [, children] = findCall('provideBrowseChildren')[0]!.args as [
+      number,
+      Record<string, unknown>[],
+    ];
+    expect(children[0]!.childrenStyle).toEqual({ playable: 'grid' });
+    expect(children[1]).not.toHaveProperty('childrenStyle');
+  });
+});

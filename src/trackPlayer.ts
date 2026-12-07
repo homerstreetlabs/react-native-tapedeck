@@ -21,10 +21,12 @@ import type {
   AddTrack,
   AudioCacheConfig,
   AudioOutputPort,
+  BrowseChildrenStyle,
   BrowseMessage,
   BrowseNode,
   BrowseResolver,
   BrowseTreeInfo,
+  BrowseTreeOptions,
   CacheStats,
   CarPlayTab,
   CastDevice,
@@ -86,6 +88,7 @@ function subscribeNative(
   if (supportsListenerRefCount) {
     TrackPlayer.addListener(eventName);
   }
+  countRemoteListener(eventName, 1);
   const sub = DeviceEventEmitter.addListener(eventName, (...args: unknown[]) =>
     catchListenerRejection(eventName, listener(...args))
   ) as EmitterSubscription;
@@ -104,15 +107,46 @@ function subscribeNative(
       if (supportsListenerRefCount) {
         TrackPlayer.removeListeners(1);
       }
+      countRemoteListener(eventName, -1);
     }
   };
   return sub;
 }
 
+const remoteListenerCounts = new Map<string, number>();
+
+/**
+ * Tells native which `remote-*` events JS handles. A lock-screen, headset
+ * or car command whose event has no JS listener is carried out by native,
+ * so it still works before JS has started and in an app that registers no
+ * handler for it.
+ */
+function countRemoteListener(eventName: string, change: 1 | -1) {
+  if (!eventName.startsWith('remote-')) return;
+  const before = remoteListenerCounts.get(eventName) ?? 0;
+  const after = before + change;
+  if (after > 0) remoteListenerCounts.set(eventName, after);
+  else remoteListenerCounts.delete(eventName);
+  if (before > 0 === after > 0) return;
+  TrackPlayer?.setHandledRemoteEvents?.([...remoteListenerCounts.keys()]);
+}
+
+let pendingListenerCount = 0;
+
+function countPendingListener(change: 1 | -1) {
+  const before = pendingListenerCount;
+  pendingListenerCount += change;
+  if (before > 0 === pendingListenerCount > 0) return;
+  TrackPlayer?.setListenerPending?.(pendingListenerCount > 0);
+}
+
 /**
  * Listeners may be async. `DeviceEventEmitter` ignores what a listener
  * returns, so a rejected promise would otherwise surface as an unhandled
- * rejection with no hint of which event's listener threw.
+ * rejection with no hint of which event's listener threw. While a
+ * listener's promise is pending native keeps the app awake, for up to 5
+ * seconds, so a handler that awaits before it calls `play()` still runs
+ * with the screen off.
  */
 function catchListenerRejection(eventName: string, result: unknown) {
   if (
@@ -120,14 +154,19 @@ function catchListenerRejection(eventName: string, result: unknown) {
     typeof result === 'object' &&
     typeof (result as PromiseLike<unknown>).then === 'function'
   ) {
-    (result as PromiseLike<unknown>).then(undefined, (error: unknown) => {
-      if (__DEV__) {
-        console.warn(
-          `A TrackPlayer listener for '${eventName}' rejected:`,
-          error
-        );
+    countPendingListener(1);
+    (result as PromiseLike<unknown>).then(
+      () => countPendingListener(-1),
+      (error: unknown) => {
+        countPendingListener(-1);
+        if (__DEV__) {
+          console.warn(
+            `A TrackPlayer listener for '${eventName}' rejected:`,
+            error
+          );
+        }
       }
-    });
+    );
   }
 }
 
@@ -962,6 +1001,17 @@ let browseResolverSubscription: EmitterSubscription | null = null;
  * `extras` object), which is what lets native persist a snapshot of the
  * last answer per parent id.
  */
+function childrenStyleToWire(
+  style: BrowseChildrenStyle | undefined
+): Record<string, 'list' | 'grid'> {
+  const wire: Record<string, 'list' | 'grid'> = {};
+  for (const kind of ['browsable', 'playable'] as const) {
+    const layout = style?.[kind];
+    if (layout === 'list' || layout === 'grid') wire[kind] = layout;
+  }
+  return wire;
+}
+
 function browseNodeToWire(node: BrowseNode): Record<string, unknown> {
   const wire: Record<string, unknown> = {
     id: node.id,
@@ -971,6 +1021,10 @@ function browseNodeToWire(node: BrowseNode): Record<string, unknown> {
     playable: !!node.playable,
     browsable: !!node.browsable,
   };
+  const childrenStyle = childrenStyleToWire(node.childrenStyle);
+  if (node.browsable && Object.keys(childrenStyle).length > 0) {
+    wire.childrenStyle = childrenStyle;
+  }
   if (
     node.extras !== undefined &&
     node.extras !== null &&
@@ -1033,10 +1087,13 @@ function browseAnswerToWire(
  *               `onGetRoot()`.
  * @param resolver Async function that yields the children of a given
  *                 parent id. Throwing or rejecting yields an empty list.
+ * @param options `childrenStyle` lays out the root's children as a list
+ *                or a grid on Android Auto.
  */
 export async function setBrowseTree(
   rootId: string,
-  resolver: BrowseResolver
+  resolver: BrowseResolver,
+  options: BrowseTreeOptions = {}
 ): Promise<void> {
   // Tear down any prior subscription so we don't accumulate listeners.
   browseResolverSubscription?.remove();
@@ -1074,6 +1131,9 @@ export async function setBrowseTree(
       TrackPlayer.provideBrowseChildren(requestId, browseAnswerToWire(answer));
     }
   );
+  TrackPlayer.setBrowseRootChildrenStyle?.(
+    childrenStyleToWire(options.childrenStyle)
+  );
   return TrackPlayer.setBrowseTree(rootId);
 }
 
@@ -1103,15 +1163,17 @@ export async function getBrowseTreeInfo(): Promise<BrowseTreeInfo> {
     const raw = (await TrackPlayer.getBrowseTreeInfo()) as {
       hasPersistedTree?: unknown;
       rootId?: unknown;
+      publishCount?: unknown;
     } | null;
     const rootId =
       typeof raw?.rootId === 'string' && raw.rootId.length > 0
         ? raw.rootId
         : undefined;
     const hasPersistedTree = raw?.hasPersistedTree === true && !!rootId;
-    return hasPersistedTree
-      ? { hasPersistedTree, rootId }
-      : { hasPersistedTree };
+    if (!hasPersistedTree) return { hasPersistedTree };
+    return typeof raw?.publishCount === 'number'
+      ? { hasPersistedTree, rootId, publishCount: raw.publishCount }
+      : { hasPersistedTree, rootId };
   } catch {
     return { hasPersistedTree: false };
   }

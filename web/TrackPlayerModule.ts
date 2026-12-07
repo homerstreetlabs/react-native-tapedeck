@@ -350,6 +350,8 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
    */
   public addListener() {}
   public removeListeners() {}
+  public setHandledRemoteEvents(_eventNames: string[]) {}
+  public setListenerPending(_pending: boolean) {}
   public async acquireWakeLock() {}
   public async abandonWakeLock() {}
   public async validateOnStartCommandIntent() {
@@ -389,6 +391,7 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
 
   // Browse-tree IPC — web has no in-car surface, so these are no-ops kept
   // for cross-platform API parity.
+  public setBrowseRootChildrenStyle(_style: unknown) {}
   public async setBrowseTree(_rootId: string) {}
   public async clearBrowseTree() {}
   public provideBrowseChildren(_requestId: number, _children: unknown[]) {}

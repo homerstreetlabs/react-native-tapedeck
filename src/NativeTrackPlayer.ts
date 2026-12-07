@@ -104,6 +104,14 @@ export interface Spec extends TurboModule {
   // event listeners
   addListener(eventName: string): void;
   removeListeners(count: number): void;
+  // The `remote-*` event names that have at least one JS listener, sent
+  // whenever that set changes. Native runs its own action for a remote
+  // command whose event is not in the set.
+  setHandledRemoteEvents(eventNames: string[]): void;
+  // `true` while the promise of at least one async listener is pending,
+  // `false` when the last one settles. Native keeps the app awake for up
+  // to 5 seconds while it is `true`.
+  setListenerPending(pending: boolean): void;
 
   // constants
   getConstants: () => {
@@ -222,10 +230,15 @@ export interface Spec extends TurboModule {
   //      via `provideBrowseChildren(requestId, children)`.
   //   4. Native correlates the reply and `result.sendResult(...)`s on the
   //      MediaBrowserService callback.
+  // `{ browsable?: 'list' | 'grid'; playable?: 'list' | 'grid' }` for the
+  // root's children, or `{}` for the car's default. Called before
+  // `setBrowseTree`, which persists it with the root id. Android Auto only.
+  setBrowseRootChildrenStyle(style: UnsafeObject): void;
   setBrowseTree(rootId: string): Promise<void>;
   clearBrowseTree(): Promise<void>;
   provideBrowseChildren(requestId: number, children: UnsafeObject[]): void;
-  // `{ hasPersistedTree: boolean; rootId?: string }` from native storage.
+  // `{ hasPersistedTree: boolean; rootId?: string; publishCount?: number }`
+  // from native storage.
   getBrowseTreeInfo(): Promise<UnsafeObject>;
 
   // CarPlay tab bar (D2a — iOS only).

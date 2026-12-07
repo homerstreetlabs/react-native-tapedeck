@@ -37,6 +37,27 @@
  * as a static node id by host apps. Returning an empty list surfaces a
  * "no results" state — the dashboard does not hang.
  */
+/**
+ * How a car screen lays out the children of a folder. Folders and playable
+ * items are styled separately, so a folder can show its sub-folders as a
+ * list and its tracks as a grid of artwork.
+ *
+ * Android Auto only. CarPlay ignores it. A kind left out uses the car's
+ * default, which is a list.
+ */
+export interface BrowseChildrenStyle {
+  /** Layout of children that are folders. */
+  browsable?: 'list' | 'grid';
+  /** Layout of children that are playable. */
+  playable?: 'list' | 'grid';
+}
+
+/** Options of {@link setBrowseTree}. */
+export interface BrowseTreeOptions {
+  /** Layout of the root's children. See {@link BrowseChildrenStyle}. */
+  childrenStyle?: BrowseChildrenStyle;
+}
+
 export interface BrowseNode {
   /** Stable identifier for this node. Used by Android Auto / CarPlay to
    *  request children of this node and to identify playable items. */
@@ -56,6 +77,9 @@ export interface BrowseNode {
   /** Optional eagerly-provided children. Most apps will leave this empty
    *  and supply children lazily via the resolver passed to `setBrowseTree`. */
   children?: BrowseNode[];
+  /** Layout of this folder's children. Ignored on a node that is not
+   *  browsable. See {@link BrowseChildrenStyle}. */
+  childrenStyle?: BrowseChildrenStyle;
   /**
    * App-defined metadata to carry with this browse item. When a
    * playable item is tapped from CarPlay or Android Auto, `extras`
@@ -128,6 +152,9 @@ export interface BrowseTreeInfo {
   hasPersistedTree: boolean;
   /** The persisted root id, when there is one. */
   rootId?: string;
+  /** How many times `setBrowseTree` has published this root id, counted
+   *  across launches. Starts again at 1 when the root id changes. */
+  publishCount?: number;
 }
 
 /**
