@@ -6,6 +6,10 @@
 
 - Opt-in JS start for CarPlay: the `carPlay.autoStartJs` option of the Expo config plugin. When CarPlay launches an app that starts React Native from its window scene delegate (Expo SDK 58 and later), no JS ran until the app was opened on the phone, so lists stayed at the last snapshot or empty and a tapped item did not play. With the option on, the CarPlay scene delegate asks the app delegate to start React Native through `audioPlayerStartJavaScriptForCarPlay`, and the window scene delegate shows that window when the app is opened. Off by default.
 
+### Fixed, iOS
+
+- JS timers run while the app is on the CarPlay screen with no window in the foreground on the phone. In that state `setTimeout` and `setInterval` callbacks never fired until the app was opened on the phone, so a retry backoff, a request timeout or a periodic sync stalled for the whole drive. React Native runs timers from a display link while the application is active, the CarPlay scene keeps it active, and a display link does not tick without a phone window on screen. While a CarPlay scene is connected, the library now puts React Native's timer module in its background mode, which uses a run loop timer, when the last phone window leaves the foreground, and back when one returns. It calls the module's own handlers and posts no notification, so no other code in the app is told that anything changed. The module and its handlers are internal to React Native and are looked up by name; if a React Native version renames them, the fix turns itself off.
+
 ## 8.0.2 (2026-11-09)
 
 ### Fixed, iOS

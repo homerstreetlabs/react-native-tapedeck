@@ -53,6 +53,7 @@
 //     snapshot also answers empty; to empty a list, publish a new root.
 
 #import "RNAudioPlayerCarPlaySceneDelegate.h"
+#import "RNAudioPlayerCarPlayTimers.h"
 
 #import <CarPlay/CarPlay.h>
 #import <Foundation/Foundation.h>
@@ -168,6 +169,7 @@ static UIImage * RNTPDownsampledImage(NSData *data, CGFloat maxPixelSize) {
   // Let JS know the car started browsing so it can refresh its content.
   [bridge notifyCarPlayConnected];
   [self startJavaScriptIfNeeded];
+  [RNAudioPlayerCarPlayTimers start];
 }
 
 /// When CarPlay launches the app, UIKit connects this scene only. An app that
