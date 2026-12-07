@@ -71,6 +71,31 @@ export interface BrowseNode {
 }
 
 /**
+ * What a {@link BrowseResolver} returns in place of children when a list
+ * has none to show and the driver should be told why.
+ *
+ * - `empty`: the list has no items, for example because nobody is signed
+ *   in. CarPlay removes the rows it was showing, closes lists opened from
+ *   them and shows the message. The message is also what CarPlay shows
+ *   for this list on the next launch until the resolver answers again.
+ * - `unavailable`: the items could not be loaded this time. CarPlay keeps
+ *   the rows it already shows, and shows the message only when the list
+ *   has none.
+ *
+ * Returning `[]` keeps its meaning: CarPlay leaves the list as it is.
+ *
+ * CarPlay only. Android Auto has no per-list message, so there both kinds
+ * behave like `[]`.
+ */
+export interface BrowseMessage {
+  kind: 'empty' | 'unavailable';
+  /** Short line shown in the middle of the list. */
+  title: string;
+  /** Optional second line under the title. */
+  subtitle?: string;
+}
+
+/**
  * Reserved prefix used to encode voice-search queries inside a `parentId`
  * passed to a {@link BrowseResolver}. Exported so host apps can compare
  * against it without hard-coding the literal. See the "Search (D1b)"
@@ -91,7 +116,7 @@ export const BROWSE_SEARCH_PARENT_ID_PREFIX = 'search:';
 export type BrowseResolver = (
   parentId: string,
   query?: string
-) => Promise<BrowseNode[]>;
+) => Promise<BrowseNode[] | BrowseMessage>;
 
 /**
  * Result of `TrackPlayer.getBrowseTreeInfo()`: what native has persisted

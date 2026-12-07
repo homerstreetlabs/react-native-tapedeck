@@ -178,6 +178,41 @@ describe('setBrowseTree', () => {
     expect(calls[0]!.args[1]).toEqual([]);
   });
 
+  it('sends a message in place of children on iOS', async () => {
+    await setBrowseTree('root', async () => ({
+      kind: 'empty' as const,
+      title: 'Sign in on your iPhone',
+      subtitle: 'Open the app to sign in.',
+    }));
+    fireBrowseRequest('root', 8);
+    await new Promise((r) => setImmediate(r));
+    expect(findCall('provideBrowseChildren')[0]!.args[1]).toEqual([
+      {
+        message: {
+          kind: 'empty',
+          title: 'Sign in on your iPhone',
+          subtitle: 'Open the app to sign in.',
+        },
+      },
+    ]);
+  });
+
+  it('answers a message with an empty list on Android', async () => {
+    const { Platform } = jest.requireMock('react-native');
+    Platform.OS = 'android';
+    try {
+      await setBrowseTree('root', async () => ({
+        kind: 'unavailable' as const,
+        title: "Couldn't load",
+      }));
+      fireBrowseRequest('root', 9);
+      await new Promise((r) => setImmediate(r));
+      expect(findCall('provideBrowseChildren')[0]!.args[1]).toEqual([]);
+    } finally {
+      Platform.OS = 'ios';
+    }
+  });
+
   it('replaces the prior listener when called again', async () => {
     const resolverA = jest.fn(async () => [] as BrowseNode[]);
     const resolverB = jest.fn(async () => [] as BrowseNode[]);

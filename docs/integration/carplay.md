@@ -217,6 +217,33 @@ A different root id, or switching between a single list and tabs, still
 rebuilds the root template and returns to the top. Lists opened from
 search results are refreshed but never popped by an update.
 
+## Telling the driver why a list is empty
+
+A resolver can return a `BrowseMessage` in place of children. CarPlay shows its title and subtitle in the middle of the list.
+
+```ts
+await TrackPlayer.setBrowseTree('root', async (parentId) => {
+  if (!isSignedIn()) {
+    return { kind: 'empty', title: 'Sign in on your iPhone' };
+  }
+  try {
+    return await loadChildren(parentId);
+  } catch {
+    return { kind: 'unavailable', title: "Couldn't load" };
+  }
+});
+```
+
+| Answer | Rows already on screen | Lists opened from them | Next launch, before JS answers |
+| --- | --- | --- | --- |
+| `{ kind: 'empty', ... }` | Removed, message shown | Closed | Message |
+| `{ kind: 'unavailable', ... }` | Kept. The message shows only when there are none | Kept | Rows of the last good answer |
+| `[]` | Kept | Kept | Rows of the last good answer |
+
+To replace a message with content, publish the tree again with the same root id, for example when the user signs in. See the next section.
+
+Android Auto has no per-list message. There both kinds behave like `[]`.
+
 ## Refreshing when CarPlay connects
 
 `Event.BrowseRefreshRequested` fires with `{ platform: 'ios' }` once per

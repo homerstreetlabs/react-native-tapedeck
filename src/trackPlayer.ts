@@ -21,6 +21,7 @@ import type {
   AddTrack,
   AudioCacheConfig,
   AudioOutputPort,
+  BrowseMessage,
   BrowseNode,
   BrowseResolver,
   BrowseTreeInfo,
@@ -982,6 +983,27 @@ function browseNodeToWire(node: BrowseNode): Record<string, unknown> {
 }
 
 /**
+ * Wire form of a resolver's answer. A {@link BrowseMessage} travels as a
+ * single element with a `message` key and no `id`, which the CarPlay
+ * bridge recognises. Android Auto gets `[]` for a message.
+ */
+function browseAnswerToWire(
+  answer: BrowseNode[] | BrowseMessage
+): Record<string, unknown>[] {
+  if (Array.isArray(answer)) return answer.map(browseNodeToWire);
+  if (Platform.OS !== 'ios') return [];
+  return [
+    {
+      message: {
+        kind: answer.kind,
+        title: answer.title,
+        subtitle: answer.subtitle,
+      },
+    },
+  ];
+}
+
+/**
  * Registers a browse tree for in-car media surfaces.
  *
  * On Android, this wires up the `MediaBrowserService` so Android Auto can
@@ -1040,19 +1062,16 @@ export async function setBrowseTree(
       ) {
         query = parentId.slice(BROWSE_SEARCH_PARENT_ID_PREFIX.length);
       }
-      let children: BrowseNode[] = [];
+      let answer: BrowseNode[] | BrowseMessage = [];
       try {
-        children = (await resolver(parentId, query)) ?? [];
+        answer = (await resolver(parentId, query)) ?? [];
       } catch {
         // Swallow resolver errors — return an empty list so the dashboard
         // shows a graceful empty state instead of hanging.
-        children = [];
+        answer = [];
       }
       // Always reply (even with []) so the native pending-result detaches.
-      TrackPlayer.provideBrowseChildren(
-        requestId,
-        children.map(browseNodeToWire)
-      );
+      TrackPlayer.provideBrowseChildren(requestId, browseAnswerToWire(answer));
     }
   );
   return TrackPlayer.setBrowseTree(rootId);

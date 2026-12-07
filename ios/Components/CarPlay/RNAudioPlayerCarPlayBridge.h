@@ -148,6 +148,11 @@ FOUNDATION_EXPORT NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout;
 /// templates from scratch.
 - (void)notifyPlaybackStarted;
 
+/// The message carried by an answer, or nil when the answer is a list of
+/// nodes. JS sends a `BrowseMessage` as one element with a `message` key:
+/// `{ kind: "empty" | "unavailable", title, subtitle? }`.
++ (nullable NSDictionary<NSString *, id> *)messageInAnswer:(NSArray *)answer;
+
 /// Called by the scene delegate from
 /// `templateApplicationScene:didConnectInterfaceController:`. Emits
 /// `browse-refresh-requested` (`{ platform: "ios" }`) so JS can refresh

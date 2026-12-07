@@ -271,6 +271,24 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
     // gets. Keep what the driver is looking at rather than blanking the
     // list and popping every screen opened from it.
     if (children.count == 0) return;
+    NSDictionary *message = [RNAudioPlayerCarPlayBridge messageInAnswer:children];
+    if (message != nil) {
+      NSString *subtitle = message[@"subtitle"];
+      strongTemplate.emptyViewTitleVariants = @[message[@"title"]];
+      strongTemplate.emptyViewSubtitleVariants =
+          [subtitle isKindOfClass:[NSString class]] ? @[subtitle] : @[];
+      // "unavailable" keeps the rows on screen; the message shows only
+      // when there are none. CarPlay draws the empty view when sections
+      // are set, so they are set again either way.
+      BOOL empty = [message[@"kind"] isEqual:@"empty"];
+      [strongTemplate updateSections:empty ? @[] : strongTemplate.sections];
+      if (empty) {
+        [strongSelf popPushedNodesMissingFromChildren:@[] containerParentId:parentId];
+      }
+      return;
+    }
+    strongTemplate.emptyViewTitleVariants = @[];
+    strongTemplate.emptyViewSubtitleVariants = @[];
     [strongTemplate updateSections:[strongSelf sectionsForChildren:children containerParentId:parentId]];
     [strongSelf popPushedNodesMissingFromChildren:children containerParentId:parentId];
   }];

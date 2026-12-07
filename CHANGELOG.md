@@ -5,6 +5,7 @@
 ### Added
 
 - Opt-in JS start for CarPlay: the `carPlay.autoStartJs` option of the Expo config plugin. When CarPlay launches an app that starts React Native from its window scene delegate (Expo SDK 58 and later), no JS ran until the app was opened on the phone, so lists stayed at the last snapshot or empty and a tapped item did not play. With the option on, the CarPlay scene delegate asks the app delegate to start React Native through `audioPlayerStartJavaScriptForCarPlay`, and the window scene delegate shows that window when the app is opened. Off by default.
+- A browse resolver can answer with a `BrowseMessage` in place of children, so a CarPlay list says why it has nothing to show. `{ kind: 'empty', title, subtitle? }` states that the list has no items: CarPlay removes the rows it showed, closes lists opened from them and shows the message, also on the next launch until the resolver answers again. `{ kind: 'unavailable', title, subtitle? }` states that loading failed: rows already on screen stay, and the message shows only when there are none. `[]` keeps its meaning and leaves the list as it is. Android Auto has no per-list message, so both kinds behave like `[]` there.
 
 ### Fixed, iOS
 
