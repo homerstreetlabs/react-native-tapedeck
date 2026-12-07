@@ -41,6 +41,8 @@ import java.util.concurrent.atomic.AtomicInteger
 object AudioCacheManager {
 
     private const val DEFAULT_SUBDIR = "react-native-audio-player/audio"
+    private const val PREFS_NAME = "com.anojht.audioplayer.cache"
+    private const val KEY_DIRECTORIES = "directories"
 
     @Volatile private var simpleCache: SimpleCache? = null
     @Volatile private var directory: File? = null
@@ -113,6 +115,9 @@ object AudioCacheManager {
         directory = newDir
         lastDirectory = newDir
         this.maxBytes = maxBytes
+        if (!directoryPath.isNullOrEmpty()) {
+            setConfiguredDirectories(context, configuredDirectories(context) + newDir)
+        }
     }
 
     @Synchronized
@@ -211,11 +216,11 @@ object AudioCacheManager {
 
     /**
      * Remove every cached entry. When the cache is open in this process its
-     * entries are removed through it. Otherwise (configureAudioCache was
-     * not called in this launch, or the cache was disabled) the on-disk
-     * cache in the default directory, and in the last configured
-     * directory if it differs, is deleted along with its index, so files
-     * from an earlier launch do not survive a clear.
+     * entries are removed through it. Every other cache directory this app
+     * has used is deleted along with its index: the default one and each
+     * custom directory configured in this or an earlier launch. So files
+     * from an earlier launch do not survive a clear, even one made before
+     * configureAudioCache in this launch.
      *
      * Shares the lock with [configure] / [disable] so a cache cannot be
      * opened on a directory while it is being deleted. Does disk I/O; call
@@ -228,21 +233,44 @@ object AudioCacheManager {
             for (key in cache.keys.toList()) {
                 cache.removeResource(key)
             }
-        } else {
-            val appContext = context.applicationContext
-            val dirs = linkedSetOf(File(appContext.cacheDir, DEFAULT_SUBDIR))
-            lastDirectory?.let { dirs.add(it) }
-            val db = StandaloneDatabaseProvider(appContext)
-            try {
-                for (dir in dirs) {
-                    SimpleCache.delete(dir, db)
-                }
-            } finally {
-                db.close()
-            }
         }
+        val appContext = context.applicationContext
+        val dirs = linkedSetOf(File(appContext.cacheDir, DEFAULT_SUBDIR))
+        lastDirectory?.let { dirs.add(it) }
+        dirs.addAll(configuredDirectories(appContext))
+        if (cache != null) directory?.let { dirs.remove(it) }
+        val db = StandaloneDatabaseProvider(appContext)
+        try {
+            for (dir in dirs) {
+                SimpleCache.delete(dir, db)
+            }
+        } finally {
+            db.close()
+        }
+        setConfiguredDirectories(appContext, listOfNotNull(directory.takeIf { cache != null }))
         hits.set(0)
         misses.set(0)
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** Custom directories configured in this or an earlier launch and
+     *  not cleared since. */
+    private fun configuredDirectories(context: Context): List<File> =
+        try {
+            prefs(context).getStringSet(KEY_DIRECTORIES, null).orEmpty().map(::File)
+        } catch (t: Throwable) {
+            emptyList()
+        }
+
+    private fun setConfiguredDirectories(context: Context, dirs: Collection<File>) {
+        try {
+            prefs(context).edit()
+                .putStringSet(KEY_DIRECTORIES, dirs.map { it.absolutePath }.toSet())
+                .apply()
+        } catch (_: Throwable) {
+        }
     }
 
     fun stats(): Map<String, Any> {

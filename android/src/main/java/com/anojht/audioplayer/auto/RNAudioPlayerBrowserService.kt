@@ -175,7 +175,7 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
             Timber.d("onGetRoot: no browse tree set; returning null")
             return null
         }
-        return BrowserRoot(rootId, null)
+        return BrowserRoot(rootId, BrowseExtras.rootExtras(BrowseStore.rootChildrenStyle(this)))
     }
 
     override fun onLoadChildren(
@@ -254,6 +254,7 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
      * when JS replies to a [BrowseChildrenRequested] event.
      */
     fun provideChildren(requestId: Int, items: List<MediaBrowserCompat.MediaItem>) {
+        BrowseStore.rememberExtras(items)
         val pending = pendingResults.remove(requestId)
         if (pending == null) {
             // Unknown id (answered twice, or drained by clearBrowseTree) is
@@ -582,17 +583,39 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
          * `MediaBrowserCompat.MediaItem`s suitable for
          * `MediaBrowserServiceCompat`.
          */
-        fun nodesToMediaItems(rawNodes: List<Bundle>): List<MediaBrowserCompat.MediaItem> {
-            return rawNodes.mapNotNull { bundle -> nodeToMediaItem(bundle) }
+        fun nodesToMediaItems(
+            context: Context,
+            rawNodes: List<Bundle>,
+        ): List<MediaBrowserCompat.MediaItem> {
+            val rootStyle = BrowseStore.rootChildrenStyle(context)
+            return rawNodes.mapNotNull { bundle -> nodeToMediaItem(bundle, rootStyle) }
         }
 
-        fun nodeToMediaItem(bundle: Bundle): MediaBrowserCompat.MediaItem? {
+        fun nodeToMediaItem(
+            bundle: Bundle,
+            rootStyle: Map<String, String> = emptyMap(),
+        ): MediaBrowserCompat.MediaItem? {
             val id = bundle.getString("id") ?: return null
             val title = bundle.getString("title") ?: id
             val subtitle = bundle.getString("subtitle")
             val iconUrl = bundle.getString("iconUrl")
             val playable = bundle.getBoolean("playable", false)
             val browsable = bundle.getBoolean("browsable", false)
+            val extras = Bundle()
+            bundle.getBundle("extras")?.let {
+                try {
+                    extras.putString(BrowseExtras.JSON_KEY, BrowseExtras.toJson(it).toString())
+                } catch (t: Throwable) {
+                    Timber.w(t, "Dropping extras of browse item %s that are not JSON", id)
+                }
+            }
+            if (browsable) {
+                BrowseExtras.putChildrenStyle(
+                    extras,
+                    BrowseExtras.childrenStyle(bundle.getBundle("childrenStyle")),
+                    rootStyle,
+                )
+            }
             val description = MediaDescriptionCompat.Builder()
                 .setMediaId(id)
                 .setTitle(title)
@@ -602,6 +625,7 @@ class RNAudioPlayerBrowserService : MediaBrowserServiceCompat() {
                         setIconUri(android.net.Uri.parse(iconUrl))
                     }
                 }
+                .apply { if (!extras.isEmpty) setExtras(extras) }
                 .build()
             var flags = 0
             if (playable) flags = flags or MediaBrowserCompat.MediaItem.FLAG_PLAYABLE

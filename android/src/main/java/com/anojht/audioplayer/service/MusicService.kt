@@ -29,7 +29,11 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.KeyEvent
 import androidx.annotation.MainThread
@@ -41,6 +45,7 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.LibraryResult
 import androidx.media3.common.MediaItem
@@ -57,6 +62,7 @@ import com.anojht.kotlinaudio.models.*
 import com.anojht.kotlinaudio.players.QueuedAudioPlayer
 import com.anojht.kotlinaudio.players.components.MediaFactory
 import com.anojht.audioplayer.HeadlessJsMediaService
+import com.anojht.audioplayer.auto.BrowseStore
 import com.anojht.audioplayer.cache.AudioCacheManager
 import com.anojht.audioplayer.cache.Media3PreloadController
 import com.anojht.audioplayer.extensions.NumberExt.Companion.toMilliseconds
@@ -165,6 +171,7 @@ class MusicService : HeadlessJsMediaService() {
             Timber.w(t, "Failed to publish MediaSessionCompat.Token for Auto")
         }
         super.onCreate()
+        JsRemoteListeners.addReportObserver(onJsListenersReported)
         setListener(object : MediaSessionService.Listener {
             @RequiresApi(Build.VERSION_CODES.S)
             override fun onForegroundServiceStartNotAllowedException() {
@@ -564,12 +571,11 @@ class MusicService : HeadlessJsMediaService() {
         // buffered while paused.
         //
         // This covers play originating from JS (including a `RemotePlay`
-        // handler that calls `TrackPlayer.play()`). Android Auto and the
-        // notification shade are served by `InnerForwardingPlayer.play()`,
-        // which snaps itself because it does not call through here. The
-        // seek is idempotent, so a JS round-trip that snaps again is fine.
-        // Bluetooth and headset play keys go through `onMediaKeyEvent()`,
-        // which only emits to JS.
+        // handler that calls `TrackPlayer.play()`) and remote play with no
+        // JS listener. Android Auto and the notification shade are served
+        // by `InnerForwardingPlayer.play()`, which snaps itself because a
+        // JS listener may never call through here. The seek is
+        // idempotent, so a round-trip that snaps again is fine.
         if (resumeLiveAtEdge) {
             resetLivePosition()
             player.seekToLiveEdge()
@@ -918,7 +924,7 @@ class MusicService : HeadlessJsMediaService() {
     @MainThread
     fun updateMetadataForTrack(index: Int, bundle: Bundle) {
         tracks[index].let { currentTrack ->
-            currentTrack.setMetadata(reactContext, bundle, 0)
+            currentTrack.setMetadata(this, bundle, player.ratingType)
 
             player.replaceItem(index, currentTrack.toAudioItem())
         }
@@ -1060,19 +1066,177 @@ class MusicService : HeadlessJsMediaService() {
     }
 
     /**
-     * Emits `remote-jump-forward` / `remote-jump-backward` with the
-     * `interval` the JS event type promises. The single emit path for
-     * notification buttons, media keys and session seekForward/seekBack.
+     * `remote-jump-forward` / `remote-jump-backward` with the `interval`
+     * the JS event type promises. The single path for notification
+     * buttons, media keys and session seekForward/seekBack.
      */
     @MainThread
-    private fun emitJump(forward: Boolean) {
+    private fun remoteJump(forward: Boolean) {
+        val interval = jumpIntervalSeconds(forward)
         val bundle = Bundle().apply {
-            putDouble("interval", jumpIntervalSeconds(forward))
+            putDouble("interval", interval)
         }
-        emit(
+        remoteCommand(
             if (forward) MusicEvents.BUTTON_JUMP_FORWARD else MusicEvents.BUTTON_JUMP_BACKWARD,
             bundle
-        )
+        ) {
+            resetLivePosition()
+            val offsetMs = (interval * 1000).toLong()
+            player.seekBy(if (forward) offsetMs else -offsetMs, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    @MainThread
+    private fun remotePlay() = remoteCommand(MusicEvents.BUTTON_PLAY) { play() }
+
+    @MainThread
+    private fun remotePause() = remoteCommand(MusicEvents.BUTTON_PAUSE) { pause() }
+
+    /**
+     * Without a `remote-play-pause` listener the toggle is delivered as
+     * `remote-play` or `remote-pause`, so an app that only listens for
+     * those still decides what a headset button does.
+     */
+    @MainThread
+    private fun remotePlayPause() = remoteCommand(MusicEvents.BUTTON_PLAY_PAUSE) {
+        if (Util.shouldShowPlayButton(player.exoPlayer)) {
+            deliver(MusicEvents.BUTTON_PLAY, null) { play() }
+        } else {
+            deliver(MusicEvents.BUTTON_PAUSE, null) { pause() }
+        }
+    }
+
+    @MainThread
+    private fun remoteStop() = remoteCommand(MusicEvents.BUTTON_STOP) { stop() }
+
+    @MainThread
+    private fun remoteNext() = remoteCommand(MusicEvents.BUTTON_SKIP_NEXT) { skipToNext() }
+
+    @MainThread
+    private fun remotePrevious() =
+        remoteCommand(MusicEvents.BUTTON_SKIP_PREVIOUS) { skipToPrevious() }
+
+    @MainThread
+    private fun remoteSeek(positionMs: Long) {
+        val bundle = Bundle().apply { putDouble("position", positionMs.toSeconds()) }
+        remoteCommand(MusicEvents.BUTTON_SEEK_TO, bundle) {
+            seekTo(positionMs.toSeconds().toFloat())
+        }
+    }
+
+    @MainThread
+    private fun remoteSkip(index: Int, positionMs: Long) {
+        val bundle = Bundle().apply { putInt("index", index) }
+        remoteCommand(MusicEvents.BUTTON_SKIP, bundle) {
+            if (index < 0 || index >= player.items.size) return@remoteCommand
+            skip(index)
+            if (positionMs != C.TIME_UNSET && positionMs > 0) {
+                player.seek(positionMs, TimeUnit.MILLISECONDS)
+            }
+        }
+    }
+
+    @MainThread
+    private fun remoteRating(rating: Rating) {
+        val bundle = Bundle().apply { setRating(this, "rating", rating) }
+        remoteCommand(MusicEvents.BUTTON_SET_RATING, bundle)
+    }
+
+    /** The `remote-play-search` payload for a voice search. */
+    private fun playFromSearchPayload(request: MediaItem.RequestMetadata) = Bundle().apply {
+        putString("query", request.searchQuery ?: "")
+        val extras = request.extras ?: return@apply
+        SEARCH_FOCUS[extras.getString(MediaStore.EXTRA_MEDIA_FOCUS)]?.let { putString("focus", it) }
+        extras.getString(MediaStore.EXTRA_MEDIA_TITLE)?.let { putString("title", it) }
+        extras.getString(MediaStore.EXTRA_MEDIA_ARTIST)?.let { putString("artist", it) }
+        extras.getString(MediaStore.EXTRA_MEDIA_ALBUM)?.let { putString("album", it) }
+        extras.getString(MediaStore.EXTRA_MEDIA_PLAYLIST)?.let { putString("playlist", it) }
+    }
+
+    /** A command from outside the app, waiting for JS to start. */
+    private class HeldCommand(
+        val event: String,
+        val data: Bundle?,
+        val native: (() -> Unit)?,
+        val heldAt: Long,
+    )
+
+    private val heldCommands = ArrayDeque<HeldCommand>()
+    private val heldCommandsHandler = Handler(Looper.getMainLooper())
+    private val releaseHeldCommandsRunnable = Runnable { releaseHeldCommands() }
+
+    private val onJsListenersReported = Runnable {
+        if (heldCommands.isEmpty()) return@Runnable
+        // The playback service registers its listeners one by one, and
+        // each one reports the whole set again.
+        heldCommandsHandler.removeCallbacks(releaseHeldCommandsRunnable)
+        heldCommandsHandler.postDelayed(releaseHeldCommandsRunnable, LISTENERS_SETTLE_MS)
+    }
+
+    /**
+     * Routes a command from a media key, the notification, a car or
+     * another controller. JS gets [event] when it has a listener for it;
+     * otherwise [native] carries the command out. A null [native] makes
+     * the command an event only.
+     *
+     * Before JS has reported its listeners, a command that arrives with
+     * an empty queue is held and the playback service task is started:
+     * that is where an app restores its queue, and its listener for the
+     * command may not be registered yet.
+     */
+    @MainThread
+    private fun remoteCommand(event: String, data: Bundle? = null, native: (() -> Unit)? = null) {
+        val queueEmpty = !::player.isInitialized || player.exoPlayer.mediaItemCount == 0
+        if (heldCommands.isEmpty() && (JsRemoteListeners.reported || !queueEmpty)) {
+            deliver(event, data, native)
+            return
+        }
+        Timber.d("Holding %s until JS reports its remote listeners", event)
+        if (heldCommands.size >= MAX_HELD_COMMANDS) heldCommands.removeFirst()
+        heldCommands.addLast(HeldCommand(event, data, native, SystemClock.elapsedRealtime()))
+        if (heldCommands.size > 1) return
+        heldCommandsHandler.postDelayed(releaseHeldCommandsRunnable, HOLD_FALLBACK_MS)
+        try {
+            startPlaybackServiceTask()
+        } catch (t: Throwable) {
+            Timber.w(t, "Could not start the playback service task")
+        }
+    }
+
+    @MainThread
+    private fun deliver(event: String, data: Bundle?, native: (() -> Unit)?) {
+        if (native == null || event in JsRemoteListeners.events) {
+            emit(event, data)
+        } else if (::player.isInitialized) {
+            native()
+        }
+    }
+
+    /**
+     * Delivers the held commands once JS has reported its listeners, or
+     * once JS or the player is up but has no listener after
+     * [HOLD_FALLBACK_MS]. While neither is up a command waits for at most
+     * [HELD_COMMAND_TTL_MS] and is then dropped: a play press that old
+     * should not start audio.
+     */
+    @MainThread
+    private fun releaseHeldCommands() {
+        heldCommandsHandler.removeCallbacks(releaseHeldCommandsRunnable)
+        val now = SystemClock.elapsedRealtime()
+        heldCommands.removeAll { now - it.heldAt >= HELD_COMMAND_TTL_MS }
+        if (heldCommands.isEmpty()) return
+        if (!JsRemoteListeners.reported && reactContext == null && !::player.isInitialized) {
+            val oldest = heldCommands.first().heldAt
+            heldCommandsHandler.postDelayed(
+                releaseHeldCommandsRunnable,
+                HELD_COMMAND_TTL_MS - (now - oldest)
+            )
+            return
+        }
+        val commands = heldCommands.toList()
+        heldCommands.clear()
+        Timber.d("Delivering %d held commands, JS listeners %s", commands.size, JsRemoteListeners.events)
+        commands.forEach { deliver(it.event, it.data, it.native) }
     }
 
     private fun emitQueueEndedEvent() {
@@ -1193,27 +1357,16 @@ class MusicService : HeadlessJsMediaService() {
         scope.launch {
             event.onPlayerActionTriggeredExternally.collect {
                 when (it) {
-                    is MediaSessionCallback.RATING -> {
-                        Bundle().apply {
-                            setRating(this, "rating", it.rating)
-                            emit(MusicEvents.BUTTON_SET_RATING, this)
-                        }
-                    }
-
-                    is MediaSessionCallback.SEEK -> {
-                        Bundle().apply {
-                            putDouble("position", it.positionMs.toSeconds())
-                            emit(MusicEvents.BUTTON_SEEK_TO, this)
-                        }
-                    }
-
-                    MediaSessionCallback.PLAY -> emit(MusicEvents.BUTTON_PLAY)
-                    MediaSessionCallback.PAUSE -> emit(MusicEvents.BUTTON_PAUSE)
-                    MediaSessionCallback.NEXT -> emit(MusicEvents.BUTTON_SKIP_NEXT)
-                    MediaSessionCallback.PREVIOUS -> emit(MusicEvents.BUTTON_SKIP_PREVIOUS)
-                    MediaSessionCallback.STOP -> emit(MusicEvents.BUTTON_STOP)
-                    MediaSessionCallback.FORWARD -> emitJump(forward = true)
-                    MediaSessionCallback.REWIND -> emitJump(forward = false)
+                    is MediaSessionCallback.RATING -> remoteRating(it.rating)
+                    is MediaSessionCallback.SEEK -> remoteSeek(it.positionMs)
+                    is MediaSessionCallback.SKIP -> remoteSkip(it.index, it.positionMs)
+                    MediaSessionCallback.PLAY -> remotePlay()
+                    MediaSessionCallback.PAUSE -> remotePause()
+                    MediaSessionCallback.NEXT -> remoteNext()
+                    MediaSessionCallback.PREVIOUS -> remotePrevious()
+                    MediaSessionCallback.STOP -> remoteStop()
+                    MediaSessionCallback.FORWARD -> remoteJump(forward = true)
+                    MediaSessionCallback.REWIND -> remoteJump(forward = false)
                 }
             }
         }
@@ -1455,6 +1608,10 @@ class MusicService : HeadlessJsMediaService() {
         preloadController = null
         preloadedIndices.clear()
 
+        JsRemoteListeners.removeReportObserver(onJsListenersReported)
+        heldCommandsHandler.removeCallbacks(releaseHeldCommandsRunnable)
+        heldCommands.clear()
+
         progressUpdateJob?.cancel()
         super.onDestroy()
     }
@@ -1469,42 +1626,42 @@ class MusicService : HeadlessJsMediaService() {
         if (keyEvent?.action == KeyEvent.ACTION_DOWN) {
             return when (keyEvent.keyCode) {
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                    emit(MusicEvents.BUTTON_PLAY_PAUSE)
+                    remotePlayPause()
                     true
                 }
 
                 KeyEvent.KEYCODE_MEDIA_STOP -> {
-                    emit(MusicEvents.BUTTON_STOP)
+                    remoteStop()
                     true
                 }
 
                 KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                    emit(MusicEvents.BUTTON_PAUSE)
+                    remotePause()
                     true
                 }
 
                 KeyEvent.KEYCODE_MEDIA_PLAY -> {
-                    emit(MusicEvents.BUTTON_PLAY)
+                    remotePlay()
                     true
                 }
 
                 KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                    emit(MusicEvents.BUTTON_SKIP_NEXT)
+                    remoteNext()
                     true
                 }
 
                 KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                    emit(MusicEvents.BUTTON_SKIP_PREVIOUS)
+                    remotePrevious()
                     true
                 }
 
                 KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> {
-                    emitJump(forward = true)
+                    remoteJump(forward = true)
                     true
                 }
 
                 KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> {
-                    emitJump(forward = false)
+                    remoteJump(forward = false)
                     true
                 }
 
@@ -1612,14 +1769,60 @@ class MusicService : HeadlessJsMediaService() {
             )
         }
 
+        /**
+         * Play with an empty queue, for example from a Bluetooth device or
+         * the resume card after the process was killed. The app restores
+         * its queue in JS, so this only reports the request. When it
+         * fails, media3 calls play() on the session player, which routes
+         * `remote-play` once the player is set up; before that, play is
+         * routed here so it is held until JS starts.
+         */
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            emit(MusicEvents.PLAYBACK_RESUME, Bundle().apply {
+            remoteCommand(MusicEvents.PLAYBACK_RESUME, Bundle().apply {
                 putString("package", controller.packageName)
             })
-            return super.onPlaybackResumption(mediaSession, controller)
+            if (isForPlayback && !::player.isInitialized) remotePlay()
+            return Futures.immediateFailedFuture(UnsupportedOperationException())
+        }
+
+        /**
+         * Play from a media id, a search or a URI. Android Auto sends a tap
+         * on a playable browse item, and Assistant a voice search, this
+         * way. JS loads the tracks, so the request becomes an event and
+         * the future fails, which leaves the queue as it is.
+         */
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val item = mediaItems.singleOrNull()
+                ?: return super.onSetMediaItems(
+                    mediaSession, controller, mediaItems, startIndex, startPositionMs
+                )
+            val request = item.requestMetadata
+            when {
+                request.searchQuery != null ->
+                    remoteCommand(MusicEvents.BUTTON_PLAY_FROM_SEARCH, playFromSearchPayload(request))
+
+                item.mediaId.isNotEmpty() ->
+                    remoteCommand(MusicEvents.BUTTON_PLAY_FROM_ID, Bundle().apply {
+                        putString("id", item.mediaId)
+                        BrowseStore.extrasFor(this@MusicService, item.mediaId, request.extras)
+                            ?.let { putBundle("extras", it) }
+                    })
+
+                else -> return super.onSetMediaItems(
+                    mediaSession, controller, mediaItems, startIndex, startPositionMs
+                )
+            }
+            return Futures.immediateFailedFuture(UnsupportedOperationException())
         }
 
         override fun onSetRating(
@@ -1627,10 +1830,7 @@ class MusicService : HeadlessJsMediaService() {
             controller: MediaSession.ControllerInfo,
             rating: Rating
         ): ListenableFuture<SessionResult> {
-            Bundle().apply {
-                setRating(this, "rating", rating)
-                emit(MusicEvents.BUTTON_SET_RATING, this)
-            }
+            remoteRating(rating)
             return super.onSetRating(session, controller, rating)
         }
     }
@@ -1704,5 +1904,27 @@ class MusicService : HeadlessJsMediaService() {
         const val LIVE_RESUME_BEHAVIOR_LIVE_EDGE = "live-edge"
 
         const val DEFAULT_JUMP_INTERVAL = 15.0
+
+        /** Most commands held while JS starts; the oldest is dropped first. */
+        private const val MAX_HELD_COMMANDS = 8
+
+        /** How long held commands wait for JS to report its listeners
+         *  when JS or the player is up. */
+        private const val HOLD_FALLBACK_MS = 5_000L
+
+        /** Oldest a held command may get before it is dropped. */
+        private const val HELD_COMMAND_TTL_MS = 15_000L
+
+        /** Quiet time after a listener report before held commands go out. */
+        private const val LISTENERS_SETTLE_MS = 250L
+
+        /** Voice search focus (`MediaStore.EXTRA_MEDIA_FOCUS`) to the
+         *  `remote-play-search` `focus` values. */
+        private val SEARCH_FOCUS = mapOf(
+            "vnd.android.cursor.item/artist" to "artist",
+            "vnd.android.cursor.item/album" to "album",
+            "vnd.android.cursor.item/playlist" to "playlist",
+            "vnd.android.cursor.item/genre" to "genre",
+        )
     }
 }
