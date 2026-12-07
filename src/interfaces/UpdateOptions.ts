@@ -38,8 +38,12 @@ export interface UpdateOptions {
    * `Capability.JumpForward`/`JumpBackward` in their `capabilities`
    * list.
    *
-   * Default: `false` (next/previous emit `RemoteNext`/`RemotePrevious`
-   * as before — the right default for music / queue-driven apps).
+   * The player makes the jump itself only when the app has no listener
+   * for {@link Event.RemoteJumpForward} / {@link Event.RemoteJumpBackward}.
+   * With a listener, the listener does the seek.
+   *
+   * Default: `false` (next/previous send `RemoteNext`/`RemotePrevious`,
+   * the right default for music / queue-driven apps).
    */
   iosNextPreviousCommandsSkip?: boolean;
 

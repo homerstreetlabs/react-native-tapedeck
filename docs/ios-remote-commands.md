@@ -9,7 +9,7 @@ iOS hard-wires several inputs onto `MPRemoteCommandCenter`:
 | Lock-screen / Control Center / CarPlay tap | whichever command the displayed button maps to |
 | Bluetooth car head unit | next/previous track buttons → `nextTrackCommand` / `previousTrackCommand` |
 
-The library binds those commands to the JS `RemoteNext` / `RemotePrevious` events by default, which is the right behaviour for music / queue-driven apps. Podcast, audiobook, and single-stream apps usually want the AirPods gesture to **seek within the current episode** rather than change tracks.
+By default those commands skip to the next or previous track, which is the right behaviour for music / queue-driven apps. The player skips by itself unless your app has a `RemoteNext` / `RemotePrevious` listener; with one, only the event is sent and your listener decides. Podcast, audiobook, and single-stream apps usually want the AirPods gesture to **seek within the current episode** rather than change tracks.
 
 ## `iosNextPreviousCommandsSkip`
 
@@ -33,9 +33,17 @@ await TrackPlayer.updateOptions({
 
 When enabled:
 
-- AirPods double-press → seek forward `forwardJumpInterval` seconds, emit `RemoteJumpForward`.
-- AirPods triple-press → seek back `backwardJumpInterval` seconds, emit `RemoteJumpBackward`.
+- AirPods double-press → jump forward `forwardJumpInterval` seconds.
+- AirPods triple-press → jump back `backwardJumpInterval` seconds.
 - The queue cursor does **not** move.
+
+The player makes the jump itself only when your app has no `RemoteJumpForward` / `RemoteJumpBackward` listener. With a listener, the player sends the event with the `interval` and does not seek; your listener does:
+
+```ts
+TrackPlayer.addEventListener(Event.RemoteJumpForward, ({ interval }) =>
+  TrackPlayer.seekBy(interval)
+);
+```
 
 Default is `false`. The flag is iOS-only; Android remote commands are unaffected.
 

@@ -116,6 +116,7 @@ The library has been rewritten and modernised on top of the upstream alpha. New 
 ## Features
 
 - **Lock screen + Control Center + notification + CarPlay + Android Auto** — populated automatically from your queue items, kept fresh by the stream-metadata merger.
+- **Media controls work without handlers** — play, pause, stop, next, previous, seek and jump commands from the lock screen, notification, headset, car or browser are carried out by the player. Add a listener for a `Remote*` event only when you want to decide what that command does. See [Playback Service](./docs/docs/basics/playback-service.md#remote-events).
 - **Background audio** on both platforms with the right manifests / Info.plist keys (the Expo plugin sets them; the bare example is the reference).
 - **Local files, network streams, HLS / DASH / SmoothStreaming** — adaptive bitrate where the source supports it.
 - **Synchronous state getters** read from in-memory mirrors — safe to call from render paths, gesture handlers, and hot event loops.
@@ -129,6 +130,7 @@ The full Docusaurus site under [`docs/`](./docs) is the canonical reference. Qui
 - [Lifecycle](./docs/docs/api/functions/lifecycle.md): `setupPlayer`, `registerPlaybackService`, `addEventListener`.
 - [Player](./docs/docs/api/functions/player.md): `play`, `pause`, `seekTo`, `getProgress`, `isPlaying`, etc.
 - [Queue](./docs/docs/api/functions/queue.md): `add`, `remove`, `move`, `skipToNext`, `getQueue`, `setQueue`.
+- [Car browsing](./docs/docs/api/functions/browse.md): `setBrowseTree`, `clearBrowseTree`, `getBrowseTreeInfo`.
 - [Events](./docs/docs/api/events.md): the full event enum + payload shapes.
 - [Hooks](./docs/docs/api/hooks.md): every published React hook.
 - [Track](./docs/docs/api/objects/track.md) / [UpdateOptions](./docs/docs/api/objects/update-options.md) / [PlayerOptions](./docs/docs/api/objects/player-options.md).

@@ -8,9 +8,15 @@ The playback service keeps running even when the app is in the background. It wi
 
 ## Remote Events
 
-[Remote events](../api/events.md#media-controls) are sent from places outside of our user interface that we can react to. For example if the user presses the pause media control in the IOS lockscreen / Android notification or from their Bluetooth headset, we want to have TrackPlayer pause the audio.
+[Remote events](../api/events.md#media-controls) come from places outside your user interface: the iOS lock screen and Control Center, the Android notification, a Bluetooth headset, Android Auto, CarPlay, or the browser's media controls on web.
 
-If you create a listener to a remote event like `Event.RemotePause` in the context of a React component, there is a chance the UI will be unmounted automatically when the app is in the background, causing it to be missed. For this reason it is best to place remote listeners in the playback service, since it will keep running even when the app is in the background.
+You do not have to handle them. When your app has no listener for a command's `Remote*` event, the player carries the command out itself. This covers play, pause, stop, next, previous, seek, and jump forward and backward on iOS, Android and web.
+
+Add a listener when you want to decide what a command does. While a listener for an event is registered, the player only delivers that event and does nothing else. Your listener calls `TrackPlayer.play()`, `TrackPlayer.skipToNext()` or whatever fits. Remove the listener, and the player carries the command out again.
+
+On Android a command can arrive while JS is not running, for example from a headset button after the app was closed. The player holds it and delivers it once the playback service has registered its listeners. If the service registers no listener for that event, the player carries the command out.
+
+Register remote listeners in the playback service rather than in a React component. A component may unmount while the app is in the background, and its listeners go with it. The playback service keeps running in the background.
 
 ## Example
 ```js
@@ -27,9 +33,11 @@ import { Event } from 'react-native-audio-player';
 
 export const PlaybackService = async function() {
 
-    TrackPlayer.addEventListener(Event.RemotePlay, () => TrackPlayer.play());
-
-    TrackPlayer.addEventListener(Event.RemotePause, () => TrackPlayer.pause());
+    // Without this listener the player would skip to the next track itself.
+    TrackPlayer.addEventListener(Event.RemoteNext, async () => {
+        await logSkip();
+        await TrackPlayer.skipToNext();
+    });
 
     // ...
 
@@ -51,7 +59,9 @@ const onTrackChanged: PlayerEventListener<Event.PlaybackActiveTrackChanged> =
 TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, onTrackChanged);
 ```
 
-If the returned promise rejects, the rejection is caught, so it never shows up as an unhandled promise rejection. In development it is logged as a warning that names the event. The player does not wait for the promise, and it does nothing to keep the app running until the promise settles. While audio is playing, the app keeps running in the background. After a pause in the background, the operating system may suspend the app before slow work finishes, so keep work done in background listeners short.
+If the returned promise rejects, the rejection is caught, so it never shows up as an unhandled promise rejection. In development it is logged as a warning that names the event.
+
+While the promise is pending, the library keeps the app awake for up to 5 seconds. On Android it holds a wake lock, and on iOS it runs a background task. So a listener that awaits something before it calls `play()` still runs with the screen off. Work that takes longer than 5 seconds can be cut short when the app is in the background, so keep background listeners short.
 
 ## Custom Media Controls Notification id & name
 

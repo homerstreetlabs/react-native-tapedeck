@@ -127,10 +127,11 @@ export interface PlayerOptions {
    *
    * `play()` and `setPlayWhenReady(true)` snap, except on Android while
    * casting. The Android notification,
-   * Android Auto, and web media keys snap without your code. The iOS lock
-   * screen, Control Center, CarPlay, and Android headset and Bluetooth
-   * keys only emit `RemotePlay` or `RemotePlayPause`, so they snap when
-   * your handler calls `play()` or `setPlayWhenReady(true)`. When iOS
+   * Android Auto, and web media keys snap without your code. Lock screen,
+   * Control Center, CarPlay, headset and Bluetooth commands snap when the
+   * player carries out the play command itself, which it does when your
+   * app has no `RemotePlay` listener. With a listener, they snap when the
+   * listener calls `play()` or `setPlayWhenReady(true)`. When iOS
    * resumes playback on its own after an interruption, it does not snap.
    *
    * The two calls are not interchangeable on an empty queue. `play()` does

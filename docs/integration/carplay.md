@@ -167,7 +167,7 @@ not at all. To keep the dashboard usable:
   that arrives after that still refreshes the snapshot and updates the
   lists on screen. A search result that arrives late is dropped.
 
-`TrackPlayer.getBrowseTreeInfo()` resolves `{ hasPersistedTree, rootId? }`
+`TrackPlayer.getBrowseTreeInfo()` resolves `{ hasPersistedTree, rootId?, publishCount? }`
 with the persisted root id, for example to decide at startup whether the
 car is still being served an old tree.
 
@@ -315,9 +315,10 @@ from CI. Run through them on every D2-area change:
    template is pushed automatically.
 3. **Now Playing buttons.** From the Now Playing screen tap
    play/pause, next, previous, and the scrubber. Verify each routes
-   through the existing `MPRemoteCommandCenter` registrations — i.e.
-   the consumer's `RemotePlay` / `RemoteNext` / etc listeners fire and
-   playback state updates.
+   through the existing `MPRemoteCommandCenter` registrations: the
+   consumer's `RemotePlay` / `RemoteNext` / etc listeners fire, or the
+   player carries the command out when there is no listener for it,
+   and playback state updates.
 4. **CPSearchTemplate.** Configure a tab with `searchTemplate: true`.
    Tap the tab, then tap the "Search" nav-bar button. Type a query
    and verify the keyboard-induced character stream surfaces in the
