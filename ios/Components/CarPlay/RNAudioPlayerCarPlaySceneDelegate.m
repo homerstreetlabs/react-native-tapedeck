@@ -167,6 +167,20 @@ static UIImage * RNTPDownsampledImage(NSData *data, CGFloat maxPixelSize) {
   [self installRootTemplate];
   // Let JS know the car started browsing so it can refresh its content.
   [bridge notifyCarPlayConnected];
+  [self startJavaScriptIfNeeded];
+}
+
+/// When CarPlay launches the app, UIKit connects this scene only. An app that
+/// starts React Native from its window scene delegate then has no JavaScript
+/// to answer browse requests or play a tapped item. Such an app implements
+/// `audioPlayerStartJavaScriptForCarPlay` on its app delegate, and it is asked
+/// here to start React Native. Apps without the method are left alone.
+- (void)startJavaScriptIfNeeded {
+  if ([RNAudioPlayerCarPlayBridge sharedInstance].eventEmitter != nil) return;
+  id<UIApplicationDelegate> appDelegate = UIApplication.sharedApplication.delegate;
+  if ([appDelegate respondsToSelector:@selector(audioPlayerStartJavaScriptForCarPlay)]) {
+    [(id<RNAudioPlayerCarPlayJavaScriptStarting>)appDelegate audioPlayerStartJavaScriptForCarPlay];
+  }
 }
 
 - (void)templateApplicationScene:(CPTemplateApplicationScene *)templateApplicationScene

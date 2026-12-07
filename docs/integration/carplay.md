@@ -170,6 +170,35 @@ not at all. To keep the dashboard usable:
 with the persisted root id, for example to decide at startup whether the
 car is still being served an old tree.
 
+## Starting JS when CarPlay launches the app (opt-in)
+
+When CarPlay launches an app that is not running, UIKit connects the
+CarPlay scene only. The phone's window scene connects later, when the
+driver opens the app on the phone. An app that starts React Native from
+its window scene delegate, as the Expo SDK 58 template does, therefore
+runs no JS on such a launch. The lists stay at the last snapshot, or
+empty, and tapping an item plays nothing.
+
+To start JS on that launch, the scene delegate calls
+`audioPlayerStartJavaScriptForCarPlay` on the app delegate when CarPlay
+connects and the library's native module does not exist yet. Implement it
+to start React Native in a window that has no scene, and make the window
+scene delegate show that window instead of starting React Native again.
+
+Expo apps set `{ "carPlay": { "autoStartJs": true } }` in the config
+plugin options, which generates both pieces (see
+`docs/expo-config-plugin.md`). The default is off.
+
+React Native starts the same way as on a phone launch, so the root
+component mounts while the app has no visible window. Register the
+playback service at module scope, as usual, and have it call
+`setBrowseTree()`. Call `setupPlayer()` before playing from a
+`RemotePlayId` handler rather than relying on a screen to have done it.
+
+Apps that start React Native in
+`application:didFinishLaunchingWithOptions:` already run JS on a CarPlay
+launch and do not need this.
+
 ## Updating content while CarPlay is connected
 
 Call `setBrowseTree` (or `setCarPlayTabs`) again to publish new content.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Opt-in JS start for CarPlay: the `carPlay.autoStartJs` option of the Expo config plugin. When CarPlay launches an app that starts React Native from its window scene delegate (Expo SDK 58 and later), no JS ran until the app was opened on the phone, so lists stayed at the last snapshot or empty and a tapped item did not play. With the option on, the CarPlay scene delegate asks the app delegate to start React Native through `audioPlayerStartJavaScriptForCarPlay`, and the window scene delegate shows that window when the app is opened. Off by default.
+
 ## 8.0.2 (2026-11-09)
 
 ### Fixed, iOS
