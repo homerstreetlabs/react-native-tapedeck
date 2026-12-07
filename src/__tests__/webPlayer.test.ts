@@ -565,6 +565,209 @@ describe('web browser media controls', () => {
   });
 });
 
+function mediaAction(action: string) {
+  const handler = setActionHandler.mock.calls.find(
+    ([name]) => name === action
+  )?.[1];
+  if (!handler) throw new Error(`no Media Session handler for ${action}`);
+  return (details: object = {}) => handler({ action, ...details });
+}
+
+function emitted(event: Event) {
+  return emit.mock.calls
+    .filter(([name]) => name === event)
+    .map(([, payload]) => payload);
+}
+
+function fireElementEvent(name: string) {
+  for (const [event, listener] of element.addEventListener.mock.calls) {
+    if (event === name) listener();
+  }
+}
+
+describe('web pause from media controls', () => {
+  it('clears playWhenReady and reports the change', async () => {
+    const player = await playingSecondTrack(['a', 'b']);
+    await mediaAction('pause')();
+    expect(element.pause).toHaveBeenCalledTimes(1);
+    expect(player.getPlayWhenReady()).toBe(false);
+    expect(emitted(Event.PlaybackPlayWhenReadyChanged)).toEqual([
+      { playWhenReady: false },
+    ]);
+  });
+
+  it('keeps the next skip from starting playback', async () => {
+    const player = await playingSecondTrack(['a', 'b']);
+    await mediaAction('pause')();
+    await player.skip(0);
+    expect(element.play).not.toHaveBeenCalled();
+  });
+
+  it('is not confused with the pause the element makes at the end of a track', async () => {
+    const player = await playingSecondTrack(['a', 'b', 'c']);
+    fireElementEvent('pause');
+    await endTrack();
+    expect(player.getPlayWhenReady()).toBe(true);
+    expect(element.play).toHaveBeenCalledTimes(1);
+    expect(player.getActiveTrackIndex()).toBe(2);
+  });
+});
+
+describe('web media controls without a JS listener', () => {
+  it('play, pause and stop the player', async () => {
+    const player = await playingSecondTrack(['a', 'b']);
+    await mediaAction('pause')();
+    element.play.mockClear();
+    await mediaAction('play')();
+    expect(element.play).toHaveBeenCalledTimes(1);
+    expect(player.getPlayWhenReady()).toBe(true);
+
+    await mediaAction('stop')();
+    expect(player.getPlayWhenReady()).toBe(false);
+    expect(stoppedStateEmits()).toBe(1);
+  });
+
+  it('skip to the next and the previous track', async () => {
+    const player = await playingSecondTrack(['a', 'b', 'c']);
+    await mediaAction('nexttrack')();
+    expect(player.getActiveTrackIndex()).toBe(2);
+    await mediaAction('previoustrack')();
+    await mediaAction('previoustrack')();
+    expect(player.getActiveTrackIndex()).toBe(0);
+  });
+
+  it('do nothing for next on the last track', async () => {
+    const player = await playingSecondTrack(['a', 'b']);
+    await expect(mediaAction('nexttrack')()).resolves.toBeUndefined();
+    expect(player.getActiveTrackIndex()).toBe(1);
+  });
+
+  it('seek to a position', async () => {
+    await playingSecondTrack(['a', 'b']);
+    await mediaAction('seekto')({ seekTime: 42 });
+    expect(element.currentTime).toBe(42);
+  });
+
+  it('jump by the offset the browser gives, else by the jump intervals', async () => {
+    const player = await playingSecondTrack(['a', 'b']);
+    element.currentTime = 100;
+    await mediaAction('seekforward')({ seekOffset: 5 });
+    expect(element.currentTime).toBe(105);
+    await mediaAction('seekforward')();
+    expect(element.currentTime).toBe(120);
+    await mediaAction('seekbackward')();
+    expect(element.currentTime).toBe(105);
+
+    await player.updateOptions({ backwardJumpInterval: 30 });
+    await mediaAction('seekforward')();
+    expect(element.currentTime).toBe(135);
+    await player.updateOptions({ forwardJumpInterval: 10 });
+    await mediaAction('seekforward')();
+    await mediaAction('seekbackward')();
+    expect(element.currentTime).toBe(115);
+  });
+});
+
+describe('web media controls with a JS listener', () => {
+  const handledEvents = [
+    Event.RemotePlay,
+    Event.RemotePause,
+    Event.RemoteStop,
+    Event.RemoteNext,
+    Event.RemotePrevious,
+    Event.RemoteSeek,
+    Event.RemoteJumpForward,
+    Event.RemoteJumpBackward,
+  ];
+
+  it('only emit the remote event', async () => {
+    const player = await playingSecondTrack(['a', 'b', 'c']);
+    player.setHandledRemoteEvents(handledEvents);
+    element.currentTime = 50;
+
+    await mediaAction('pause')();
+    await mediaAction('stop')();
+    await mediaAction('nexttrack')();
+    await mediaAction('previoustrack')();
+    await mediaAction('seekto')({ seekTime: 10 });
+    await mediaAction('seekforward')();
+    await mediaAction('seekbackward')({ seekOffset: 5 });
+    await mediaAction('play')();
+
+    expect(emit.mock.calls).toEqual([
+      [Event.RemotePause, undefined],
+      [Event.RemoteStop, undefined],
+      [Event.RemoteNext, undefined],
+      [Event.RemotePrevious, undefined],
+      [Event.RemoteSeek, { position: 10 }],
+      [Event.RemoteJumpForward, { interval: 15 }],
+      [Event.RemoteJumpBackward, { interval: 5 }],
+      [Event.RemotePlay, undefined],
+    ]);
+    expect(element.pause).not.toHaveBeenCalled();
+    expect(element.play).not.toHaveBeenCalled();
+    expect(element.currentTime).toBe(50);
+    expect(player.getActiveTrackIndex()).toBe(1);
+    expect(player.getPlayWhenReady()).toBe(true);
+  });
+
+  it('carry a command out again once its listener is gone', async () => {
+    const player = await playingSecondTrack(['a', 'b']);
+    player.setHandledRemoteEvents([Event.RemotePause]);
+    await mediaAction('pause')();
+    expect(player.getPlayWhenReady()).toBe(true);
+
+    player.setHandledRemoteEvents([]);
+    await mediaAction('pause')();
+    expect(player.getPlayWhenReady()).toBe(false);
+  });
+});
+
+describe('web playback errors', () => {
+  it('emit PlaybackError alongside the error state', async () => {
+    await playingSecondTrack(['a', 'b']);
+    const [, onError] = lastShakaPlayer().addEventListener.mock.calls.find(
+      ([name]: [string]) => name === 'error'
+    );
+    onError({ detail: { code: 1002, message: 'HTTP error' } });
+    expect(emitted(Event.PlaybackError)).toEqual([
+      { code: '1002', message: 'HTTP error' },
+    ]);
+    expect(emitted(Event.PlaybackState)).toEqual([
+      { state: State.Error, error: { code: '1002', message: 'HTTP error' } },
+    ]);
+  });
+});
+
+describe('web audio route and audio cache', () => {
+  it('report no audio route', async () => {
+    const player = await setup();
+    expect(player.getAudioRoute()).toEqual([]);
+    await expect(player.getAudioRouteAsync()).resolves.toEqual({
+      inputs: [],
+      outputs: [],
+    });
+  });
+
+  it('report an empty cache and reject a prefetch', async () => {
+    const player = await setup();
+    await expect(
+      player.configureAudioCache({ maxBytes: 1_000_000 })
+    ).resolves.toBeUndefined();
+    await expect(player.prefetch('a', 'a')).rejects.toMatchObject({
+      code: 'prefetch_failed',
+    });
+    await expect(player.evictFromCache('a')).resolves.toBeUndefined();
+    await expect(player.clearCache()).resolves.toBeUndefined();
+    await expect(player.getCacheStats()).resolves.toEqual({
+      bytesUsed: 0,
+      itemCount: 0,
+      hits: 0,
+      misses: 0,
+    });
+  });
+});
+
 describe('web setPlayWhenReady()', () => {
   it('starts playback and snaps a live track when set to true, like play()', async () => {
     const player = await setup({ liveResumeBehavior: 'live-edge' });

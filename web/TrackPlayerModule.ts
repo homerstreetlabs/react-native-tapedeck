@@ -11,6 +11,8 @@ import { DeviceEventEmitter } from 'react-native';
 import type { Spec } from '../src/NativeTrackPlayer';
 import type {
   ActiveTrackChangedReason,
+  AudioOutputPort,
+  CacheStats,
   Track,
   UpdateOptions,
   PlaybackState,
@@ -21,6 +23,14 @@ import { State } from '../src/constants/State';
 import { PlaylistPlayer, RepeatMode, type ActiveTrack } from './TrackPlayer';
 import { SetupNotCalledError } from './TrackPlayer/SetupNotCalledError';
 
+const DEFAULT_JUMP_INTERVAL = 15;
+
+function validJumpInterval(seconds: number | undefined) {
+  return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+    ? seconds
+    : undefined;
+}
+
 export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   protected emitter = DeviceEventEmitter;
   protected progressUpdateEventInterval: NodeJS.Timeout | undefined;
@@ -28,6 +38,10 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   protected resumeLiveAtEdge = false;
   /** A `seekTo()` made while stopped, applied when `play()` reloads that track. */
   private stoppedSeek?: { track: Track; position: number };
+  /** @see Spec.setHandledRemoteEvents */
+  private handledRemoteEvents = new Set<string>();
+  private forwardJumpInterval?: number;
+  private backwardJumpInterval?: number;
 
   public getConstants() {
     return {
@@ -83,8 +97,112 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
     this.emitter.emit(Event.PlaybackState, newState);
   }
 
+  protected onError(error: { code: number; message: string }) {
+    super.onError(error);
+    this.emitter.emit(Event.PlaybackError, {
+      code: error.code.toString(),
+      message: error.message,
+    });
+  }
+
   public async updateOptions(options: UpdateOptions) {
     this.setupProgressUpdates(options.progressUpdateEventInterval);
+    this.forwardJumpInterval =
+      validJumpInterval(options.forwardJumpInterval) ??
+      this.forwardJumpInterval;
+    this.backwardJumpInterval =
+      validJumpInterval(options.backwardJumpInterval) ??
+      this.backwardJumpInterval;
+  }
+
+  /** Seconds a seek forward or backward from media controls moves. */
+  private jumpInterval(forward: boolean): number {
+    const [own, other] = forward
+      ? [this.forwardJumpInterval, this.backwardJumpInterval]
+      : [this.backwardJumpInterval, this.forwardJumpInterval];
+    return own ?? other ?? DEFAULT_JUMP_INTERVAL;
+  }
+
+  /**
+   * A command from the browser's or the OS's media controls is only emitted
+   * when JS listens for its `remote-*` event, and is otherwise carried out
+   * here, as on iOS and Android. Going through `play()` rather than the
+   * element also applies `liveResumeBehavior` to these controls.
+   */
+  protected setupMediaSession(session: MediaSession) {
+    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+      ['play', () => this.remoteCommand(Event.RemotePlay, () => this.play())],
+      [
+        'pause',
+        () => this.remoteCommand(Event.RemotePause, () => this.pause()),
+      ],
+      ['stop', () => this.remoteCommand(Event.RemoteStop, () => this.stop())],
+      [
+        'nexttrack',
+        () => this.remoteCommand(Event.RemoteNext, () => this.skipToNext()),
+      ],
+      [
+        'previoustrack',
+        () =>
+          this.remoteCommand(Event.RemotePrevious, () => this.skipToPrevious()),
+      ],
+      [
+        'seekto',
+        ({ seekTime }) => {
+          if (seekTime === undefined) return undefined;
+          return this.remoteCommand(
+            Event.RemoteSeek,
+            () => this.seekTo(seekTime),
+            {
+              position: seekTime,
+            }
+          );
+        },
+      ],
+      [
+        'seekforward',
+        ({ seekOffset }) => {
+          const interval = seekOffset ?? this.jumpInterval(true);
+          return this.remoteCommand(
+            Event.RemoteJumpForward,
+            () => this.seekBy(interval),
+            { interval }
+          );
+        },
+      ],
+      [
+        'seekbackward',
+        ({ seekOffset }) => {
+          const interval = seekOffset ?? this.jumpInterval(false);
+          return this.remoteCommand(
+            Event.RemoteJumpBackward,
+            () => this.seekBy(-interval),
+            { interval }
+          );
+        },
+      ],
+    ];
+    for (const [action, handler] of handlers) {
+      try {
+        session.setActionHandler(action, handler);
+      } catch {
+        // A browser throws for an action it does not support.
+      }
+    }
+  }
+
+  private async remoteCommand(
+    event: Event,
+    perform: () => Promise<unknown>,
+    payload?: object
+  ) {
+    if (this.handledRemoteEvents.has(event)) {
+      this.emitter.emit(event, payload);
+      return;
+    }
+    // Next on the last track or previous on the first rejects; from media
+    // controls that does nothing.
+    await perform().catch(() => undefined);
   }
 
   public async setupPlayer(options?: PlayerOptions) {
@@ -97,8 +215,7 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   /**
    * `liveResumeBehavior: 'live-edge'` — catch a live stream up to what's
    * on air before resuming, rather than replaying audio buffered while
-   * paused. Browser and OS media controls reach here through the Media
-   * Session play handler that `Player` registers.
+   * paused.
    */
   public async play() {
     if (!this.element) throw new SetupNotCalledError();
@@ -350,7 +467,9 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
    */
   public addListener() {}
   public removeListeners() {}
-  public setHandledRemoteEvents(_eventNames: string[]) {}
+  public setHandledRemoteEvents(eventNames: string[]) {
+    this.handledRemoteEvents = new Set(eventNames);
+  }
   public setListenerPending(_pending: boolean) {}
   public async acquireWakeLock() {}
   public async abandonWakeLock() {}
@@ -373,6 +492,31 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
 
   public async presentAirPlayPicker(): Promise<void> {
     throw new Error('AirPlay is not supported on web');
+  }
+
+  // A browser does not tell a page which output device plays its audio.
+  public getAudioRoute(): AudioOutputPort[] {
+    return [];
+  }
+  public async getAudioRouteAsync(): Promise<{
+    inputs: AudioOutputPort[];
+    outputs: AudioOutputPort[];
+  }> {
+    return { inputs: [], outputs: [] };
+  }
+
+  // Web has no audio cache: nothing is stored, so there is nothing to evict
+  // or clear, the stats stay at zero, and a prefetch always fails.
+  public async configureAudioCache(_config: object | null) {}
+  public async prefetch(_url: string, _cacheKey: string): Promise<void> {
+    throw Object.assign(new Error('Web has no audio cache'), {
+      code: 'prefetch_failed',
+    });
+  }
+  public async evictFromCache(_cacheKey: string) {}
+  public async clearCache() {}
+  public async getCacheStats(): Promise<CacheStats> {
+    return { bytesUsed: 0, itemCount: 0, hits: 0, misses: 0 };
   }
 
   // Cast (feature C2) — web has no Cast support; report SDK absent.
