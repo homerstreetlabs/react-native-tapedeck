@@ -433,6 +433,24 @@ static NSUInteger const kRNAPCarPlayMaxTimedOutRequests = 32;
   });
 }
 
++ (nullable NSDictionary<NSString *, id> *)messageInAnswer:(NSArray *)answer {
+  if (answer.count != 1) return nil;
+  NSDictionary *only = answer.firstObject;
+  if (![only isKindOfClass:[NSDictionary class]]) return nil;
+  NSDictionary *message = only[@"message"];
+  if (![message isKindOfClass:[NSDictionary class]]) return nil;
+  if (![message[@"title"] isKindOfClass:[NSString class]]) return nil;
+  return message;
+}
+
+/// An answer worth serving on the next launch: rows, or the statement
+/// that the list is empty. "Could not load" says nothing about the list,
+/// so the rows of the last good answer stay.
++ (BOOL)shouldKeepAnswer:(NSArray *)answer {
+  NSDictionary *message = [self messageInAnswer:answer];
+  return message == nil || [message[@"kind"] isEqual:@"empty"];
+}
+
 - (void)provideChildren:(NSArray<NSDictionary<NSString *, id> *> *)children
               requestId:(NSInteger)requestId {
   __weak typeof(self) weakSelf = self;
@@ -449,13 +467,15 @@ static NSUInteger const kRNAPCarPlayMaxTimedOutRequests = 32;
       NSString *lateParentId = strongSelf.timedOutParentIds[key];
       if (lateParentId == nil) return;
       [strongSelf.timedOutParentIds removeObjectForKey:key];
-      [strongSelf storeSnapshot:answer forParentId:lateParentId];
+      if ([RNAudioPlayerCarPlayBridge shouldKeepAnswer:answer]) {
+        [strongSelf storeSnapshot:answer forParentId:lateParentId];
+      }
       return;
     }
     NSString *parentId = strongSelf.pendingParentIds[key];
     [strongSelf.pending removeObjectForKey:key];
     [strongSelf.pendingParentIds removeObjectForKey:key];
-    if (parentId != nil) {
+    if (parentId != nil && [RNAudioPlayerCarPlayBridge shouldKeepAnswer:answer]) {
       [strongSelf storeSnapshot:answer forParentId:parentId];
     }
     completion(answer);

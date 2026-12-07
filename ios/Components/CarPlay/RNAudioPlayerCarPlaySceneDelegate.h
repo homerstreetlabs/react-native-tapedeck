@@ -25,6 +25,19 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/**
+ * Implemented by the app delegate of an app that starts React Native from
+ * its window scene delegate. The CarPlay scene delegate calls it when
+ * CarPlay connects and the library's native module does not exist yet,
+ * which is the case when CarPlay launched the app. The method must start
+ * React Native without a window scene and do nothing when React Native is
+ * already starting. The Expo config plugin generates it with
+ * `carPlay: { autoStartJs: true }`.
+ */
+@protocol RNAudioPlayerCarPlayJavaScriptStarting <NSObject>
+- (void)audioPlayerStartJavaScriptForCarPlay;
+@end
+
 API_AVAILABLE(ios(13.0))
 @interface RNAudioPlayerCarPlaySceneDelegate : UIResponder <CPTemplateApplicationSceneDelegate, RNAudioPlayerCarPlaySceneHandle>
 @end

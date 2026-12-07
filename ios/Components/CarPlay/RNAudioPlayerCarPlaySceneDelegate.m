@@ -53,6 +53,7 @@
 //     snapshot also answers empty; to empty a list, publish a new root.
 
 #import "RNAudioPlayerCarPlaySceneDelegate.h"
+#import "RNAudioPlayerCarPlayTimers.h"
 
 #import <CarPlay/CarPlay.h>
 #import <Foundation/Foundation.h>
@@ -167,6 +168,21 @@ static UIImage * RNTPDownsampledImage(NSData *data, CGFloat maxPixelSize) {
   [self installRootTemplate];
   // Let JS know the car started browsing so it can refresh its content.
   [bridge notifyCarPlayConnected];
+  [self startJavaScriptIfNeeded];
+  [RNAudioPlayerCarPlayTimers start];
+}
+
+/// When CarPlay launches the app, UIKit connects this scene only. An app that
+/// starts React Native from its window scene delegate then has no JavaScript
+/// to answer browse requests or play a tapped item. Such an app implements
+/// `audioPlayerStartJavaScriptForCarPlay` on its app delegate, and it is asked
+/// here to start React Native. Apps without the method are left alone.
+- (void)startJavaScriptIfNeeded {
+  if ([RNAudioPlayerCarPlayBridge sharedInstance].eventEmitter != nil) return;
+  id<UIApplicationDelegate> appDelegate = UIApplication.sharedApplication.delegate;
+  if ([appDelegate respondsToSelector:@selector(audioPlayerStartJavaScriptForCarPlay)]) {
+    [(id<RNAudioPlayerCarPlayJavaScriptStarting>)appDelegate audioPlayerStartJavaScriptForCarPlay];
+  }
 }
 
 - (void)templateApplicationScene:(CPTemplateApplicationScene *)templateApplicationScene
@@ -255,6 +271,24 @@ didDisconnectInterfaceController:(CPInterfaceController *)interfaceController {
     // gets. Keep what the driver is looking at rather than blanking the
     // list and popping every screen opened from it.
     if (children.count == 0) return;
+    NSDictionary *message = [RNAudioPlayerCarPlayBridge messageInAnswer:children];
+    if (message != nil) {
+      NSString *subtitle = message[@"subtitle"];
+      strongTemplate.emptyViewTitleVariants = @[message[@"title"]];
+      strongTemplate.emptyViewSubtitleVariants =
+          [subtitle isKindOfClass:[NSString class]] ? @[subtitle] : @[];
+      // "unavailable" keeps the rows on screen; the message shows only
+      // when there are none. CarPlay draws the empty view when sections
+      // are set, so they are set again either way.
+      BOOL empty = [message[@"kind"] isEqual:@"empty"];
+      [strongTemplate updateSections:empty ? @[] : strongTemplate.sections];
+      if (empty) {
+        [strongSelf popPushedNodesMissingFromChildren:@[] containerParentId:parentId];
+      }
+      return;
+    }
+    strongTemplate.emptyViewTitleVariants = @[];
+    strongTemplate.emptyViewSubtitleVariants = @[];
     [strongTemplate updateSections:[strongSelf sectionsForChildren:children containerParentId:parentId]];
     [strongSelf popPushedNodesMissingFromChildren:children containerParentId:parentId];
   }];

@@ -170,6 +170,35 @@ not at all. To keep the dashboard usable:
 with the persisted root id, for example to decide at startup whether the
 car is still being served an old tree.
 
+## Starting JS when CarPlay launches the app (opt-in)
+
+When CarPlay launches an app that is not running, UIKit connects the
+CarPlay scene only. The phone's window scene connects later, when the
+driver opens the app on the phone. An app that starts React Native from
+its window scene delegate, as the Expo SDK 58 template does, therefore
+runs no JS on such a launch. The lists stay at the last snapshot, or
+empty, and tapping an item plays nothing.
+
+To start JS on that launch, the scene delegate calls
+`audioPlayerStartJavaScriptForCarPlay` on the app delegate when CarPlay
+connects and the library's native module does not exist yet. Implement it
+to start React Native in a window that has no scene, and make the window
+scene delegate show that window instead of starting React Native again.
+
+Expo apps set `{ "carPlay": { "autoStartJs": true } }` in the config
+plugin options, which generates both pieces (see
+`docs/expo-config-plugin.md`). The default is off.
+
+React Native starts the same way as on a phone launch, so the root
+component mounts while the app has no visible window. Register the
+playback service at module scope, as usual, and have it call
+`setBrowseTree()`. Call `setupPlayer()` before playing from a
+`RemotePlayId` handler rather than relying on a screen to have done it.
+
+Apps that start React Native in
+`application:didFinishLaunchingWithOptions:` already run JS on a CarPlay
+launch and do not need this.
+
 ## Updating content while CarPlay is connected
 
 Call `setBrowseTree` (or `setCarPlayTabs`) again to publish new content.
@@ -187,6 +216,33 @@ driver keeps their place:
 A different root id, or switching between a single list and tabs, still
 rebuilds the root template and returns to the top. Lists opened from
 search results are refreshed but never popped by an update.
+
+## Telling the driver why a list is empty
+
+A resolver can return a `BrowseMessage` in place of children. CarPlay shows its title and subtitle in the middle of the list.
+
+```ts
+await TrackPlayer.setBrowseTree('root', async (parentId) => {
+  if (!isSignedIn()) {
+    return { kind: 'empty', title: 'Sign in on your iPhone' };
+  }
+  try {
+    return await loadChildren(parentId);
+  } catch {
+    return { kind: 'unavailable', title: "Couldn't load" };
+  }
+});
+```
+
+| Answer | Rows already on screen | Lists opened from them | Next launch, before JS answers |
+| --- | --- | --- | --- |
+| `{ kind: 'empty', ... }` | Removed, message shown | Closed | Message |
+| `{ kind: 'unavailable', ... }` | Kept. The message shows only when there are none | Kept | Rows of the last good answer |
+| `[]` | Kept | Kept | Rows of the last good answer |
+
+To replace a message with content, publish the tree again with the same root id, for example when the user signs in. See the next section.
+
+Android Auto has no per-list message. There both kinds behave like `[]`.
 
 ## Refreshing when CarPlay connects
 

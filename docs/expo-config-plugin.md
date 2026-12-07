@@ -65,6 +65,16 @@ without options is also valid.
   entitlement to your provisioning profile — that's a one-time setup in
   the Apple Developer portal.
 
+`CarPlayProps` also accepts:
+
+| Option        | Type      | Default | What it does |
+| ------------- | --------- | ------- | ------------ |
+| `autoStartJs` | `boolean` | `false` | Lets CarPlay start the app's JS when it launches the app. Appends `audioPlayerStartJavaScriptForCarPlay` to `AppDelegate.swift` and overrides `scene(_:willConnectTo:options:)` in `SceneDelegate.swift` to show the window React Native was started in. Applies to projects whose `SceneDelegate` subclasses `ExpoAppSceneDelegate` (Expo SDK 58 and later) and does nothing otherwise. See [docs/integration/carplay.md](./integration/carplay.md#starting-js-when-carplay-launches-the-app-opt-in). |
+
+```json
+["react-native-audio-player", { "carPlay": { "autoStartJs": true } }]
+```
+
 ### Cast
 
 ```json
