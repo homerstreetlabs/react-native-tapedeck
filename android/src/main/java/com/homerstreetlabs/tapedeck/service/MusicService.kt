@@ -1661,10 +1661,18 @@ class MusicService : HeadlessJsMediaService() {
 
     @MainThread
     override fun onDestroy() {
+        // Also when setupPlayer never ran, as when a car binds the service and
+        // leaves before JS sets up the player: a session that is not released
+        // keeps its ID, and the next onCreate in this process throws.
+        mediaSession.release()
+        // A browser service created before the next onCreate would otherwise
+        // attach this dead token, and it can attach only one.
+        compatSessionToken = null
         if (::player.isInitialized) {
-            Timber.d("Releasing media session and destroying player")
-            mediaSession.release()
+            Timber.d("Destroying player")
             player.destroy()
+        } else {
+            fakePlayer.release()
         }
 
         // B3 follow-up: release the Media3 preload manager. Safe when

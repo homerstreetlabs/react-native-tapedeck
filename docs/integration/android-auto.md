@@ -100,13 +100,23 @@ guide is at
 
 Quick sketch:
 
-1. Install the Android Auto app on a connected device, enable developer
-   settings (tap "Version" 10 times in the AA app), and turn on
-   "Unknown sources".
-2. Launch DHU on the desktop and pair via ADB.
-3. Run the example app on the device, then look for it in the Android
+1. Install or update the Android Auto app on a connected device from the
+   Play Store. Emulator images carry only a stub of it (its `versionName`
+   ends in `-stub`), which can be updated only on an image with Google
+   Play and a signed-in Google account.
+2. In the Android Auto app, enable developer settings (tap "Version" 10
+   times), turn on "Unknown sources", and choose "Start head unit server"
+   from the overflow menu.
+3. Forward the head unit port and start the DHU:
+
+   ```sh
+   adb forward tcp:5277 tcp:5277
+   $ANDROID_HOME/extras/google/auto/desktop-head-unit
+   ```
+
+4. Run the example app on the device, then look for it in the Android
    Auto launcher in DHU.
-4. Browsing should call your resolver and surface the items. Tapping
+5. Browsing should call your resolver and surface the items. Tapping
    playable items will fire `RemotePlayId` in your JS handler.
 
 Without the DHU, check a build on a phone with Android Auto installed:
@@ -214,6 +224,9 @@ does, waiting requests go to your resolver and Android Auto reloads the
 lists it shows. This path cannot be exercised in CI; verify it on a
 device or the DHU by killing the backgrounded app process (for example
 `adb shell am kill <package>`) and then browsing it in Android Auto.
+Then disconnect the car (quit the DHU) and connect it again while the
+app process is still running, and check that browsing and tapping a
+track still work.
 
 ## Refreshing when the car connects
 

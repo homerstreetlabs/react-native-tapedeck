@@ -351,6 +351,30 @@ describe('Android media buttons that start the service', () => {
   });
 });
 
+describe('Android Auto reconnects', () => {
+  // A car can bind the service and leave before JS calls setupPlayer. A
+  // session left unreleased keeps its ID, and the next onCreate in the
+  // process throws "Session ID must be unique".
+  it('a service stopped before setupPlayer releases its session and placeholder player', () => {
+    const fn = kotlinFn(serviceKt(), 'onDestroy');
+    const release = fn.indexOf('mediaSession.release()');
+    expect(release).toBeGreaterThan(-1);
+    expect(release).toBeLessThan(fn.indexOf('if (::player.isInitialized)'));
+    expect(fn).toMatch(
+      /if \(::player\.isInitialized\) \{[^}]*player\.destroy\(\)\s*\} else \{\s*fakePlayer\.release\(\)\s*\}/
+    );
+  });
+
+  it('a stopped service withdraws its session token from the browser service', () => {
+    expect(kotlinFn(serviceKt(), 'onDestroy')).toMatch(
+      /compatSessionToken = null/
+    );
+    expect(kotlinFn(browserKt(), 'attachSessionTokenIfReady')).toMatch(
+      /val token = MusicService\.compatSessionToken \?: return/
+    );
+  });
+});
+
 describe('Android Auto list and grid styles', () => {
   it('maps the wire style onto the content style hints', () => {
     const src = extrasKt();
