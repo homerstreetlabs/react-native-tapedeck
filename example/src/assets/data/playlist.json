@@ -28,7 +28,7 @@
     "duration": 141
   },
   {
-    "url": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/hls/ghost-waltz/playlist.m3u8",
+    "url": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/hls/ghost-waltz/index.m3u8",
     "title": "A Ghost Waltz",
     "artist": "Loyalty Freak Music",
     "artwork": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/hls/ghost-waltz/ghost-waltz.jpg",
