@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 9.0.1 (2026-12-08)
 
 - Fixed an Android crash ("Session ID must be unique") when the playback service stopped before `setupPlayer` ran and then started again in the same process. This happened when Android Auto disconnected and reconnected before the app was opened, and after the app was swiped away. A car that reconnects now controls the new session and not the stopped one.
 
