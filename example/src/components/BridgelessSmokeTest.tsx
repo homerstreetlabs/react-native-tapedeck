@@ -26,7 +26,7 @@ const SMOKE_TRACK = {
   url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
   title: 'Bridgeless smoke test',
   artist: 'A.1.c',
-  duration: 143,
+  duration: 372,
 };
 
 export const BridgelessSmokeTest: React.FC = () => {
