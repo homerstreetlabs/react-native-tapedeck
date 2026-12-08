@@ -647,9 +647,253 @@ const autoTapAfterKill: Scenario = async (t) => {
   await t.wait(3000);
 };
 
+const queueTitles = () =>
+  TrackPlayer.getQueue()
+    .map((item) => item.title)
+    .join();
+
+/** Waits for the probe to act, then checks JS saw exactly `expected`. */
+async function probeAndCheck(
+  t: ScenarioContext,
+  name: string,
+  spec: object,
+  expected: string[],
+  waitMs = 4000
+) {
+  const mark = t.events().length;
+  probe(spec);
+  await t.wait(waitMs);
+  const seen = remoteEventsSince(t, mark);
+  t.check(
+    `${name}: JS saw ${expected.join(', ') || 'no remote event'}`,
+    JSON.stringify(seen) === JSON.stringify(expected),
+    seen
+  );
+  return t.events().slice(mark);
+}
+
+async function pauseNow(t: ScenarioContext) {
+  await t.step('pause', () => TrackPlayer.pause());
+  await until(t, async () => !(await stateIs(State.Playing)()), 5000);
+}
+
+// Items: a prepare-from request (id or search) sends no event and leaves
+// the player alone; a play-from request sends its event once and no
+// remote-play; a play within 5 s of a prepare sends the prepared request;
+// without a listener a play-from request does nothing. The scenario's
+// handlers start playback, as an app's would. The session drops a play
+// from an untrusted controller, so the probe must be an enabled
+// notification listener:
+// `adb shell cmd notification allow_listener com.anojht.probe/com.anojht.probe.Probe`.
+const autoPrepare: Scenario = async (t) => {
+  await t.step('setup', () => TrackPlayer.setupPlayer({}));
+  await t.step('setBrowseTree', () =>
+    TrackPlayer.setBrowseTree('auto-root', async (parentId: string) =>
+      autoTree(parentId)
+    )
+  );
+  const playIfQueued = () => {
+    if (TrackPlayer.getQueue().length > 0) TrackPlayer.play();
+  };
+  const subs = [
+    TrackPlayer.addEventListener(Event.RemotePlayId, playIfQueued),
+    TrackPlayer.addEventListener(Event.RemotePlaySearch, playIfQueued),
+  ];
+  await t.step('setQueue A B C', () =>
+    TrackPlayer.setQueue([track('A'), track('B'), track('C')])
+  );
+  await t.wait(1500);
+  probe({ cmd: 'browse', arg: 'auto-root' });
+  await t.wait(3000);
+
+  const untouched = async (name: string) => {
+    const state = (await TrackPlayer.getPlaybackState()).state;
+    t.check(`${name}: no audio started`, state !== State.Playing, state);
+    t.check(
+      `${name}: queue and active track unchanged`,
+      queueTitles() === 'A,B,C' && TrackPlayer.getActiveTrackIndex() === 0,
+      { queue: queueTitles(), index: TrackPlayer.getActiveTrackIndex() }
+    );
+  };
+
+  await probeAndCheck(
+    t,
+    'prepare from id',
+    {
+      cmd: 'prepareFromMediaId',
+      arg: 'track-007',
+      extras: { 'android.media.extra.X': 'car' },
+    },
+    []
+  );
+  await untouched('prepare from id');
+  await probeAndCheck(
+    t,
+    'prepare from search',
+    { cmd: 'prepareFromSearch', arg: 'bond theme' },
+    []
+  );
+  await untouched('prepare from search');
+
+  const byId = await probeAndCheck(
+    t,
+    'play from id',
+    {
+      cmd: 'playFromMediaId',
+      arg: 'track-007',
+      extras: { 'android.media.extra.X': 'car' },
+    },
+    ['remote-play-id']
+  );
+  const idPayload = byId.find((e) => e.event === Event.RemotePlayId)
+    ?.payload as { id?: string; extras?: { code?: unknown } } | undefined;
+  t.check(
+    'play from id: payload has the id and the item extras',
+    idPayload?.id === 'track-007' && idPayload.extras?.code === '007',
+    idPayload
+  );
+  t.check(
+    'play from id: the handler started playback',
+    await until(t, stateIs(State.Playing), 5000)
+  );
+  await pauseNow(t);
+
+  const bySearch = await probeAndCheck(
+    t,
+    'play from search',
+    {
+      cmd: 'playFromSearch',
+      arg: 'bond theme',
+      extras: {
+        'android.intent.extra.focus': 'vnd.android.cursor.item/artist',
+        'android.intent.extra.artist': 'Shirley',
+      },
+    },
+    ['remote-play-search']
+  );
+  const searchPayload = bySearch.find((e) => e.event === Event.RemotePlaySearch)
+    ?.payload as
+    | { query?: string; focus?: string; artist?: string }
+    | undefined;
+  t.check(
+    'play from search: payload has the query, focus and artist',
+    searchPayload?.query === 'bond theme' &&
+      searchPayload.focus === 'artist' &&
+      searchPayload.artist === 'Shirley',
+    searchPayload
+  );
+  await pauseNow(t);
+
+  // A play soon after a prepare carries out the prepared request. Each
+  // probe launch stops the previous one, so the play waits for the prepare.
+  const mark = t.events().length;
+  probe({ cmd: 'prepareFromMediaId', arg: 'grid-1' });
+  await t.wait(2000);
+  probe({ cmd: 'play' });
+  await t.wait(4000);
+  const afterPrepare = t.events().slice(mark);
+  t.check(
+    'prepare then play: JS saw remote-play-id only',
+    JSON.stringify(remoteEventsSince(t, mark)) === '["remote-play-id"]',
+    remoteEventsSince(t, mark)
+  );
+  t.check(
+    'prepare then play: the prepared id',
+    (
+      afterPrepare.find((e) => e.event === Event.RemotePlayId)?.payload as
+        | { id?: string }
+        | undefined
+    )?.id === 'grid-1',
+    afterPrepare.find((e) => e.event === Event.RemotePlayId)?.payload
+  );
+  await pauseNow(t);
+
+  // After the wait a play is a plain play again.
+  probe({ cmd: 'prepareFromSearch', arg: 'late' });
+  await t.wait(7000);
+  await probeAndCheck(t, 'play long after a prepare', { cmd: 'play' }, [
+    'remote-play',
+  ]);
+  await pauseNow(t);
+
+  // Without a listener nothing happens, and a prepare does not hold back
+  // the next play.
+  await t.step('JS handles no remote event', () =>
+    nativeModule().setHandledRemoteEvents([])
+  );
+  await probeAndCheck(
+    t,
+    'play from id without a listener',
+    { cmd: 'playFromMediaId', arg: 'track-007' },
+    []
+  );
+  await untouched('play from id without a listener');
+  probe({ cmd: 'prepareFromMediaId', arg: 'track-007' });
+  await t.wait(2000);
+  await probeAndCheck(
+    t,
+    'play after a prepare without a listener',
+    { cmd: 'play' },
+    []
+  );
+  t.check(
+    'play after a prepare without a listener: the player plays',
+    await until(t, stateIs(State.Playing), 5000)
+  );
+  await pauseNow(t);
+
+  // With an empty queue the session neither prepares nor ends the player.
+  await t.step('JS handles the play requests', () =>
+    nativeModule().setHandledRemoteEvents([
+      'remote-play-id',
+      'remote-play-search',
+      'remote-play',
+      'remote-pause',
+    ])
+  );
+  await t.step('reset', () => TrackPlayer.reset());
+  await t.wait(1000);
+  const resetState = (await TrackPlayer.getPlaybackState()).state;
+  const emptyMark = t.events().length;
+  await probeAndCheck(
+    t,
+    'prepare from id, empty queue',
+    { cmd: 'prepareFromMediaId', arg: 'track-007' },
+    [],
+    2500
+  );
+  const emptyState = (await TrackPlayer.getPlaybackState()).state;
+  t.check(
+    'prepare from id, empty queue: the player state is unchanged',
+    emptyState === resetState && emptyState !== State.Ended,
+    { resetState, emptyState }
+  );
+  await probeAndCheck(t, 'play after a prepare, empty queue', { cmd: 'play' }, [
+    'remote-play-id',
+  ]);
+  await probeAndCheck(
+    t,
+    'play from search, empty queue',
+    { cmd: 'playFromSearch', arg: 'jazz' },
+    ['remote-play-search']
+  );
+  const emptyEvents = t
+    .events()
+    .slice(emptyMark)
+    .map((e) => e.event as string);
+  t.check(
+    'empty queue: no queue-ended or resume event',
+    !emptyEvents.includes(Event.PlaybackQueueEnded) &&
+      !emptyEvents.includes('android-playback-resume'),
+    emptyEvents
+  );
+  subs.forEach((sub) => sub.remove());
+};
+
 export const scenarios: Record<string, Scenario> = {
   'android-auto-browse': autoBrowse,
   'android-auto-tap-after-kill': autoTapAfterKill,
+  'android-auto-prepare': autoPrepare,
   'android-remote-defaults': remoteDefaults,
   'android-remove-repeated-index': removeRepeatedIndex,
   'android-load-replaces-active': loadReplacesActive,

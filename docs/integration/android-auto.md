@@ -286,6 +286,17 @@ on Example Radio"): play something sensible. `focus` is `artist`, `album`,
 Searching the browse tree from the car's search box uses the resolver
 instead, with a `search:` parent id.
 
+**Prepare requests** send nothing. A controller can ask the app to prepare
+an id or a search without playing it. The library keeps the request for 5
+seconds: if a play follows in that time, JS gets `RemotePlayId` or
+`RemotePlaySearch` for the prepared request, once, and no `RemotePlay`. A
+later play is an ordinary `RemotePlay`. Neither kind of request changes
+the queue or starts audio by itself; your listener loads and plays the
+tracks.
+
+Without a listener for `RemotePlayId` or `RemotePlaySearch`, a matching
+tap or search does nothing.
+
 **Taps on a queue item** in the car's now-playing queue send `RemoteSkip`
 with `{ index }`. Without a `RemoteSkip` listener the player skips to that
 item itself.

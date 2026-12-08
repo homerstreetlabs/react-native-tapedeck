@@ -10,6 +10,7 @@ A remote command now works without a listener for it, which changes what an app 
 - On Android, a remote command that arrives while JS is not running and the queue is empty starts the playback service and is delivered once it has registered its listeners. That covers a play from a headset, an assistant or a car after the app's process was killed. A command nobody picks up is dropped after 15 seconds. A request from the system that only asks what to show on its resume card is not reported as `PlaybackResume`.
 - While the promise of an async event listener is pending, the app is kept awake for up to 5 seconds, with a wake lock on Android and a background task on iOS. A listener that awaits before it calls `play()` now runs with the screen off.
 - Android Auto can show a folder's children as a list or a grid: `childrenStyle: { browsable?, playable? }` on a browsable `BrowseNode`, and `setBrowseTree(rootId, resolver, { childrenStyle })` for the root. The style is kept with the browse tree for cold starts. CarPlay ignores it.
+- On Android, a request to prepare an item or a search, which loads without starting, sends no event. `RemotePlayId` and `RemotePlaySearch` are sent when a play request arrives, or when a play follows a prepare within 5 seconds.
 - On Android Auto, voice search sends `RemotePlaySearch` with `query`, `focus`, `title`, `artist`, `album` and `playlist`, and tapping a queue item sends `RemoteSkip` with the index, or skips when there is no listener.
 - `getBrowseTreeInfo()` returns `publishCount`, the number of times the current root id was published, counted across launches.
 - On web, the browser's media controls can stop, skip to the next or previous track, seek and jump. `forwardJumpInterval` and `backwardJumpInterval` set how far the jump controls move.
@@ -39,6 +40,7 @@ A remote command now works without a listener for it, which changes what an app 
 - A track without artwork no longer publishes the artwork URI `null`, and the album now reaches the notification and the media session.
 - After `load()` on a queue that has tracks, `getQueue()`, `getActiveTrack()` and `PlaybackActiveTrackChanged` name the new track instead of the one it replaced.
 - `remove()` with a repeated index removes each track once. It used to remove the wrong tracks, or reject on a one-track queue.
+- On Android 12 and below, a media button press that starts the playback service is handled once. It used to be handled twice, so a play/pause press toggled back.
 - `clearCache()` called before `configureAudioCache()` also deletes a custom cache directory configured in an earlier launch.
 
 ### Fixed, web

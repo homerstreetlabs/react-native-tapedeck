@@ -34,6 +34,18 @@ const kotlinFn = (src: string, name: string): string => {
   return match![0];
 };
 
+/** Body of `fun <name>(` declared one class deeper, up to its end. */
+const nestedFn = (src: string, name: string): string => {
+  const match = src.match(
+    new RegExp(
+      `(?:override |private |internal )*fun ${name}\\([\\s\\S]*?\\n {8}\\}\\n`,
+      'm'
+    )
+  );
+  expect(match).not.toBeNull();
+  return match![0];
+};
+
 describe('Android remote commands without a JS listener', () => {
   it('JS gets a command only when it listens for it; otherwise it runs natively', () => {
     const fn = kotlinFn(serviceKt(), 'deliver');
@@ -172,8 +184,8 @@ describe('Android commands while JS is not running', () => {
     expect(fn).toMatch(/isForPlayback: Boolean/);
     expect(fn).toMatch(/remoteCommand\(MusicEvents\.PLAYBACK_RESUME/);
     // A request that only asks what to show must not reach JS.
-    expect(fn.indexOf('if (!isForPlayback)')).toBeGreaterThan(-1);
-    expect(fn.indexOf('if (!isForPlayback)')).toBeLessThan(
+    expect(fn.indexOf('if (!isForPlayback ||')).toBeGreaterThan(-1);
+    expect(fn.indexOf('if (!isForPlayback ||')).toBeLessThan(
       fn.indexOf('remoteCommand(MusicEvents.PLAYBACK_RESUME')
     );
     expect(fn).toMatch(/if \(!::player\.isInitialized\) remotePlay\(\)/);
@@ -205,9 +217,11 @@ describe('Android listener wake lock', () => {
 });
 
 describe('Android Auto taps, voice search and queue items', () => {
-  it('a tap on a browse item sends remote-play-id with its extras', () => {
+  it('a tap on a browse item becomes remote-play-id with its extras', () => {
     const fn = kotlinFn(serviceKt(), 'onSetMediaItems');
-    expect(fn).toMatch(/remoteCommand\(MusicEvents\.BUTTON_PLAY_FROM_ID/);
+    expect(fn).toMatch(
+      /item\.mediaId\.isNotEmpty\(\) ->\s*MusicEvents\.BUTTON_PLAY_FROM_ID to Bundle\(\)/
+    );
     expect(fn).toMatch(/putString\("id", item\.mediaId\)/);
     expect(fn).toMatch(
       /BrowseStore\.extrasFor\(this@MusicService, item\.mediaId, request\.extras\)/
@@ -215,10 +229,10 @@ describe('Android Auto taps, voice search and queue items', () => {
     expect(fn).toMatch(/putBundle\("extras", it\)/);
   });
 
-  it('a voice search sends remote-play-search', () => {
+  it('a voice search becomes remote-play-search', () => {
     const src = serviceKt();
     expect(kotlinFn(src, 'onSetMediaItems')).toMatch(
-      /request\.searchQuery != null ->\s*remoteCommand\(MusicEvents\.BUTTON_PLAY_FROM_SEARCH/
+      /request\.searchQuery != null ->\s*MusicEvents\.BUTTON_PLAY_FROM_SEARCH to playFromSearchPayload\(request\)/
     );
     const payload = src.match(/fun playFromSearchPayload[\s\S]*?\n {4}\}\n/);
     expect(payload).not.toBeNull();
@@ -258,6 +272,83 @@ describe('Android Auto taps, voice search and queue items', () => {
     const extras = extrasKt();
     expect(extras).toMatch(/is String -> bundle\.putString\(key, value\)/);
     expect(extras).toMatch(/is Int -> bundle\.putInt\(key, value\)/);
+  });
+});
+
+describe('Android Auto prepare and play requests', () => {
+  const nowPlayingPlayer = () => {
+    const match = serviceKt().match(
+      /private inner class NowPlayingPlayer[\s\S]*?\n {4}\}\n/
+    );
+    expect(match).not.toBeNull();
+    return match![0];
+  };
+
+  it('a request sends nothing by itself and waits for a play', () => {
+    const fn = nestedFn(serviceKt(), 'onSetMediaItems');
+    expect(fn).not.toMatch(/remoteCommand\(/);
+    expect(fn).toMatch(
+      /mediaRequest = MediaRequest\(event, data, SystemClock\.elapsedRealtime\(\)\)/
+    );
+    // An empty list leaves the queue as it is; the player drops the set.
+    expect(fn).toMatch(
+      /Futures\.immediateFuture\(\s*MediaSession\.MediaItemsWithStartPosition\(emptyList\(\), C\.INDEX_UNSET, C\.TIME_UNSET\)/
+    );
+    expect(repoFile(ANDROID, 'kotlinaudio/players/BaseAudioPlayer.kt')).toMatch(
+      /override fun setMediaItems\(\s*mediaItems: MutableList<MediaItem>,\s*startIndex: Int,\s*startPositionMs: Long\s*\) \{\s*\/\/[^\n]*\n\s*return\s*\}/
+    );
+  });
+
+  it('without a listener a request does nothing', () => {
+    expect(nestedFn(serviceKt(), 'onSetMediaItems')).toMatch(
+      /if \(JsRemoteListeners\.reported && event !in JsRemoteListeners\.events\) \{\s*mediaRequest = null\s*return Futures\.immediateFailedFuture/
+    );
+  });
+
+  it('a play while a request waits sends the request instead of playing', () => {
+    const player = nowPlayingPlayer();
+    expect(player).toMatch(
+      /override fun play\(\) \{\s*val request = waitingMediaRequest\(\) \?: return super\.play\(\)\s*mediaRequest = null\s*remoteCommand\(request\.event, request\.data\)\s*\}/
+    );
+    // The session prepares and restarts the player before it plays.
+    expect(player).toMatch(
+      /override fun prepare\(\) \{\s*if \(waitingMediaRequest\(\) == null\) super\.prepare\(\)\s*\}/
+    );
+    expect(player).toMatch(
+      /override fun seekToDefaultPosition\(\) \{\s*if \(waitingMediaRequest\(\) == null\) super\.seekToDefaultPosition\(\)\s*\}/
+    );
+    expect(serviceKt()).toMatch(
+      /MediaLibrarySession\.Builder\(this, NowPlayingPlayer\(fakePlayer\),/
+    );
+  });
+
+  it('a request waits for a short time only', () => {
+    const src = serviceKt();
+    expect(src).toMatch(
+      /fun waitingMediaRequest\(\): MediaRequest\? = mediaRequest\?\.takeIf \{\s*SystemClock\.elapsedRealtime\(\) - it\.madeAt < MEDIA_REQUEST_WAIT_MS\s*\}/
+    );
+    expect(src).toMatch(/MEDIA_REQUEST_WAIT_MS = 5_000L/);
+  });
+
+  it('a play for a waiting request is not also a resume', () => {
+    expect(kotlinFn(serviceKt(), 'onPlaybackResumption')).toMatch(
+      /if \(!isForPlayback \|\| waitingMediaRequest\(\) != null\) \{\s*return Futures\.immediateFailedFuture/
+    );
+  });
+});
+
+describe('Android media buttons that start the service', () => {
+  it('the press that starts the service is handled once', () => {
+    const fn = kotlinFn(serviceKt(), 'onStartCommand');
+    // The first start hands its media button to the session, which calls
+    // onMediaButtonEvent. Handling it here too would toggle twice.
+    expect(fn.match(/onMediaKeyEvent\(/g)).toHaveLength(1);
+    expect(fn).toMatch(
+      /if \(!commandStarted\) \{[^}]*super\.onStartCommand\(intent, flags, startId\)\s*\} else if \(Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.TIRAMISU\) \{[^}]*onMediaKeyEvent\(intent\)\s*\}/
+    );
+    expect(nestedFn(serviceKt(), 'onMediaButtonEvent')).toMatch(
+      /return onMediaKeyEvent\(intent\) \?: super\.onMediaButtonEvent\(/
+    );
   });
 });
 

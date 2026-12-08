@@ -148,7 +148,7 @@ class MusicService : HeadlessJsMediaService() {
             data = Uri.parse("trackplayer://notification.click")
             action = Intent.ACTION_VIEW
         }
-        mediaSession = MediaLibrarySession.Builder(this, fakePlayer,
+        mediaSession = MediaLibrarySession.Builder(this, NowPlayingPlayer(fakePlayer),
             InnerMediaSessionCallback()
         )
             .setBitmapLoader(CacheBitmapLoader(CoilBitmapLoader(this)))
@@ -294,14 +294,15 @@ class MusicService : HeadlessJsMediaService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         onStartCommandIntentValid = intent != null
         Timber.d("onStartCommand: ${intent?.action}, ${intent?.`package`}")
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            // HACK: this is not supposed to be here. I definitely screwed up. but Why?
-            onMediaKeyEvent(intent)
-        }
-        // HACK: Why is onPlay triggering onStartCommand??
         if (!commandStarted) {
             commandStarted = true
+            // Hands a media button to onMediaButtonEvent, so it must not be
+            // handled here as well: a toggle would play and then pause.
             super.onStartCommand(intent, flags, startId)
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            // Later starts skip the session. Below Android 13 they carry a
+            // media button, for one on every notification button press.
+            onMediaKeyEvent(intent)
         }
         return START_STICKY
     }
@@ -948,6 +949,10 @@ class MusicService : HeadlessJsMediaService() {
      * Auto, and other controllers without changing the queued track. Fields the
      * override does not set still follow stream metadata. The override is
      * dropped when the current item changes.
+     *
+     * While a [MediaRequest] waits, a play from a controller sends it to JS
+     * instead of playing, and the session's prepare and restart are dropped:
+     * JS loads the request, so the current queue stays as it is.
      */
     private inner class NowPlayingPlayer(player: Player) : ForwardingPlayer(player) {
         private val sessionListeners = CopyOnWriteArraySet<Player.Listener>()
@@ -1005,6 +1010,33 @@ class MusicService : HeadlessJsMediaService() {
             super.removeListener(listener)
             sessionListeners.remove(listener)
         }
+
+        override fun play() {
+            val request = waitingMediaRequest() ?: return super.play()
+            mediaRequest = null
+            remoteCommand(request.event, request.data)
+        }
+
+        override fun prepare() {
+            if (waitingMediaRequest() == null) super.prepare()
+        }
+
+        override fun seekToDefaultPosition() {
+            if (waitingMediaRequest() == null) super.seekToDefaultPosition()
+        }
+    }
+
+    /**
+     * A play-from-id or play-from-search request. Controllers ask to prepare
+     * an item the same way they ask to play it: only a play that follows
+     * within [MEDIA_REQUEST_WAIT_MS] makes it a play request.
+     */
+    private class MediaRequest(val event: String, val data: Bundle, val madeAt: Long)
+
+    private var mediaRequest: MediaRequest? = null
+
+    private fun waitingMediaRequest(): MediaRequest? = mediaRequest?.takeIf {
+        SystemClock.elapsedRealtime() - it.madeAt < MEDIA_REQUEST_WAIT_MS
     }
 
     /**
@@ -1818,8 +1850,9 @@ class MusicService : HeadlessJsMediaService() {
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             // Without `isForPlayback` the system only asks what to show on
             // its resume card. Reporting that would let an app's resume
-            // handler start audio nobody asked for.
-            if (!isForPlayback) {
+            // handler start audio nobody asked for. A play that a media
+            // request waits for carries out the request instead.
+            if (!isForPlayback || waitingMediaRequest() != null) {
                 return Futures.immediateFailedFuture(UnsupportedOperationException())
             }
             remoteCommand(MusicEvents.PLAYBACK_RESUME, Bundle().apply {
@@ -1830,10 +1863,12 @@ class MusicService : HeadlessJsMediaService() {
         }
 
         /**
-         * Play from a media id, a search or a URI. Android Auto sends a tap
-         * on a playable browse item, and Assistant a voice search, this
-         * way. JS loads the tracks, so the request becomes an event and
-         * the future fails, which leaves the queue as it is.
+         * Prepare or play from a media id, a search or a URI. Android Auto
+         * sends a tap on a playable browse item, and Assistant a voice
+         * search, this way. JS loads the tracks, so the session gets no
+         * items, which leaves the queue as it is, and the request waits for
+         * the session's play: see [MediaRequest]. Without a JS listener the
+         * future fails and nothing happens.
          */
         override fun onSetMediaItems(
             mediaSession: MediaSession,
@@ -1847,22 +1882,29 @@ class MusicService : HeadlessJsMediaService() {
                     mediaSession, controller, mediaItems, startIndex, startPositionMs
                 )
             val request = item.requestMetadata
-            when {
+            val (event, data) = when {
                 request.searchQuery != null ->
-                    remoteCommand(MusicEvents.BUTTON_PLAY_FROM_SEARCH, playFromSearchPayload(request))
+                    MusicEvents.BUTTON_PLAY_FROM_SEARCH to playFromSearchPayload(request)
 
                 item.mediaId.isNotEmpty() ->
-                    remoteCommand(MusicEvents.BUTTON_PLAY_FROM_ID, Bundle().apply {
+                    MusicEvents.BUTTON_PLAY_FROM_ID to Bundle().apply {
                         putString("id", item.mediaId)
                         BrowseStore.extrasFor(this@MusicService, item.mediaId, request.extras)
                             ?.let { putBundle("extras", it) }
-                    })
+                    }
 
                 else -> return super.onSetMediaItems(
                     mediaSession, controller, mediaItems, startIndex, startPositionMs
                 )
             }
-            return Futures.immediateFailedFuture(UnsupportedOperationException())
+            if (JsRemoteListeners.reported && event !in JsRemoteListeners.events) {
+                mediaRequest = null
+                return Futures.immediateFailedFuture(UnsupportedOperationException())
+            }
+            mediaRequest = MediaRequest(event, data, SystemClock.elapsedRealtime())
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
+            )
         }
 
         override fun onSetRating(
@@ -1957,6 +1999,9 @@ class MusicService : HeadlessJsMediaService() {
 
         /** Quiet time after a listener report before held commands go out. */
         private const val LISTENERS_SETTLE_MS = 250L
+
+        /** How long a prepared media request waits for a play. */
+        private const val MEDIA_REQUEST_WAIT_MS = 5_000L
 
         /** Voice search focus (`MediaStore.EXTRA_MEDIA_FOCUS`) to the
          *  `remote-play-search` `focus` values. */
