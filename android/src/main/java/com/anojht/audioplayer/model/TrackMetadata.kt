@@ -18,21 +18,25 @@ abstract class TrackMetadata {
     var rating: Rating? = null
     var mediaId: String? = null
 
+    /**
+     * Sets the fields [bundle] has a key for. A key with a null value
+     * clears its field; a field without a key keeps its value, so a
+     * partial update such as `{ title }` leaves the artist and artwork.
+     */
     open fun setMetadata(context: Context, bundle: Bundle?, ratingType: Int) {
-        artwork = BundleUtils.getUri(context, bundle, "artwork")
-        title = bundle!!.getString("title")
-        artist = bundle.getString("artist")
-        album = bundle.getString("album")
-        date = bundle.getString("date")
-        genre = bundle.getString("genre")
-        mediaId = bundle.getString("mediaId")
-
-        duration = if (bundle.containsKey("duration")) {
-            bundle.getDouble("duration").toMilliseconds()
-        } else {
-            null
+        if (bundle == null) return
+        if (bundle.containsKey("artwork")) artwork = BundleUtils.getUri(context, bundle, "artwork")
+        if (bundle.containsKey("title")) title = bundle.getString("title")
+        if (bundle.containsKey("artist")) artist = bundle.getString("artist")
+        if (bundle.containsKey("album")) album = bundle.getString("album")
+        if (bundle.containsKey("date")) date = bundle.getString("date")
+        if (bundle.containsKey("genre")) genre = bundle.getString("genre")
+        if (bundle.containsKey("mediaId")) mediaId = bundle.getString("mediaId")
+        if (bundle.containsKey("duration")) {
+            duration = (bundle.get("duration") as? Number)?.toDouble()?.toMilliseconds()
         }
-
-        rating = BundleUtils.getRating(bundle, "rating", ratingType)
+        if (bundle.containsKey("rating")) {
+            rating = BundleUtils.getRating(bundle, "rating", ratingType)
+        }
     }
 }

@@ -38,7 +38,8 @@ export enum Event {
    **/
   RemotePlay = 'remote-play',
   /**
-   * Fired when the user presses the play/pause button.
+   * Fired on Android when the user presses a play/pause toggle, such as a
+   * headset button. iOS sends the toggle as `RemotePlay` or `RemotePause`.
    **/
   RemotePlayPause = 'remote-play-pause',
   /**
@@ -92,7 +93,8 @@ export enum Event {
    **/
   RemoteBookmark = 'remote-bookmark',
   /**
-   * (Android only) Fired when the user selects a track from an external device.
+   * Fired when the user taps a playable browse item in Android Auto or
+   * CarPlay.
    **/
   RemotePlayId = 'remote-play-id',
   /**

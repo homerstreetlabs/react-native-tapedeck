@@ -449,6 +449,13 @@ import CryptoKit
                 message: "\(url) is a streaming playlist (\(mime)) and can't be cached. Declare the track's type as hls or dash to play it without the cache."
             )
         }
+        // A redirect can end at a playlist served with a generic MIME type.
+        if let finalURL = response.url, isStreamingManifestURL(finalURL) {
+            return error(
+                code: unsupportedResponseErrorCode,
+                message: "\(url) is a streaming playlist and can't be cached. Declare the track's type as hls or dash to play it without the cache."
+            )
+        }
         if response.expectedContentLength <= 0 {
             return error(
                 code: unsupportedResponseErrorCode,

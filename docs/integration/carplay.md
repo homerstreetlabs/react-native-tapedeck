@@ -163,10 +163,11 @@ not at all. To keep the dashboard usable:
 - While JS is not running, or has not called `setBrowseTree` in this
   launch, lists are answered from the snapshot (or empty) immediately.
 - Otherwise each request waits up to 10 seconds for the resolver, the same
-  as on Android, then falls back to the snapshot or an empty list. A late
-  answer is ignored for that request and refreshes the snapshot.
+  as on Android, then falls back to the snapshot or an empty list. An answer
+  that arrives after that still refreshes the snapshot and updates the
+  lists on screen. A search result that arrives late is dropped.
 
-`TrackPlayer.getBrowseTreeInfo()` resolves `{ hasPersistedTree, rootId? }`
+`TrackPlayer.getBrowseTreeInfo()` resolves `{ hasPersistedTree, rootId?, publishCount? }`
 with the persisted root id, for example to decide at startup whether the
 car is still being served an old tree.
 
@@ -237,7 +238,7 @@ await TrackPlayer.setBrowseTree('root', async (parentId) => {
 | Answer | Rows already on screen | Lists opened from them | Next launch, before JS answers |
 | --- | --- | --- | --- |
 | `{ kind: 'empty', ... }` | Removed, message shown | Closed | Message |
-| `{ kind: 'unavailable', ... }` | Kept. The message shows only when there are none | Kept | Rows of the last good answer |
+| `{ kind: 'unavailable', ... }` | Kept. A list with no rows shows the rows of the last good answer, or the message when there is none | Kept | Rows of the last good answer |
 | `[]` | Kept | Kept | Rows of the last good answer |
 
 To replace a message with content, publish the tree again with the same root id, for example when the user signs in. See the next section.
@@ -314,9 +315,10 @@ from CI. Run through them on every D2-area change:
    template is pushed automatically.
 3. **Now Playing buttons.** From the Now Playing screen tap
    play/pause, next, previous, and the scrubber. Verify each routes
-   through the existing `MPRemoteCommandCenter` registrations — i.e.
-   the consumer's `RemotePlay` / `RemoteNext` / etc listeners fire and
-   playback state updates.
+   through the existing `MPRemoteCommandCenter` registrations: the
+   consumer's `RemotePlay` / `RemoteNext` / etc listeners fire, or the
+   player carries the command out when there is no listener for it,
+   and playback state updates.
 4. **CPSearchTemplate.** Configure a tab with `searchTemplate: true`.
    Tap the tab, then tap the "Search" nav-bar button. Type a query
    and verify the keyboard-induced character stream surfaces in the

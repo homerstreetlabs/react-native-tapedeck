@@ -18,7 +18,8 @@
 //   after `RNAudioPlayerCarPlayBrowseTimeout` seconds with the persisted
 //   snapshot for that parent id (or []). A JS reply for an id that is no
 //   longer pending is dropped, except that a reply arriving after the
-//   timeout still refreshes the snapshot.
+//   timeout refreshes the snapshot and is shown through
+//   `showLateChildren:forParentId:`.
 // - Without an emitter (JS not running) the completion is invoked with
 //   the snapshot (or []) on the next runloop tick, so the CarPlay scene
 //   delegate never hangs.
@@ -38,6 +39,7 @@ NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout = 10.0;
 
 // NSUserDefaults keys. Namespaced so they cannot collide with host-app keys.
 static NSString *const kRNAPCarPlayDefaultsRootIdKey = @"com.anojht.audioplayer.carplay.rootId";
+static NSString *const kRNAPCarPlayDefaultsPublishCountKey = @"com.anojht.audioplayer.carplay.publishCount";
 static NSString *const kRNAPCarPlayDefaultsTabsKey = @"com.anojht.audioplayer.carplay.tabs";
 
 static NSString *const kRNAPCarPlaySnapshotFileName = @"rnap_carplay_browse_snapshot.json";
@@ -144,12 +146,18 @@ static NSUInteger const kRNAPCarPlayMaxTimedOutRequests = 32;
   return [out copy];
 }
 
+/// Also counts how many times this root id was published in a row,
+/// across launches. A different root id starts the count again at 1.
 - (void)persistRootId:(nullable NSString *)rootId {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   if (rootId.length > 0) {
+    BOOL samePersisted = [rootId isEqualToString:[defaults stringForKey:kRNAPCarPlayDefaultsRootIdKey]];
+    NSInteger count = samePersisted ? [defaults integerForKey:kRNAPCarPlayDefaultsPublishCountKey] + 1 : 1;
     [defaults setObject:rootId forKey:kRNAPCarPlayDefaultsRootIdKey];
+    [defaults setInteger:count forKey:kRNAPCarPlayDefaultsPublishCountKey];
   } else {
     [defaults removeObjectForKey:kRNAPCarPlayDefaultsRootIdKey];
+    [defaults removeObjectForKey:kRNAPCarPlayDefaultsPublishCountKey];
   }
 }
 
@@ -319,7 +327,11 @@ static NSUInteger const kRNAPCarPlayMaxTimedOutRequests = 32;
   if (rootId.length == 0) {
     return @{ @"hasPersistedTree": @NO };
   }
-  return @{ @"hasPersistedTree": @YES, @"rootId": rootId };
+  NSInteger count = [[NSUserDefaults standardUserDefaults] integerForKey:kRNAPCarPlayDefaultsPublishCountKey];
+  if (count <= 0) {
+    return @{ @"hasPersistedTree": @YES, @"rootId": rootId };
+  }
+  return @{ @"hasPersistedTree": @YES, @"rootId": rootId, @"publishCount": @(count) };
 }
 
 #pragma mark - In-flight request map
@@ -461,14 +473,18 @@ static NSUInteger const kRNAPCarPlayMaxTimedOutRequests = 32;
     NSNumber *key = @(requestId);
     void (^completion)(NSArray<NSDictionary *> *) = strongSelf.pending[key];
     if (completion == nil) {
-      // Already answered (twice, or by the timeout) or unknown — never
-      // invoke anything. A late answer for a timed-out request is still
-      // the freshest data for that parent id: keep it in the snapshot.
+      // Already answered (twice, or by the timeout) or unknown. A late
+      // answer for a timed-out request is still the freshest data for
+      // that parent id: keep it and show it.
       NSString *lateParentId = strongSelf.timedOutParentIds[key];
       if (lateParentId == nil) return;
       [strongSelf.timedOutParentIds removeObjectForKey:key];
       if ([RNAudioPlayerCarPlayBridge shouldKeepAnswer:answer]) {
         [strongSelf storeSnapshot:answer forParentId:lateParentId];
+      }
+      id<RNAudioPlayerCarPlaySceneHandle> handle = strongSelf.sceneHandle;
+      if ([handle respondsToSelector:@selector(showLateChildren:forParentId:)]) {
+        [handle showLateChildren:answer forParentId:lateParentId];
       }
       return;
     }

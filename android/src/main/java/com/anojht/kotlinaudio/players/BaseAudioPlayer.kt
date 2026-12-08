@@ -559,20 +559,17 @@ abstract class BaseAudioPlayer internal constructor(
         override fun play() {
             // Media-session surfaces (Android Auto, the notification
             // shade, Assistant) land here, and this override deliberately
-            // delegates the actual transport change to JS rather than
-            // driving ExoPlayer. Bluetooth and headset play keys never
-            // reach here: `MusicService.onMediaKeyEvent` consumes them and
-            // emits to JS, where `play()` or `setPlayWhenReady(true)` snaps.
+            // hands the transport change to `MusicService`, which sends
+            // `RemotePlay` to a JS listener or plays itself. Bluetooth and
+            // headset play keys never reach here: `MusicService.onMediaKeyEvent`
+            // routes them the same way.
             //
-            // That means `MusicService.play()` — which holds the
-            // live-edge branch — is only reached if the app round-trips
-            // the resulting `RemotePlay` event back into
-            // `TrackPlayer.play()`. Apps that handle `RemotePlay`
-            // differently, or not at all, would resume a live stream
-            // from the stale pre-pause buffer. Snapping here covers the
-            // media-session surfaces regardless of what JS does; the
-            // seek is idempotent, so the later round-trip through
-            // `MusicService.play()` is harmless.
+            // A JS listener may not call `TrackPlayer.play()`, so
+            // `MusicService.play()` and its live-edge branch may never
+            // run, and a live stream would resume from the stale
+            // pre-pause buffer. Snapping here covers the media-session
+            // surfaces regardless of what JS does; the seek is
+            // idempotent, so a later `MusicService.play()` is harmless.
             if (resumeLiveAtEdge) {
                 seekToLiveEdge()
             }
@@ -613,9 +610,17 @@ abstract class BaseAudioPlayer internal constructor(
 
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
             playerEventHolder.updateOnPlayerActionTriggeredExternally(
-                MediaSessionCallback.SEEK(
-                    positionMs
-                )
+                if (mediaItemIndex == currentMediaItemIndex) {
+                    MediaSessionCallback.SEEK(positionMs)
+                } else {
+                    MediaSessionCallback.SKIP(mediaItemIndex, positionMs)
+                }
+            )
+        }
+
+        override fun seekToDefaultPosition(mediaItemIndex: Int) {
+            playerEventHolder.updateOnPlayerActionTriggeredExternally(
+                MediaSessionCallback.SKIP(mediaItemIndex)
             )
         }
 

@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased
+
+A remote command now works without a listener for it, which changes what an app that registered none sees: its lock-screen, notification, headset and car buttons used to do nothing, and now control playback. An app that listens for a command is not affected.
+
+### Added
+
+- Remote commands without a listener are carried out by the player, on iOS, Android and web. A play, pause, play/pause, stop, next, previous, seek or jump command from the lock screen, Control Center, the notification, a headset, a car or the browser's media controls used to be only sent as its `Remote*` event, so it did nothing in an app with no listener for that event, or before JS had registered one. With a listener, only the event is sent, as before. On Android while casting, the player carries the command out on the receiver.
+- On Android, a remote command that arrives while JS is not running and the queue is empty starts the playback service and is delivered once it has registered its listeners. That covers a play from a headset, an assistant or a car after the app's process was killed. A command nobody picks up is dropped after 15 seconds. A request from the system that only asks what to show on its resume card is not reported as `PlaybackResume`.
+- While the promise of an async event listener is pending, the app is kept awake for up to 5 seconds, with a wake lock on Android and a background task on iOS. A listener that awaits before it calls `play()` now runs with the screen off.
+- Android Auto can show a folder's children as a list or a grid: `childrenStyle: { browsable?, playable? }` on a browsable `BrowseNode`, and `setBrowseTree(rootId, resolver, { childrenStyle })` for the root. The style is kept with the browse tree for cold starts. CarPlay ignores it.
+- On Android, a request to prepare an item or a search, which loads without starting, sends no event. `RemotePlayId` and `RemotePlaySearch` are sent when a play request arrives, or when a play follows a prepare within 5 seconds.
+- On Android Auto, voice search sends `RemotePlaySearch` with `query`, `focus`, `title`, `artist`, `album` and `playlist`, and tapping a queue item sends `RemoteSkip` with the index, or skips when there is no listener.
+- `getBrowseTreeInfo()` returns `publishCount`, the number of times the current root id was published, counted across launches.
+- On web, the browser's media controls can stop, skip to the next or previous track, seek and jump. `forwardJumpInterval` and `backwardJumpInterval` set how far the jump controls move.
+- On iOS, `preloadNext()` reports `PreloadFailed` with reason `unknown` for a live stream or an HLS or DASH track it skips, as Android does.
+
+### Changed
+
+- On iOS with `iosNextPreviousCommandsSkip`, the next and previous commands jump once. The player used to jump and also send `RemoteJumpForward` / `RemoteJumpBackward`, so a listener that seeks jumped twice. Now the listener does the seek when there is one, and the player when there is none.
+- On iOS, the play/pause toggle plays when the player is stopped, has finished the queue, has failed, or has a loaded track that was never played. It used to send `RemotePause` in those states, so a headset press could not start playback.
+- On iOS, cache hits and misses are counted once per play, preload or prefetch, as documented, instead of once per byte range. The cache index is written once per play.
+- On iOS, a URL that redirects to an HLS or DASH playlist plays without the cache, and `prefetch()` of it rejects. It used to be cached as audio and then stall.
+
+### Fixed, iOS
+
+- A CarPlay list that has no rows yet shows the rows of the last good answer when the browse resolver answers `{ kind: 'unavailable' }`. Before, an answer that arrived before CarPlay had drawn those rows, as on a cold launch without a network, showed the message in their place.
+- A browse answer that arrives after the 10 second timeout updates the lists on screen. Before, it only refreshed the snapshot for the next request, so a slow `unavailable` answer never showed its message and slow rows appeared only after the next refresh.
+- A playback failure fires `PlaybackError` once instead of twice.
+- A track that fails after it started loading, such as an HLS stream whose segments are missing, reports `PlaybackError` and the error state instead of buffering without end.
+- A possible crash when the player fails before its first track has loaded.
+- Preloading sends the track's `headers` and `userAgent`, so a protected URL preloads and plays when it becomes current.
+- With the audio cache on, requests send the track's `userAgent`.
+
+### Fixed, Android
+
+- Tapping a playable item in Android Auto sends `RemotePlayId` with the item's `id` and `extras`, also after the app's process was killed. `extras` used to be dropped on the way to the car.
+- `updateMetadataForTrack()` with only some fields, and a stream title on a radio stream, no longer clear the track's other fields in the notification, on the lock screen and in Android Auto.
+- A track without artwork no longer publishes the artwork URI `null`, and the album now reaches the notification and the media session.
+- After `load()` on a queue that has tracks, `getQueue()`, `getActiveTrack()` and `PlaybackActiveTrackChanged` name the new track instead of the one it replaced.
+- `remove()` with a repeated index removes each track once. It used to remove the wrong tracks, or reject on a one-track queue.
+- On Android 12 and below, a media button press that starts the playback service is handled once. It used to be handled twice, so a play/pause press toggled back.
+- `clearCache()` called before `configureAudioCache()` also deletes a custom cache directory configured in an earlier launch.
+
+### Fixed, web
+
+- Pausing from the browser's or the system's media controls pauses the player: `getPlayWhenReady()` turns false, `PlaybackPlayWhenReadyChanged` fires and the next skip no longer starts playback by itself.
+- `getAudioRoute()` and `getAudioRouteAsync()` no longer throw; they report no devices. The audio cache functions no longer throw either: `getCacheStats()` reports an empty cache and `prefetch()` rejects with `prefetch_failed`.
+- A playback error emits `PlaybackError`.
+
 ## 8.1.0 (2026-12-06)
 
 ### Added

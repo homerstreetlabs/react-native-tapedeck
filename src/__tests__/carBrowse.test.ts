@@ -461,14 +461,14 @@ describe('CarPlay in-place updates', () => {
 
   it('refreshes visible lists with updateSections instead of replacing them', () => {
     const src = scene();
-    const reload = method(src, '- (void)reloadTemplate:');
-    expect(reload).toContain('[strongTemplate updateSections:');
+    const show = method(src, '- (void)showChildren:');
+    expect(show).toContain('[listTemplate updateSections:');
     // A timed-out refresh answers empty; it must not blank the list.
-    expect(reload.indexOf('if (children.count == 0) return;')).toBeGreaterThan(
+    expect(show.indexOf('if (children.count == 0) return;')).toBeGreaterThan(
       -1
     );
-    expect(reload.indexOf('if (children.count == 0) return;')).toBeLessThan(
-      reload.indexOf('[strongTemplate updateSections:')
+    expect(show.indexOf('if (children.count == 0) return;')).toBeLessThan(
+      show.indexOf('[listTemplate updateSections:')
     );
     const listRoot = method(src, '- (void)installListRootTemplate {');
     // The root list is installed once and populated in place.

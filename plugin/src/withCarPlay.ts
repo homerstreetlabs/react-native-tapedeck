@@ -109,6 +109,29 @@ function startsReactNativeFromScene(projectRoot: string): boolean {
   );
 }
 
+/**
+ * `SceneDelegate.swift` with the override that shows the window React
+ * Native was started in for CarPlay. Applying it twice changes nothing.
+ */
+export function sceneDelegateWithCarPlayStart(contents: string): string {
+  if (contents.includes(GENERATED_MARKER)) return contents;
+  if (!contents.includes(SCENE_DELEGATE_ANCHOR)) {
+    throw new Error(
+      'react-native-audio-player: carPlay.autoStartJs could not find the config plugin extension point in SceneDelegate.swift; the Expo template changed.'
+    );
+  }
+  return contents.replace(SCENE_DELEGATE_ANCHOR, SCENE_DELEGATE_OVERRIDE);
+}
+
+/**
+ * `AppDelegate.swift` with `audioPlayerStartJavaScriptForCarPlay` added.
+ * Applying it twice changes nothing.
+ */
+export function appDelegateWithCarPlayStart(contents: string): string {
+  if (contents.includes(GENERATED_MARKER)) return contents;
+  return contents + APP_DELEGATE_EXTENSION;
+}
+
 const withCarPlayAutoStartJs: ConfigPlugin = (config) => {
   config = withDangerousMod(config, [
     'ios',
@@ -117,16 +140,8 @@ const withCarPlayAutoStartJs: ConfigPlugin = (config) => {
       if (!startsReactNativeFromScene(projectRoot)) return cfg;
       const file = sceneDelegatePath(projectRoot);
       const contents = fs.readFileSync(file, 'utf8');
-      if (contents.includes(GENERATED_MARKER)) return cfg;
-      if (!contents.includes(SCENE_DELEGATE_ANCHOR)) {
-        throw new Error(
-          'react-native-audio-player: carPlay.autoStartJs could not find the config plugin extension point in SceneDelegate.swift; the Expo template changed.'
-        );
-      }
-      fs.writeFileSync(
-        file,
-        contents.replace(SCENE_DELEGATE_ANCHOR, SCENE_DELEGATE_OVERRIDE)
-      );
+      const next = sceneDelegateWithCarPlayStart(contents);
+      if (next !== contents) fs.writeFileSync(file, next);
       return cfg;
     },
   ]);
@@ -138,9 +153,9 @@ const withCarPlayAutoStartJs: ConfigPlugin = (config) => {
         'react-native-audio-player: carPlay.autoStartJs needs a Swift AppDelegate.'
       );
     }
-    if (!cfg.modResults.contents.includes(GENERATED_MARKER)) {
-      cfg.modResults.contents += APP_DELEGATE_EXTENSION;
-    }
+    cfg.modResults.contents = appDelegateWithCarPlayStart(
+      cfg.modResults.contents
+    );
     return cfg;
   });
 };

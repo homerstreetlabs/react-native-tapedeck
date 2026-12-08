@@ -103,15 +103,25 @@ import Network
         slots.removeValue(forKey: slot.trackIndex)
     }
 
-    /// Begin preloading `tracks` (each entry: index, URL and the track's
-    /// cache key, if it has one). Idempotent per (trackIndex, URL).
-    public func preload(tracks: [(index: Int, url: URL, cacheKey: String?)]) {
+    /// Begin preloading `tracks` (each entry: queue index, resolved URL and
+    /// the track). Idempotent per (trackIndex, URL).
+    func preload(tracks: [(index: Int, url: URL, track: Track)]) {
         for entry in tracks {
-            preloadOne(trackIndex: entry.index, url: entry.url, cacheKey: entry.cacheKey)
+            preloadOne(trackIndex: entry.index, url: entry.url, track: entry.track)
         }
     }
 
-    private func preloadOne(trackIndex: Int, url: URL, cacheKey: String?) {
+    /// Reports a track that is not preloaded with the payload Android uses
+    /// for a track it has nothing to preload for.
+    func reportNotPreloaded(trackIndex: Int, error: String) {
+        emit(event: "preload-failed", body: [
+            "trackIndex": trackIndex,
+            "reason": "unknown",
+            "error": error
+        ])
+    }
+
+    private func preloadOne(trackIndex: Int, url: URL, track: Track) {
         // Idempotency: if we already have a slot for this track index pointing
         // at the same URL, keep it. If the URL differs (track replaced), tear
         // down the old slot first.
@@ -144,7 +154,7 @@ import Network
         // redirecting endpoints); this is a second line of defence for
         // any other caller, using what can be told from the URL alone.
         if AudioCache.isStreamingManifestURL(url) {
-            emit(event: "preload-completed", body: ["trackIndex": trackIndex])
+            reportNotPreloaded(trackIndex: trackIndex, error: "HLS and DASH streams are not preloaded")
             return
         }
 
@@ -154,19 +164,23 @@ import Network
         // delegate writes warmed bytes to disk so the same URL re-played
         // later hits the cache. When the cache is disabled,
         // `makeCachingURL(from:)` returns nil and we fall back to a
-        // plain `AVURLAsset(url:)`.
+        // plain `AVURLAsset(url:)`. Either way the track's headers and
+        // user agent go with every request, as they do when it plays.
+        let options = track.getAssetOptions()
         let asset: AVURLAsset
         var loaderDelegate: CachingResourceLoaderDelegate?
         if let cachingURL = AudioCache.shared.makeCachingURL(from: url) {
-            asset = AVURLAsset(url: cachingURL)
+            asset = AVURLAsset(url: cachingURL, options: options)
             // Same key as `CachePlaybackController` uses for playback, so
             // bytes warmed here are found again when the track plays. With
             // a `cacheKeyTransform` the key is not the URL.
-            let key = cacheKey ?? url.absoluteString
+            let key = track.cacheKey ?? url.absoluteString
             let delegate = CachingResourceLoaderDelegate(
                 cacheKey: key,
                 upstreamURL: url,
-                cache: AudioCache.shared
+                cache: AudioCache.shared,
+                httpHeaders: track.headers?.compactMapValues { $0 as? String } ?? [:],
+                userAgent: track.userAgent
             )
             // Owned by the asset, so a warm item adopted by the player
             // keeps its delegate after the slot is evicted.
@@ -176,7 +190,7 @@ import Network
             )
             loaderDelegate = delegate
         } else {
-            asset = AVURLAsset(url: url)
+            asset = AVURLAsset(url: url, options: options)
         }
         let item = AVPlayerItem(asset: asset)
         let slot = Slot(trackIndex: trackIndex, url: url, asset: asset, item: item)

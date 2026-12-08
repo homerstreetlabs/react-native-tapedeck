@@ -55,11 +55,12 @@ manifest-merging, so for the common case you only need to:
    });
    ```
 
-3. Register a listener for `RemotePlayId` (already supported) to start
-   playback when the user taps a playable item:
+3. Register a listener for `RemotePlayId` to start playback when the user
+   taps a playable item. The payload carries the item's `extras`, see
+   [Taps, voice search and the queue](#taps-voice-search-and-the-queue):
 
    ```ts
-   TrackPlayer.addEventListener(Event.RemotePlayId, ({ id }) => {
+   TrackPlayer.addEventListener(Event.RemotePlayId, ({ id, extras }) => {
      // Resolve `id` to a Track and call TrackPlayer.load(...) etc.
    });
    ```
@@ -108,6 +109,25 @@ Quick sketch:
 4. Browsing should call your resolver and surface the items. Tapping
    playable items will fire `RemotePlayId` in your JS handler.
 
+Without the DHU, check a build on a phone with Android Auto installed:
+
+1. In the Android Auto app, enable developer settings and turn on
+   "Unknown sources", then start Android Auto on the phone or connect it
+   to a car.
+2. Open your app in Android Auto. Check that a folder with
+   `childrenStyle: { playable: 'grid' }` shows its tracks as a grid, and
+   that the root follows the `childrenStyle` option of `setBrowseTree`.
+3. Tap a track. Check that your `RemotePlayId` listener receives its `id`
+   and `extras`.
+4. Open the queue from the now-playing screen and tap another item. With a
+   `RemoteSkip` listener your listener receives `{ index }`; without one
+   the player skips to that item.
+5. Remove your `RemoteNext` listener, then tap next in the car. The player
+   skips by itself.
+6. Close the app, kill its process (`adb shell am kill <package>`) and tap
+   a track in the car again. With `AUTO_START_JS` on, your `RemotePlayId`
+   listener receives the tap, `extras` included, once JS has started.
+
 ## Caching
 
 The browser service caches resolved children for ~30 seconds keyed by
@@ -128,7 +148,10 @@ app's process, before any JS runs. To keep the app browsable then:
   (at most 64 parent ids, 200 items each, ~512 KB) in the app's cache
   directory. Search results are not stored. A new root id or
   `clearBrowseTree()` discards the snapshot. Only the wire fields are
-  stored (`id`, `title`, `subtitle`, `iconUrl`, `playable`, `browsable`).
+  stored (`id`, `title`, `subtitle`, `iconUrl`, `playable`, `browsable`,
+  `childrenStyle` and `extras`).
+- The `childrenStyle` option of `setBrowseTree` is persisted with the root
+  id, so a car that connects before JS runs gets the same root layout.
 - While JS has not registered its tree in the current process, lists are
   answered from the snapshot immediately. When JS calls `setBrowseTree`,
   requests that were still waiting are sent to the new resolver and
@@ -139,9 +162,12 @@ app's process, before any JS runs. To keep the app browsable then:
   refreshes the cache and snapshot, and Android Auto is told to reload
   that list.
 
-`TrackPlayer.getBrowseTreeInfo()` resolves `{ hasPersistedTree, rootId? }`
-with the persisted root id, for example to decide at startup whether the
-car is still being served an old tree.
+`TrackPlayer.getBrowseTreeInfo()` resolves
+`{ hasPersistedTree, rootId?, publishCount? }` with the persisted root id,
+for example to decide at startup whether the car is still being served an
+old tree. `publishCount` is the number of times `setBrowseTree` has
+published that root id, across launches. It starts at 1 for a new root id
+and is removed by `clearBrowseTree()`.
 
 Browse events reach JS only after `setupPlayer()` has run, because that
 is where the library starts listening for native events. Call
@@ -210,11 +236,79 @@ action on both `RNAudioPlayerBrowserService` and the playback service
 `MusicService`. Browse requests, persistence and this event are handled by
 `RNAudioPlayerBrowserService` only.
 
-## Voice search
+## List and grid layouts
 
-The `onSearch` hook accepts the request and forwards the query to JS via
-the existing `RemotePlaySearch` event. Voice search will be hardened in
-D1b (structured query extras, no-results UX, deeper integration).
+Android Auto shows a folder's children as a list unless the app asks for a
+grid. Set the layout with `childrenStyle`, separately for children that
+are folders (`browsable`) and children that are playable (`playable`):
+
+```ts
+await TrackPlayer.setBrowseTree('root', resolveBrowse, {
+  // Layout of the root's children.
+  childrenStyle: { browsable: 'grid' },
+});
+
+// In the resolver: layout of this folder's children.
+return [
+  {
+    id: 'albums',
+    title: 'Albums',
+    browsable: true,
+    playable: false,
+    childrenStyle: { playable: 'grid' },
+  },
+];
+```
+
+- `childrenStyle` on a node applies to that folder's children only. It is
+  ignored on a node that is not browsable.
+- The `setBrowseTree` option applies to the root's children only. A folder
+  without its own `childrenStyle` shows its children as a list, even when
+  the root uses a grid.
+- Android Auto reads the root layout when it connects. A car that is
+  already connected keeps the root layout it has until it reconnects;
+  folder layouts update with the next list it loads.
+
+## Taps, voice search and the queue
+
+**Taps on a playable item** send `RemotePlayId` with
+`{ id, extras? }`. `extras` is the `extras` object of the browse node
+with that id, unchanged: a string such as `"007"` stays a string and
+nested objects and arrays keep their shape. The library looks up the
+node's extras in the lists sent to the car since the app started, or, after
+a process kill, in the snapshot. Nodes without `extras` send none.
+
+**Voice search** ("Play jazz on Example Radio") sends `RemotePlaySearch` with
+`{ query, focus?, title?, artist?, album?, playlist? }`. `query` is an
+empty string when the user asks for music without naming any ("Play music
+on Example Radio"): play something sensible. `focus` is `artist`, `album`,
+`playlist` or `genre` when the assistant recognized what the query names.
+Searching the browse tree from the car's search box uses the resolver
+instead, with a `search:` parent id.
+
+**Prepare requests** send nothing. A controller can ask the app to prepare
+an id or a search without playing it. The library keeps the request for 5
+seconds: if a play follows in that time, JS gets `RemotePlayId` or
+`RemotePlaySearch` for the prepared request, once, and no `RemotePlay`. A
+later play is an ordinary `RemotePlay`. Neither kind of request changes
+the queue or starts audio by itself; your listener loads and plays the
+tracks.
+
+Without a listener for `RemotePlayId` or `RemotePlaySearch`, a matching
+tap or search does nothing.
+
+**Taps on a queue item** in the car's now-playing queue send `RemoteSkip`
+with `{ index }`. Without a `RemoteSkip` listener the player skips to that
+item itself.
+
+**Transport buttons** (play, pause, next, previous, the jump buttons and
+stop) reach JS only when JS has a listener for the matching remote event.
+Without one, the player carries the command out itself. When a command
+arrives while JS has not started and the queue is empty, for example the
+first tap after a process kill, the library starts the playback service
+task and holds the command until JS registers its listeners. It holds a
+command for at most 15 seconds, then drops it rather than start audio
+late.
 
 ## What's out of scope here
 

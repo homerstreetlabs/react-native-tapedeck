@@ -39,7 +39,11 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
     private let cacheKey: String
     private let upstreamURL: URL
     private let httpHeaders: [String: String]
+    private let userAgent: String?
     private weak var cache: AudioCache?
+    /// A delegate serves one playback or preload, which counts as one
+    /// cache hit or miss however many byte ranges it reads.
+    private var lookupRecorded = false
 
     /// Called on the main queue, at most once, when the upstream response
     /// is a playlist / manifest or has no `Content-Length`. The resource
@@ -74,10 +78,17 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
 
     private static let readChunkSize = 256 * 1024
 
-    init(cacheKey: String, upstreamURL: URL, cache: AudioCache, httpHeaders: [String: String] = [:]) {
+    init(
+        cacheKey: String,
+        upstreamURL: URL,
+        cache: AudioCache,
+        httpHeaders: [String: String] = [:],
+        userAgent: String? = nil
+    ) {
         self.cacheKey = cacheKey
         self.upstreamURL = upstreamURL
         self.httpHeaders = httpHeaders
+        self.userAgent = userAgent
         self.cache = cache
         super.init()
     }
@@ -172,12 +183,18 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
            cache.fileExists(forKey: cacheKey),
            let fileURL = cache.fileURL(forKey: cacheKey),
            serveFromDisk(request, fileURL: fileURL) {
-            cache.recordHit(forKey: cacheKey)
+            if !lookupRecorded {
+                lookupRecorded = true
+                cache.recordHit(forKey: cacheKey)
+            }
             return
         }
         // Step 2 — start (or join) the upstream fetch. A failed or
         // finished fetch leaves `dataTask` nil, so this restarts it.
-        cache?.recordMiss()
+        if !lookupRecorded {
+            lookupRecorded = true
+            cache?.recordMiss()
+        }
         pendingRequests.append(request)
         if dataTask == nil {
             startUpstream()
@@ -313,6 +330,9 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
         request.cachePolicy = .reloadIgnoringLocalCacheData
         for (field, value) in httpHeaders {
             request.setValue(value, forHTTPHeaderField: field)
+        }
+        if let userAgent = userAgent {
+            request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         }
         // The byte count is checked against Content-Length before the
         // entry is committed, which only holds for an unencoded body.

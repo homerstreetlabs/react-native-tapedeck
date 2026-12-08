@@ -91,15 +91,25 @@ Fired when the `playWhenReady` property is changed.
 
 ## Media Controls
 
+These events come from the lock screen, the notification, a headset, a car,
+or the browser's media controls on web.
+
+When your app has no listener for `RemotePlay`, `RemotePause`, `RemoteStop`,
+`RemoteNext`, `RemotePrevious`, `RemoteSeek`, `RemoteJumpForward` or
+`RemoteJumpBackward`, the player carries that command out itself. While a
+listener is registered, the player only delivers the event, and your listener
+decides what happens. See [Remote Events](../basics/playback-service.md#remote-events).
+
 ### `RemotePlay`
 Fired when the user presses the play button. Only fired if the [`Capability.Play`](./constants/capability.md) is allowed.
 
 ### `RemotePlayId`
-Fired when the user selects a track from an external device. Required for Android Auto support. Only fired if the [`Capability.PlayFromId`](./constants/capability.md) is allowed.
+Fired when the user taps a playable item in Android Auto or CarPlay. Load and play the item in your listener; the player does not do it for you.
 
-| Param | Type     | Description   |
-| ----- | -------- | ------------- |
-| id    | `string` | The track id  |
+| Param  | Type     | Description   |
+| ------ | -------- | ------------- |
+| id     | `string` | The `id` of the tapped browse item |
+| extras | `object` \| `undefined` | The `extras` of the tapped browse item, when it has any |
 
 ### `RemotePlaySearch`
 Fired when the user searches for a track (usually voice search). Required for Android Auto support. Only fired if the [`Capability.PlayFromSearch`](./constants/capability.md) is allowed.
@@ -122,6 +132,8 @@ Fired when the user presses the pause button. Only fired if the [`Capability.Pau
 
 ### `RemotePlayPause` (Android Only)
 Fired on android when Android emits the [`KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE`](https://developer.android.com/reference/android/view/KeyEvent#KEYCODE_MEDIA_PLAY_PAUSE).
+
+Without a listener for it, Android delivers the toggle as `RemotePlay` or `RemotePause`. On iOS the toggle always arrives as `RemotePlay` or `RemotePause`: it plays when playback is not requested or the player is stopped, ended or failed, and pauses otherwise.
 
 ### `RemoteStop`
 Fired when the user presses the stop button. Only fired if the [`Capability.Stop`](./constants/capability.md) is allowed.
@@ -160,12 +172,21 @@ Fired when the user presses the jump forward button. Only fired if the [`Capabil
 | -------- | -------- | ------------- |
 | interval | `number` | The number of seconds to jump forward. It's usually the `forwardJumpInterval` set in the options. |
 
+On iOS with `iosNextPreviousCommandsSkip`, the next track command also sends
+this event. Without a listener the player jumps forward itself. With one, your
+listener does the seek, for example with `TrackPlayer.seekBy(interval)`.
+
 ### `RemoteJumpBackward`
 Fired when the user presses the jump backward button. Only fired if the [`Capability.JumpBackward`](./constants/capability.md) is allowed.
 
 | Param    | Type     | Description   |
 | -------- | -------- | ------------- |
 | interval | `number` | The number of seconds to jump backward. It's usually the `backwardJumpInterval` set in the options. |
+
+On iOS with `iosNextPreviousCommandsSkip`, the previous track command also
+sends this event. Without a listener the player jumps backward itself. With
+one, your listener does the seek, for example with
+`TrackPlayer.seekBy(-interval)`.
 
 ### `RemoteLike` (iOS only)
 Fired when the user presses the like button in the now playing center. Only fired if the `likeOptions` is set in `updateOptions`.
@@ -197,6 +218,37 @@ event in the following situations:
 | paused    | `boolean` | On Android when `true` the player should pause playback, when `false` the player may resume playback. On iOS when `true` the playback was paused and when `false` the player may resume playback. |
 | permanent | `boolean` | Whether the interruption is permanent. On Android the player should stop playback.  |
 
+
+## Preloading
+
+These events report on the tracks that `preloadNext()` prepares.
+
+### `PreloadProgress`
+Fired while a track loads, about 10 times a second.
+
+| Param      | Type     | Description |
+| ---------- | -------- | ----------- |
+| trackIndex | `number` | Queue index of the track |
+| bytesLoaded | `number` | Bytes loaded so far |
+| bytesTotal | `number` \| `undefined` | Total bytes, when known |
+
+### `PreloadCompleted`
+Fired when a track has finished preloading.
+
+| Param      | Type     | Description |
+| ---------- | -------- | ----------- |
+| trackIndex | `number` | Queue index of the track |
+
+### `PreloadFailed`
+Fired when a track fails to preload or is not preloaded. On iOS this includes
+a track that is skipped because it is a live stream or an HLS or DASH
+manifest.
+
+| Param      | Type     | Description |
+| ---------- | -------- | ----------- |
+| trackIndex | `number` | Queue index of the track |
+| reason     | `string` | Why the track was not preloaded |
+| error      | `string` \| `undefined` | A message from the platform, for some failures |
 
 ## Car browsing (Android Auto / CarPlay)
 

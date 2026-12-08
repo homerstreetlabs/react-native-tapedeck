@@ -47,6 +47,7 @@ import android.content.*
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.PowerManager
 import android.net.Uri
 import android.support.v4.media.RatingCompat
 import androidx.media3.common.MediaItem
@@ -58,7 +59,9 @@ import com.anojht.audioplayer.extensions.asLibState
 import com.anojht.audioplayer.model.State
 import com.anojht.audioplayer.model.Track
 import com.anojht.audioplayer.module.MusicEvents.Companion.EVENT_INTENT
+import com.anojht.audioplayer.service.JsRemoteListeners
 import com.anojht.audioplayer.service.MusicService
+import com.anojht.audioplayer.service.RemoteCastTarget
 import com.anojht.audioplayer.utils.AppForegroundTracker
 import com.anojht.audioplayer.utils.RejectionException
 import com.facebook.react.bridge.*
@@ -197,6 +200,11 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
 
       /** How long a call made during `setupPlayer` waits for the service. */
       private const val SERVICE_BIND_TIMEOUT_MS = 10_000L
+
+      private const val LISTENER_WAKE_LOCK_TAG = "com.anojht.audioplayer:listener"
+
+      /** Longest the app is kept awake for one pending listener. */
+      private const val LISTENER_WAKE_LOCK_TIMEOUT_MS = 5_000L
     }
 
     override fun addListener(eventType: String) {
@@ -209,8 +217,63 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
         // This implements the abstract method required by NativeTrackPlayerSpec
     }
 
+    override fun setHandledRemoteEvents(eventNames: ReadableArray) {
+        val events = HashSet<String>()
+        for (i in 0 until eventNames.size()) {
+            if (eventNames.getType(i) == ReadableType.String) {
+                eventNames.getString(i)?.let { events.add(it) }
+            }
+        }
+        JsRemoteListeners.report(events)
+    }
+
+    /**
+     * Held while a JS listener's promise is pending, so a listener that
+     * awaits before it calls `play()` still runs with the screen off. The
+     * timeout caps a promise that never settles. Separate from the
+     * playback service's wake lock, which follows the service.
+     */
+    private val listenerWakeLock: PowerManager.WakeLock? by lazy {
+        try {
+            (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, LISTENER_WAKE_LOCK_TAG)
+                .apply { setReferenceCounted(false) }
+        } catch (t: Throwable) {
+            Timber.w(t, "Could not create the listener wake lock")
+            null
+        }
+    }
+
+    override fun setListenerPending(pending: Boolean) {
+        val lock = listenerWakeLock ?: return
+        try {
+            if (pending) {
+                lock.acquire(LISTENER_WAKE_LOCK_TIMEOUT_MS)
+            } else if (lock.isHeld) {
+                lock.release()
+            }
+        } catch (t: Throwable) {
+            Timber.w(t, "Could not update the listener wake lock")
+        }
+    }
+
+    override fun setBrowseRootChildrenStyle(style: ReadableMap) {
+        com.anojht.audioplayer.auto.BrowseStore.persistRootChildrenStyle(
+            context,
+            com.anojht.audioplayer.auto.BrowseExtras.childrenStyle(Arguments.toBundle(style)),
+        )
+    }
+
     override fun initialize() {
         AppForegroundTracker.start()
+    }
+
+    override fun invalidate() {
+        // The next JS runtime reports its own listeners; until then
+        // commands with no queue are held and the rest run natively.
+        JsRemoteListeners.reset()
+        setListenerPending(false)
+        super.invalidate()
     }
 
     override fun onServiceConnected(name: ComponentName, service: IBinder) {
@@ -219,6 +282,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             if (!::musicService.isInitialized) {
                 val binder: MusicService.MusicBinder = service as MusicService.MusicBinder
                 musicService = binder.service
+                musicService.remoteCastTarget = remoteCastTarget
                 musicService.setupPlayer(playerOptions)
             }
 
@@ -322,6 +386,25 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             }
         }
         castBridge.setLocalController(controller)
+    }
+
+    private val remoteCastTarget = object : RemoteCastTarget {
+        override fun isConnected() = castBridge.isConnected()
+        override fun isPlaying() = castBridge.isReceiverPlaying()
+        override fun play() {
+            castBridge.play()
+        }
+        override fun pause() {
+            castBridge.pause()
+        }
+        override fun seekTo(positionMs: Long) {
+            castBridge.seekToMs(positionMs)
+        }
+        override fun seekBy(offsetMs: Long) {
+            val currentMs = castBridge.getApproximateStreamPositionMs()
+            castBridge.seekToMs((currentMs + offsetMs).coerceAtLeast(0L))
+        }
+        override fun loadActiveTrack() = sendActiveTrackToReceiver(null)
     }
 
     /**
@@ -469,6 +552,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             // Detach the cast bridge from the (now stale) local player.
             // A subsequent rebind reinstalls a fresh adapter via
             // `installCastPlaybackController()`.
+            if (::musicService.isInitialized) musicService.remoteCastTarget = null
             try {
                 castBridge.setLocalController(null)
             } catch (_: Throwable) { /* best-effort */ }
@@ -1424,7 +1508,11 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             .effectiveRootId(context)
         callback.resolve(Arguments.createMap().apply {
             putBoolean("hasPersistedTree", rootId != null)
-            if (rootId != null) putString("rootId", rootId)
+            if (rootId != null) {
+                putString("rootId", rootId)
+                com.anojht.audioplayer.auto.BrowseStore.publishCount(context)
+                    ?.let { putInt("publishCount", it) }
+            }
         })
     }
 
@@ -1439,7 +1527,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             }
         }
         val items = com.anojht.audioplayer.auto.RNAudioPlayerBrowserService
-            .nodesToMediaItems(bundles)
+            .nodesToMediaItems(context, bundles)
         com.anojht.audioplayer.auto.RNAudioPlayerBrowserService
             .deliverChildren(requestId.toInt(), items)
     }

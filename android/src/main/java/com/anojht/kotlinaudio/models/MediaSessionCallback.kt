@@ -1,6 +1,7 @@
 package com.anojht.kotlinaudio.models
 
 import android.os.Bundle
+import androidx.media3.common.C
 import androidx.media3.common.Rating
 
 sealed class MediaSessionCallback {
@@ -13,4 +14,6 @@ sealed class MediaSessionCallback {
     object REWIND : MediaSessionCallback()
     object STOP : MediaSessionCallback()
     class SEEK(val positionMs: Long): MediaSessionCallback()
+    /** Jump to the queue item at [index], as when a car's queue list is tapped. */
+    class SKIP(val index: Int, val positionMs: Long = C.TIME_UNSET): MediaSessionCallback()
 }

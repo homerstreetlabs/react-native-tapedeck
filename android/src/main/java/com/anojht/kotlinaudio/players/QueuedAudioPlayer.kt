@@ -90,9 +90,14 @@ class QueuedAudioPlayer(
         if (queue.isEmpty()) {
             add(item)
         } else {
-            exoPlayer.addMediaItem(currentIndex + 1, item.toMediaItem())
-            exoPlayer.removeMediaItem(currentIndex)
-            exoPlayer.seekTo(currentIndex, C.TIME_UNSET)
+            val index = currentIndex
+            val mediaItem = item.toMediaItem()
+            // Before the player changes, so the item transition it raises
+            // already reads the new item.
+            queue[index] = mediaItem
+            exoPlayer.addMediaItem(index + 1, mediaItem)
+            exoPlayer.removeMediaItem(index)
+            exoPlayer.seekTo(index, C.TIME_UNSET)
             exoPlayer.prepare()
         }
     }
@@ -167,11 +172,10 @@ class QueuedAudioPlayer(
      * @param indexes The indexes of the items to remove.
      */
     fun remove(indexes: List<Int>) {
-        val sorted = indexes.toMutableList()
-        // Sort the indexes in descending order so we can safely remove them one by one
-        // without having the next index possibly newly pointing to another item than intended:
-        sorted.sortDescending()
-        sorted.forEach {
+        // Descending, so removing one item does not shift the indexes still
+        // to come; distinct, so a repeated index does not remove the item
+        // that moved into its place.
+        indexes.distinct().sortedDescending().forEach {
             remove(it)
         }
     }

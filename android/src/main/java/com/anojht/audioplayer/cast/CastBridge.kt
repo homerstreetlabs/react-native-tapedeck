@@ -311,6 +311,22 @@ internal class CastBridge(
         } ?: 0L
     }
 
+    /** True while the receiver is playing or buffering toward playing. */
+    fun isReceiverPlaying(): Boolean {
+        if (!isConnected()) return false
+        return runOnMainSync {
+            try {
+                val rmc = currentRemoteMediaClientLocked() ?: return@runOnMainSync false
+                val state = rmc.javaClass.getMethod("getPlayerState").invoke(rmc) as? Int
+                state == PLAYER_STATE_PLAYING || state == PLAYER_STATE_BUFFERING ||
+                    state == PLAYER_STATE_LOADING
+            } catch (t: Throwable) {
+                Timber.w(t, "RemoteMediaClient.getPlayerState failed")
+                false
+            }
+        } ?: false
+    }
+
     /**
      * Build a `MediaInfo` + `MediaLoadRequestData` from [trackBundle] and
      * `load(...)` it on the active receiver. Called from the SessionManager

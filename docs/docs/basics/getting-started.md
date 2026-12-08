@@ -14,8 +14,9 @@ TrackPlayer.registerPlaybackService(() => require('./service'));
 ```ts
 // service.js
 module.exports = async function() {
-    // This service needs to be registered for the module to work
-    // but it will be used later in the "Receiving Events" section
+    // This service needs to be registered for the module to work.
+    // Add Remote* event listeners here only to change what media controls
+    // do; without them the player handles play, pause, skip and seek.
 }
 ```
 

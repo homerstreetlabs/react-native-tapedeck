@@ -102,16 +102,17 @@ export class Player {
       }
     });
 
-    // Browser and OS media controls call play() instead of playing the
-    // element directly, so liveResumeBehavior applies to them.
     if ('mediaSession' in navigator) {
-      navigator.mediaSession.setActionHandler('play', () => this.play());
+      this.setupMediaSession(navigator.mediaSession);
     }
 
     // Attach player to the window to make it easy to access in the JS console.
     // @ts-ignore
     window.rntp = this.player;
   }
+
+  /** Registers handlers for the browser's and the OS's media controls. */
+  protected setupMediaSession(_session: MediaSession) {}
 
   /**
    * event handlers

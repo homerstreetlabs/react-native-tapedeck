@@ -19,6 +19,12 @@ protocol AVPlayerItemObserverDelegate: AnyObject {
      Called when the playback of the observed item is or is no longer likely to keep up.
      */
     func item(didUpdatePlaybackLikelyToKeepUp playbackLikelyToKeepUp: Bool)
+
+    /**
+     Called when the observed item can no longer be played.
+     */
+    func item(didFailWithError error: Error?)
+
     /**
      Called when the observed item receives metadata
      */
@@ -38,6 +44,7 @@ class AVPlayerItemObserver: NSObject {
         static let duration = #keyPath(AVPlayerItem.duration)
         static let loadedTimeRanges = #keyPath(AVPlayerItem.loadedTimeRanges)
         static let playbackLikelyToKeepUp = #keyPath(AVPlayerItem.isPlaybackLikelyToKeepUp)
+        static let status = #keyPath(AVPlayerItem.status)
     }
     
     private(set) var isObserving: Bool = false
@@ -66,6 +73,8 @@ class AVPlayerItemObserver: NSObject {
         item.addObserver(self, forKeyPath: AVPlayerItemKeyPath.duration, options: [.new], context: &AVPlayerItemObserver.context)
         item.addObserver(self, forKeyPath: AVPlayerItemKeyPath.loadedTimeRanges, options: [.new], context: &AVPlayerItemObserver.context)
         item.addObserver(self, forKeyPath: AVPlayerItemKeyPath.playbackLikelyToKeepUp, options: [.new], context: &AVPlayerItemObserver.context)
+        // A warm item handed over by the preloader may have failed already.
+        item.addObserver(self, forKeyPath: AVPlayerItemKeyPath.status, options: [.initial, .new], context: &AVPlayerItemObserver.context)
         
         // Create and add a new metadata output to the item.
         let metadataOutput = AVPlayerItemMetadataOutput()
@@ -82,6 +91,7 @@ class AVPlayerItemObserver: NSObject {
         observingItem.removeObserver(self, forKeyPath: AVPlayerItemKeyPath.duration, context: &AVPlayerItemObserver.context)
         observingItem.removeObserver(self, forKeyPath: AVPlayerItemKeyPath.loadedTimeRanges, context: &AVPlayerItemObserver.context)
         observingItem.removeObserver(self, forKeyPath: AVPlayerItemKeyPath.playbackLikelyToKeepUp, context: &AVPlayerItemObserver.context)
+        observingItem.removeObserver(self, forKeyPath: AVPlayerItemKeyPath.status, context: &AVPlayerItemObserver.context)
         
         // Remove all metadata outputs from the item.
         observingItem.removeAllMetadataOutputs()
@@ -111,6 +121,11 @@ class AVPlayerItemObserver: NSObject {
         case AVPlayerItemKeyPath.playbackLikelyToKeepUp:
             if let playbackLikelyToKeepUp = change?[.newKey] as? Bool {
                 delegate?.item(didUpdatePlaybackLikelyToKeepUp: playbackLikelyToKeepUp)
+            }
+
+        case AVPlayerItemKeyPath.status:
+            if let item = object as? AVPlayerItem, item.status == .failed {
+                delegate?.item(didFailWithError: item.error)
             }
             
         default: break
