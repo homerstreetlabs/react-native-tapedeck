@@ -45,31 +45,21 @@ describe('Android remote commands without a JS listener', () => {
 
   it('each transport command has a native action', () => {
     const src = serviceKt();
-    const routes: [string, string][] = [
-      [
-        'remotePlay',
-        'remoteCommand\\(MusicEvents\\.BUTTON_PLAY\\) \\{ play\\(\\) \\}',
-      ],
-      [
-        'remotePause',
-        'remoteCommand\\(MusicEvents\\.BUTTON_PAUSE\\) \\{ pause\\(\\) \\}',
-      ],
-      [
-        'remoteStop',
-        'remoteCommand\\(MusicEvents\\.BUTTON_STOP\\) \\{ stop\\(\\) \\}',
-      ],
-      [
-        'remoteNext',
-        'remoteCommand\\(MusicEvents\\.BUTTON_SKIP_NEXT\\) \\{ skipToNext\\(\\) \\}',
-      ],
-      [
-        'remotePrevious',
-        'remoteCommand\\(MusicEvents\\.BUTTON_SKIP_PREVIOUS\\) \\{ skipToPrevious\\(\\) \\}',
-      ],
+    const routes: [string, string, string][] = [
+      ['remotePlay', 'BUTTON_PLAY', 'connectedCast()?.play() ?: play()'],
+      ['remotePause', 'BUTTON_PAUSE', 'connectedCast()?.pause() ?: pause()'],
+      ['remoteStop', 'BUTTON_STOP', 'stop()'],
+      ['remoteNext', 'BUTTON_SKIP_NEXT', 'skipToNext()'],
+      ['remotePrevious', 'BUTTON_SKIP_PREVIOUS', 'skipToPrevious()'],
     ];
-    for (const [name, body] of routes) {
-      expect(src).toMatch(new RegExp(`fun ${name}\\(\\)\\s*=\\s*${body}`));
+    for (const [name, event, action] of routes) {
+      const fn = kotlinFn(src, name);
+      expect(fn).toContain(`remoteCommand(MusicEvents.${event})`);
+      expect(fn).toContain(action);
     }
+    // A skip the player makes while casting is handed to the receiver.
+    expect(kotlinFn(src, 'remoteNext')).toContain('followSkipOnCast()');
+    expect(kotlinFn(src, 'remotePrevious')).toContain('followSkipOnCast()');
     expect(kotlinFn(src, 'remoteJump')).toMatch(/player\.seekBy\(/);
     expect(kotlinFn(src, 'remoteSeek')).toMatch(/seekTo\(/);
     const skip = kotlinFn(src, 'remoteSkip');
@@ -81,10 +71,10 @@ describe('Android remote commands without a JS listener', () => {
     const fn = kotlinFn(serviceKt(), 'remotePlayPause');
     expect(fn).toMatch(/Util\.shouldShowPlayButton\(player\.exoPlayer\)/);
     expect(fn).toMatch(
-      /deliver\(MusicEvents\.BUTTON_PLAY, null\) \{ play\(\) \}/
+      /deliver\(MusicEvents\.BUTTON_PLAY, null\) \{ cast\?\.play\(\) \?: play\(\) \}/
     );
     expect(fn).toMatch(
-      /deliver\(MusicEvents\.BUTTON_PAUSE, null\) \{ pause\(\) \}/
+      /deliver\(MusicEvents\.BUTTON_PAUSE, null\) \{ cast\?\.pause\(\) \?: pause\(\) \}/
     );
   });
 
@@ -181,9 +171,12 @@ describe('Android commands while JS is not running', () => {
     const fn = kotlinFn(serviceKt(), 'onPlaybackResumption');
     expect(fn).toMatch(/isForPlayback: Boolean/);
     expect(fn).toMatch(/remoteCommand\(MusicEvents\.PLAYBACK_RESUME/);
-    expect(fn).toMatch(
-      /if \(isForPlayback && !::player\.isInitialized\) remotePlay\(\)/
+    // A request that only asks what to show must not reach JS.
+    expect(fn.indexOf('if (!isForPlayback)')).toBeGreaterThan(-1);
+    expect(fn.indexOf('if (!isForPlayback)')).toBeLessThan(
+      fn.indexOf('remoteCommand(MusicEvents.PLAYBACK_RESUME')
     );
+    expect(fn).toMatch(/if \(!::player\.isInitialized\) remotePlay\(\)/);
     expect(fn).toMatch(/immediateFailedFuture/);
   });
 });

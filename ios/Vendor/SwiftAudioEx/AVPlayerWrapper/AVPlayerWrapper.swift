@@ -454,7 +454,8 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         let swappedAsset = item.asset
         swappedAsset.loadValuesAsynchronously(forKeys: ["playable"]) { [weak self] in
             DispatchQueue.main.async {
-                guard let self = self, self.asset === swappedAsset else { return }
+                // The item's own status may have reported this failure first.
+                guard let self = self, self.asset === swappedAsset, self.state != .failed else { return }
                 var error: NSError?
                 if swappedAsset.statusOfValue(forKey: "playable", error: &error) == .failed {
                     self.playbackFailed(error: AudioPlayerError.PlaybackError.failedToLoadKeyValue)

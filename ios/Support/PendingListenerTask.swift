@@ -40,7 +40,10 @@ final class PendingListenerTask {
     }
 
     private func begin() {
-        guard task == .invalid else { return }
+        guard task == .invalid else {
+            restartTimeout()
+            return
+        }
         var started = UIBackgroundTaskIdentifier.invalid
         started = UIApplication.shared.beginBackgroundTask(withName: "TrackPlayer listener") { [weak self] in
             // The system ends the app if an expired task stays open, and
@@ -50,6 +53,11 @@ final class PendingListenerTask {
         }
         guard started != .invalid else { return }
         task = started
+        restartTimeout()
+    }
+
+    private func restartTimeout() {
+        timeout?.cancel()
         let timeout = DispatchWorkItem { [weak self] in self?.end() }
         self.timeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + limit, execute: timeout)

@@ -105,6 +105,13 @@ class MusicService : HeadlessJsMediaService() {
     private var playerCommands: Player.Commands? = null
     private var customLayout: List<CommandButton> = listOf()
     private var lastWake: Long = 0
+    /**
+     * Set by the module while it is bound. A remote command the player
+     * carries out itself goes to the receiver while one is connected, as
+     * the same call from JS does.
+     */
+    var remoteCastTarget: RemoteCastTarget? = null
+
     var onStartCommandIntentValid: Boolean = true
 
     fun acquireWakeLock() {
@@ -1080,17 +1087,36 @@ class MusicService : HeadlessJsMediaService() {
             if (forward) MusicEvents.BUTTON_JUMP_FORWARD else MusicEvents.BUTTON_JUMP_BACKWARD,
             bundle
         ) {
-            resetLivePosition()
-            val offsetMs = (interval * 1000).toLong()
-            player.seekBy(if (forward) offsetMs else -offsetMs, TimeUnit.MILLISECONDS)
+            val offsetMs = (interval * 1000).toLong().let { if (forward) it else -it }
+            val cast = connectedCast()
+            if (cast != null) {
+                cast.seekBy(offsetMs)
+            } else {
+                resetLivePosition()
+                player.seekBy(offsetMs, TimeUnit.MILLISECONDS)
+            }
         }
     }
 
+    private fun connectedCast(): RemoteCastTarget? = remoteCastTarget?.takeIf { it.isConnected() }
+
+    /** After a local skip, hands the new active track to the receiver. */
     @MainThread
-    private fun remotePlay() = remoteCommand(MusicEvents.BUTTON_PLAY) { play() }
+    private fun followSkipOnCast() {
+        val cast = connectedCast() ?: return
+        pause()
+        cast.loadActiveTrack()
+    }
 
     @MainThread
-    private fun remotePause() = remoteCommand(MusicEvents.BUTTON_PAUSE) { pause() }
+    private fun remotePlay() = remoteCommand(MusicEvents.BUTTON_PLAY) {
+        connectedCast()?.play() ?: play()
+    }
+
+    @MainThread
+    private fun remotePause() = remoteCommand(MusicEvents.BUTTON_PAUSE) {
+        connectedCast()?.pause() ?: pause()
+    }
 
     /**
      * Without a `remote-play-pause` listener the toggle is delivered as
@@ -1099,10 +1125,12 @@ class MusicService : HeadlessJsMediaService() {
      */
     @MainThread
     private fun remotePlayPause() = remoteCommand(MusicEvents.BUTTON_PLAY_PAUSE) {
-        if (Util.shouldShowPlayButton(player.exoPlayer)) {
-            deliver(MusicEvents.BUTTON_PLAY, null) { play() }
+        val cast = connectedCast()
+        val shouldPlay = cast?.let { !it.isPlaying() } ?: Util.shouldShowPlayButton(player.exoPlayer)
+        if (shouldPlay) {
+            deliver(MusicEvents.BUTTON_PLAY, null) { cast?.play() ?: play() }
         } else {
-            deliver(MusicEvents.BUTTON_PAUSE, null) { pause() }
+            deliver(MusicEvents.BUTTON_PAUSE, null) { cast?.pause() ?: pause() }
         }
     }
 
@@ -1110,17 +1138,22 @@ class MusicService : HeadlessJsMediaService() {
     private fun remoteStop() = remoteCommand(MusicEvents.BUTTON_STOP) { stop() }
 
     @MainThread
-    private fun remoteNext() = remoteCommand(MusicEvents.BUTTON_SKIP_NEXT) { skipToNext() }
+    private fun remoteNext() = remoteCommand(MusicEvents.BUTTON_SKIP_NEXT) {
+        skipToNext()
+        followSkipOnCast()
+    }
 
     @MainThread
-    private fun remotePrevious() =
-        remoteCommand(MusicEvents.BUTTON_SKIP_PREVIOUS) { skipToPrevious() }
+    private fun remotePrevious() = remoteCommand(MusicEvents.BUTTON_SKIP_PREVIOUS) {
+        skipToPrevious()
+        followSkipOnCast()
+    }
 
     @MainThread
     private fun remoteSeek(positionMs: Long) {
         val bundle = Bundle().apply { putDouble("position", positionMs.toSeconds()) }
         remoteCommand(MusicEvents.BUTTON_SEEK_TO, bundle) {
-            seekTo(positionMs.toSeconds().toFloat())
+            connectedCast()?.seekTo(positionMs) ?: seekTo(positionMs.toSeconds().toFloat())
         }
     }
 
@@ -1133,6 +1166,7 @@ class MusicService : HeadlessJsMediaService() {
             if (positionMs != C.TIME_UNSET && positionMs > 0) {
                 player.seek(positionMs, TimeUnit.MILLISECONDS)
             }
+            followSkipOnCast()
         }
     }
 
@@ -1782,10 +1816,16 @@ class MusicService : HeadlessJsMediaService() {
             controller: MediaSession.ControllerInfo,
             isForPlayback: Boolean
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // Without `isForPlayback` the system only asks what to show on
+            // its resume card. Reporting that would let an app's resume
+            // handler start audio nobody asked for.
+            if (!isForPlayback) {
+                return Futures.immediateFailedFuture(UnsupportedOperationException())
+            }
             remoteCommand(MusicEvents.PLAYBACK_RESUME, Bundle().apply {
                 putString("package", controller.packageName)
             })
-            if (isForPlayback && !::player.isInitialized) remotePlay()
+            if (!::player.isInitialized) remotePlay()
             return Futures.immediateFailedFuture(UnsupportedOperationException())
         }
 

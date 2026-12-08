@@ -105,6 +105,26 @@ describe('pending async listeners', () => {
     warn.mockRestore();
   });
 
+  it('asks again for each new pending promise', async () => {
+    const settle: (() => void)[] = [];
+    const sub = addEventListener(
+      Event.RemoteNext,
+      () => new Promise<void>((resolve) => settle.push(resolve))
+    );
+    emit(Event.RemoteNext);
+    emit(Event.RemoteNext);
+    expect(calls('setListenerPending')).toEqual([true, true]);
+    settle[0]!();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls('setListenerPending')).toEqual([true, true]);
+    settle[1]!();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls('setListenerPending')).toEqual([true, true, false]);
+    sub.remove();
+  });
+
   it('says nothing for a listener that returns no promise', () => {
     const sub = addEventListener(Event.RemoteStop, () => {});
     emit(Event.RemoteStop);

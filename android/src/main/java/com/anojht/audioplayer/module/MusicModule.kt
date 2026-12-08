@@ -61,6 +61,7 @@ import com.anojht.audioplayer.model.Track
 import com.anojht.audioplayer.module.MusicEvents.Companion.EVENT_INTENT
 import com.anojht.audioplayer.service.JsRemoteListeners
 import com.anojht.audioplayer.service.MusicService
+import com.anojht.audioplayer.service.RemoteCastTarget
 import com.anojht.audioplayer.utils.AppForegroundTracker
 import com.anojht.audioplayer.utils.RejectionException
 import com.facebook.react.bridge.*
@@ -281,6 +282,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             if (!::musicService.isInitialized) {
                 val binder: MusicService.MusicBinder = service as MusicService.MusicBinder
                 musicService = binder.service
+                musicService.remoteCastTarget = remoteCastTarget
                 musicService.setupPlayer(playerOptions)
             }
 
@@ -384,6 +386,25 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             }
         }
         castBridge.setLocalController(controller)
+    }
+
+    private val remoteCastTarget = object : RemoteCastTarget {
+        override fun isConnected() = castBridge.isConnected()
+        override fun isPlaying() = castBridge.isReceiverPlaying()
+        override fun play() {
+            castBridge.play()
+        }
+        override fun pause() {
+            castBridge.pause()
+        }
+        override fun seekTo(positionMs: Long) {
+            castBridge.seekToMs(positionMs)
+        }
+        override fun seekBy(offsetMs: Long) {
+            val currentMs = castBridge.getApproximateStreamPositionMs()
+            castBridge.seekToMs((currentMs + offsetMs).coerceAtLeast(0L))
+        }
+        override fun loadActiveTrack() = sendActiveTrackToReceiver(null)
     }
 
     /**
@@ -531,6 +552,7 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             // Detach the cast bridge from the (now stale) local player.
             // A subsequent rebind reinstalls a fresh adapter via
             // `installCastPlaybackController()`.
+            if (::musicService.isInitialized) musicService.remoteCastTarget = null
             try {
                 castBridge.setLocalController(null)
             } catch (_: Throwable) { /* best-effort */ }

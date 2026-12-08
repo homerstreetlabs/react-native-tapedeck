@@ -128,16 +128,24 @@ function countRemoteListener(eventName: string, change: 1 | -1) {
   if (after > 0) remoteListenerCounts.set(eventName, after);
   else remoteListenerCounts.delete(eventName);
   if (before > 0 === after > 0) return;
+  reportHandledRemoteEvents();
+}
+
+function reportHandledRemoteEvents() {
   TrackPlayer?.setHandledRemoteEvents?.([...remoteListenerCounts.keys()]);
 }
 
 let pendingListenerCount = 0;
 
+/**
+ * Native limits each keep-awake to 5 seconds, so every new pending promise
+ * asks again. One listener that never settles would otherwise leave later
+ * listeners without it.
+ */
 function countPendingListener(change: 1 | -1) {
-  const before = pendingListenerCount;
   pendingListenerCount += change;
-  if (before > 0 === pendingListenerCount > 0) return;
-  TrackPlayer?.setListenerPending?.(pendingListenerCount > 0);
+  if (change > 0) TrackPlayer?.setListenerPending?.(true);
+  else if (pendingListenerCount === 0) TrackPlayer?.setListenerPending?.(false);
 }
 
 /**
@@ -255,8 +263,16 @@ export async function setupPlayer(options: PlayerOptions = {}): Promise<void> {
  */
 export function registerPlaybackService(factory: () => ServiceHandler) {
   if (isAndroid) {
-    // Registers the headless task
-    AppRegistry.registerHeadlessTask('TrackPlayer', factory);
+    // Native holds a remote command that arrives before the service has
+    // registered its listeners. An app that registers none never reports
+    // a change, so say where things stand once the service has run.
+    AppRegistry.registerHeadlessTask('TrackPlayer', () => async () => {
+      try {
+        await factory()();
+      } finally {
+        reportHandledRemoteEvents();
+      }
+    });
   } else if (Platform.OS === 'web') {
     factory()();
   } else {

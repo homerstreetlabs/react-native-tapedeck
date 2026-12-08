@@ -108,9 +108,9 @@ export interface Spec extends TurboModule {
   // whenever that set changes. Native runs its own action for a remote
   // command whose event is not in the set.
   setHandledRemoteEvents(eventNames: string[]): void;
-  // `true` while the promise of at least one async listener is pending,
-  // `false` when the last one settles. Native keeps the app awake for up
-  // to 5 seconds while it is `true`.
+  // `true` each time the promise of an async listener becomes pending,
+  // `false` when the last one settles. Each `true` keeps the app awake
+  // for up to 5 seconds from that call.
   setListenerPending(pending: boolean): void;
 
   // constants
