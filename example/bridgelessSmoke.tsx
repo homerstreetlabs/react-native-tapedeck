@@ -1,4 +1,4 @@
-// Modified 2026-05-10 for react-native-audio-player: alternate entry point
+// Modified 2026-05-10 for react-native-tapedeck: alternate entry point
 // for the A.1.c bridgeless smoke test. Registers a minimal app whose only
 // screen is `BridgelessSmokeTest` so a reviewer can boot the example app
 // in bridgeless mode and exercise the typed-event path end-to-end without
@@ -14,7 +14,7 @@
 // see `CONTRIBUTING.md` "Bridgeless smoke test (A.1.c)".
 
 import { AppRegistry, SafeAreaView, StyleSheet } from 'react-native';
-import TrackPlayer from '@anojht/react-native-audio-player';
+import TrackPlayer from 'react-native-tapedeck';
 
 import { name as appName } from './app.json';
 import { BridgelessSmokeTest } from './src/components/BridgelessSmokeTest';

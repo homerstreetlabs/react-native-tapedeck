@@ -1,7 +1,8 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 import React from 'react';
 import { Spacer } from './Spacer';
 import { Button } from './Button';
-import TrackPlayer from '@anojht/react-native-audio-player';
+import TrackPlayer from 'react-native-tapedeck';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 
 const onUpdateNotificationMetadata = async () => {

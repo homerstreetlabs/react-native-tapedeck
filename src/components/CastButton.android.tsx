@@ -1,9 +1,9 @@
-// Modified 2026-05-09 for react-native-audio-player: switch from
+// Modified 2026-05-09 for react-native-tapedeck: switch from
 // `requireNativeComponent` (Paper) to `codegenNativeComponent` (Fabric)
 // for the Android `<CastButton/>` view (A.1.b). The Fabric `ViewManager`
 // (`CastButtonViewManager`) is registered conditionally based on the
 // `BuildConfig.ENABLE_CAST` flag (set by the Gradle property
-// `react_native_audio_player_enable_cast=true`) so when Cast is disabled
+// `react_native_tapedeck_enable_cast=true`) so when Cast is disabled
 // the native side is absent entirely and we fall back to a hidden
 // `<View/>`.
 import React from 'react';

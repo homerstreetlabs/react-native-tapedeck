@@ -1,3 +1,4 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 export interface Progress {
   /**
    * The playback position of the current track in seconds.

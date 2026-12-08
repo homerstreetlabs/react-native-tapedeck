@@ -1,4 +1,4 @@
-// Modified 2026-05-07 for react-native-audio-player: register Cast event payloads for feature C2
+// Modified 2026-05-07 for react-native-tapedeck: register Cast event payloads for feature C2
 import { Event } from '../../constants';
 import type {
   CastDeviceConnectedEvent,

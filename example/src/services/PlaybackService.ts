@@ -1,4 +1,5 @@
-import TrackPlayer, { Event } from '@anojht/react-native-audio-player';
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
+import TrackPlayer, { Event } from 'react-native-tapedeck';
 
 export async function PlaybackService() {
   TrackPlayer.addEventListener(Event.RemotePlayPause, () => {

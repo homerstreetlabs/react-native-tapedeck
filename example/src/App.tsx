@@ -1,4 +1,4 @@
-// Modified 2026-05-08 for react-native-audio-player: render AirPlayDemo and sleep timer demo bottom sheets in example app.
+// Modified 2026-05-08 for react-native-tapedeck: render AirPlayDemo and sleep timer demo bottom sheets in example app.
 import React, {
   useCallback,
   useEffect,
@@ -15,7 +15,7 @@ import {
   Platform,
   Dimensions,
 } from 'react-native';
-import TrackPlayer, { useActiveTrack } from '@anojht/react-native-audio-player';
+import TrackPlayer, { useActiveTrack } from 'react-native-tapedeck';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import BottomSheet from '@gorhom/bottom-sheet';
@@ -41,7 +41,6 @@ import {
   RegisterBrowseTreeDemo,
   SetupService,
 } from './services';
-import { SponsorCard } from './components/SponsorCard';
 
 export default function App() {
   return (
@@ -136,7 +135,6 @@ const Inner: React.FC = () => {
         <AirPlayDemo />
         <CastPanel />
         <Spacer mode={'expand'} />
-        <SponsorCard />
       </View>
       <BottomSheet
         index={-1}

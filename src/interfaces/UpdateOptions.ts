@@ -1,3 +1,4 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 import type { Capability, RatingType } from '../constants';
 import type { AndroidOptions } from './AndroidOptions';
 import type { FeedbackOptions } from './FeedbackOptions';

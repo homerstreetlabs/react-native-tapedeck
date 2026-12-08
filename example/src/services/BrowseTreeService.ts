@@ -1,11 +1,11 @@
-// Modified 2026-05-11 for react-native-audio-player: D1b — handle
+// Modified 2026-05-11 for react-native-tapedeck: D1b — handle
 // `"search:"`-prefixed parentIds and return matching demo nodes so Android
 // Auto's voice-search UI renders results in the dashboard.
 import { Platform } from 'react-native';
 import TrackPlayer, {
   BROWSE_SEARCH_PARENT_ID_PREFIX,
   type BrowseNode,
-} from '@anojht/react-native-audio-player';
+} from 'react-native-tapedeck';
 
 /**
  * Demo browse tree for D1a (Android Auto foundation) + D2a (CarPlay

@@ -1,3 +1,4 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 // @ts-check
 // Note: type annotations allow type checking and IDEs autocompletion
 
@@ -6,16 +7,16 @@ const darkCodeTheme = require('prism-react-renderer/themes/dracula');
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
-  title: 'react-native-audio-player',
+  title: 'react-native-tapedeck',
   tagline: 'Audio playback for React Native, Expo, and the web',
   // GitHub Pages project site: https://<org>.github.io/<repo>/
-  url: 'https://anojht.github.io',
-  baseUrl: '/react-native-audio-player/',
+  url: 'https://homerstreetlabs.github.io',
+  baseUrl: '/react-native-tapedeck/',
   onBrokenLinks: 'throw',
   onBrokenMarkdownLinks: 'warn',
   favicon: 'img/logo.png',
-  organizationName: 'anojht',
-  projectName: 'react-native-audio-player',
+  organizationName: 'homerstreetlabs',
+  projectName: 'react-native-tapedeck',
   deploymentBranch: 'main',
   trailingSlash: false,
 
@@ -27,7 +28,7 @@ const config = {
         docs: {
           sidebarPath: require.resolve('./sidebars.js'),
           editUrl:
-            'https://github.com/anojht/react-native-audio-player/tree/main/docs/',
+            'https://github.com/homerstreetlabs/react-native-tapedeck/tree/main/docs/',
         },
         theme: {
           customCss: require.resolve('./src/css/custom.css'),
@@ -40,9 +41,9 @@ const config = {
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */
     ({
       navbar: {
-        title: 'react-native-audio-player',
+        title: 'react-native-tapedeck',
         logo: {
-          alt: 'react-native-audio-player logo',
+          alt: 'react-native-tapedeck logo',
           src: 'img/logo.svg',
         },
         items: [
@@ -59,7 +60,7 @@ const config = {
             label: 'Docs',
           },
           {
-            href: 'https://github.com/anojht/react-native-audio-player',
+            href: 'https://github.com/homerstreetlabs/react-native-tapedeck',
             position: 'right',
             className: 'header-github-link',
             'aria-label': 'GitHub repository',
@@ -82,7 +83,7 @@ const config = {
             items: [
               {
                 label: 'GitHub',
-                href: 'https://github.com/anojht/react-native-audio-player',
+                href: 'https://github.com/homerstreetlabs/react-native-tapedeck',
               },
             ],
           },

@@ -20,14 +20,14 @@ export type AndroidAutoProps = {
    * killed the app and Android Auto binds the browser service, the library
    * binds the playback service and runs the headless task registered with
    * `registerPlaybackService`, so it can call `setupPlayer()` and
-   * `setBrowseTree()`. Adds the `com.anojht.audioplayer.AUTO_START_JS`
+   * `setBrowseTree()`. Adds the `com.homerstreetlabs.tapedeck.AUTO_START_JS`
    * application meta-data. Defaults to `false`.
    */
   autoStartJs?: boolean;
 };
 
 const AUTO_META = 'com.google.android.gms.car.application';
-const AUTO_START_JS_META = 'com.anojht.audioplayer.AUTO_START_JS';
+const AUTO_START_JS_META = 'com.homerstreetlabs.tapedeck.AUTO_START_JS';
 
 const AUTOMOTIVE_DESC_XML = `<?xml version="1.0" encoding="utf-8"?>
 <automotiveApp>

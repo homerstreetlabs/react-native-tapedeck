@@ -2,7 +2,7 @@ import { scenarios } from '../index';
 import { probe } from '../runner';
 
 jest.mock(
-  '@anojht/react-native-audio-player',
+  'react-native-tapedeck',
   () => ({ __esModule: true, default: {}, Event: {} }),
   { virtual: true }
 );

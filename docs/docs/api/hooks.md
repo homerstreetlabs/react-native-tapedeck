@@ -15,7 +15,7 @@ Check out the [events section](./events.md) for a full list of supported events.
 ```tsx
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { useTrackPlayerEvents, Event, State } from 'react-native-audio-player';
+import { useTrackPlayerEvents, Event, State } from 'react-native-tapedeck';
 
 // Subscribing to the following events inside MyComponent
 const events = [
@@ -58,7 +58,7 @@ const MyComponent = () => {
 ```tsx
 import React from 'react';
 import { Text, View } from 'react-native';
-import { useProgress } from 'react-native-audio-player';
+import { useProgress } from 'react-native-tapedeck';
 
 const MyComponent = () => {
   const { position, buffered, duration } = useProgress()
@@ -81,7 +81,7 @@ initial state of the player.
 ```tsx
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { usePlaybackState, State } from 'react-native-audio-player';
+import { usePlaybackState, State } from 'react-native-tapedeck';
 
 const MyComponent = () => {
   const playerState = usePlaybackState();
@@ -129,7 +129,7 @@ is kept as a back-compat alias — both hooks share the same subscription and
 return type.
 
 ```tsx
-import { useActiveMediaItem } from 'react-native-audio-player';
+import { useActiveMediaItem } from 'react-native-tapedeck';
 
 const NowPlaying = () => {
   const item = useActiveMediaItem();

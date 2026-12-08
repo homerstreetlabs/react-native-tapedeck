@@ -2,7 +2,7 @@
 //
 // Concrete implementation of the Cast (Google Cast / Chromecast) bridge.
 //
-// This file lives under the `Cast` subspec (see react-native-audio-player.podspec).
+// This file lives under the `Cast` subspec (see react-native-tapedeck.podspec).
 // It is only compiled when the consumer app opts into the Cast subspec, in
 // which case `RNAP_CAST_ENABLED` is defined and the `google-cast-sdk` Pod
 // is linked. When the subspec is not included, the always-compiled

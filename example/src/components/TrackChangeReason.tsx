@@ -3,7 +3,7 @@ import { StyleSheet, Text } from 'react-native';
 import TrackPlayer, {
   Event,
   type PlaybackActiveTrackChangedEvent,
-} from '@anojht/react-native-audio-player';
+} from 'react-native-tapedeck';
 
 /**
  * Shows why the active track last changed. The listener is `async`: a

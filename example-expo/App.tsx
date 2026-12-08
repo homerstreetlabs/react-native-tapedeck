@@ -20,7 +20,7 @@ import TrackPlayer, {
   usePlaybackState,
   useProgress,
   useTrackPlayerEvents,
-} from '@anojht/react-native-audio-player';
+} from 'react-native-tapedeck';
 
 // ─── Sample tracks ───────────────────────────────────────────────
 
@@ -109,7 +109,7 @@ export default function App() {
       contentContainerStyle={s.scroll}
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={s.heading}>react-native-audio-player</Text>
+      <Text style={s.heading}>react-native-tapedeck</Text>
       <Text style={s.subheading}>Expo SDK 55 Example</Text>
 
       <NowPlaying />
@@ -593,7 +593,7 @@ function CastDemo() {
       <Text style={s.meta}>
         Note: Cast requires the Cast SDK opt-in via the Expo config plugin
         (androidCast: true) or the Gradle property
-        react_native_audio_player_enable_cast=true. Without it, state
+        react_native_tapedeck_enable_cast=true. Without it, state
         reports 'no-devices' and device list is empty.
       </Text>
     </View>

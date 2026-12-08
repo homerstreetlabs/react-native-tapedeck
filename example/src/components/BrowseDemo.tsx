@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import TrackPlayer, {
-  Event,
-  type BrowseTreeInfo,
-} from '@anojht/react-native-audio-player';
+import TrackPlayer, { Event, type BrowseTreeInfo } from 'react-native-tapedeck';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 
 import { RegisterBrowseTreeDemo } from '../services';

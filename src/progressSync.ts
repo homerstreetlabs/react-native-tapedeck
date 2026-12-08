@@ -1,4 +1,4 @@
-// Modified 2026-05-22 for react-native-audio-player: PR 4 — Progress Sync.
+// Modified 2026-05-22 for react-native-tapedeck: PR 4 — Progress Sync.
 // JS-side scheduler + HTTP client; native owns only the per-track
 // persistent position cache (`progressSync*` TurboModule methods).
 //

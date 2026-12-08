@@ -1,4 +1,4 @@
-// Modified 2026-05-08 for react-native-audio-player: add SleepTimerExpired / SleepTimerTick events and Preload* events for B3.
+// Modified 2026-05-08 for react-native-tapedeck: add SleepTimerExpired / SleepTimerTick events and Preload* events for B3.
 import Foundation
 
 enum EventType: String, CaseIterable {

@@ -1,17 +1,17 @@
-// Modified 2026-05-08 for react-native-audio-player: bridge sleep timer +
+// Modified 2026-05-08 for react-native-tapedeck: bridge sleep timer +
 // preloadNext / cancelPreload (B3) + presentAirPlayPicker (B2) + AudioCache (C1)
 // methods, wire Cast (Chromecast) iOS bridge for feature C3 with runtime class
 // lookup so SDK absence is a graceful no-op (replacing the C2-era stubs),
 // implement D2a CarPlay foundation: replace the D1a no-op stubs for
 // setBrowseTree / clearBrowseTree / provideBrowseChildren with calls into the
-// shared `RNAudioPlayerCarPlayBridge`, add `setCarPlayTabs:` and the
+// shared `RNTapedeckCarPlayBridge`, add `setCarPlayTabs:` and the
 // `RemotePlayId` re-emit observer for the CarPlay play-item notification.
-// Rename Swift bridge header to react_native_audio_player-Swift.h to match
+// Rename Swift bridge header to react_native_tapedeck-Swift.h to match
 // the renamed pod.
-// Modified 2026-05-09 for react-native-audio-player: switch the codegen
+// Modified 2026-05-09 for react-native-tapedeck: switch the codegen
 // bridges for `getPlayWhenReady` and `getActiveTrackIndex` to synchronous
 // variants — the TurboModule spec now declares them as sync methods (A.1.a).
-// Modified 2026-05-11 for react-native-audio-player: D2b CarPlay polish —
+// Modified 2026-05-11 for react-native-tapedeck: D2b CarPlay polish —
 // the `play:` method now also fires `notifyPlaybackStarted` on the
 // CarPlay bridge so the scene delegate can push `CPNowPlayingTemplate`
 // onto its interface controller. `setPlayWhenReady:` does the same when
@@ -21,10 +21,10 @@
 #import <React/RCTEventEmitter.h>
 #import <objc/message.h>
 
-#if __has_include("react_native_audio_player-Swift.h")
-#import "react_native_audio_player-Swift.h"
+#if __has_include("react_native_tapedeck-Swift.h")
+#import "react_native_tapedeck-Swift.h"
 #else
-#import "react_native_audio_player/react_native_audio_player-Swift.h"
+#import "react_native_tapedeck/react_native_tapedeck-Swift.h"
 #endif
 
 // `RNTPCastBridgeProtocol.h` declares both the Cast bridge dispatch
@@ -37,15 +37,15 @@
 // CarPlay (D2a). The bridge header does NOT pull in CarPlay.framework
 // (that's confined to the scene delegate), so this always-compiled
 // TurboModule is safe to link on non-entitled builds.
-#import "RNAudioPlayerCarPlayBridge.h"
+#import "RNTapedeckCarPlayBridge.h"
 
 // Forward-declare the CarPlay play-item notification name so we can
 // subscribe without importing the scene delegate header (which itself
 // imports CarPlay.framework — kept out of this file to avoid pulling
 // CarPlay into every consumer's link line).
-extern NSString * const RNAudioPlayerCarPlayPlayItemNotification;
+extern NSString * const RNTapedeckCarPlayPlayItemNotification;
 
-@interface TrackPlayer () <NativeTrackPlayerImplDelegate, RNTPCastEventEmitter, RNAudioPlayerCarPlayEventEmitter>
+@interface TrackPlayer () <NativeTrackPlayerImplDelegate, RNTPCastEventEmitter, RNTapedeckCarPlayEventEmitter>
 @end
 
 @implementation TrackPlayer {
@@ -59,7 +59,7 @@ RCT_EXPORT_MODULE()
 - (instancetype) init {
   self = [super init];
   if (self) {
-    _methodQueue = dispatch_queue_create("com.anojht.audioplayer.trackplayer", DISPATCH_QUEUE_SERIAL);
+    _methodQueue = dispatch_queue_create("com.homerstreetlabs.tapedeck.trackplayer", DISPATCH_QUEUE_SERIAL);
     nativeTrackPlayer = [NativeTrackPlayerImpl new];
     // Critical: Register ourselves as the Objective-C bridge's event emitter
     nativeTrackPlayer.delegate = self;
@@ -72,10 +72,10 @@ RCT_EXPORT_MODULE()
     // Wire CarPlay bridge (D2a). This is unconditional — the bridge does
     // not import CarPlay.framework. The scene delegate registers itself
     // with the bridge separately when CarPlay actually connects.
-    [RNAudioPlayerCarPlayBridge sharedInstance].eventEmitter = self;
+    [RNTapedeckCarPlayBridge sharedInstance].eventEmitter = self;
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(handleCarPlayPlayItemNotification:)
-                                                 name:@"RNAudioPlayerCarPlayPlayItem"
+                                                 name:@"RNTapedeckCarPlayPlayItem"
                                                object:nil];
   }
   return self;
@@ -83,7 +83,7 @@ RCT_EXPORT_MODULE()
 
 - (void)dealloc {
   [[NSNotificationCenter defaultCenter] removeObserver:self];
-  RNAudioPlayerCarPlayBridge *bridge = [RNAudioPlayerCarPlayBridge sharedInstance];
+  RNTapedeckCarPlayBridge *bridge = [RNTapedeckCarPlayBridge sharedInstance];
   if (bridge.eventEmitter == self) {
     bridge.eventEmitter = nil;
   }
@@ -104,7 +104,7 @@ RCT_EXPORT_MODULE()
   [self sendEventWithName:@"remote-play-id" body:body];
 }
 
-// MARK: - RNAudioPlayerCarPlayEventEmitter
+// MARK: - RNTapedeckCarPlayEventEmitter
 
 - (void)sendCarPlayEvent:(NSString *)name body:(id)body {
   [self sendEventWithName:name body:body];
@@ -252,7 +252,7 @@ RCT_EXPORT_MODULE()
     // D2b: notify the CarPlay bridge so a connected scene delegate pushes
     // `CPNowPlayingTemplate` onto its interface controller. The bridge
     // no-ops when no scene is connected and the push is idempotent.
-    [[RNAudioPlayerCarPlayBridge sharedInstance] notifyPlaybackStarted];
+    [[RNTapedeckCarPlayBridge sharedInstance] notifyPlaybackStarted];
   }
 }
 
@@ -289,7 +289,7 @@ RCT_EXPORT_MODULE()
   // D2b: when the consumer flips `playWhenReady` to YES (the imperative
   // alternative to `play()`), surface the Now Playing template too.
   if (playWhenReady) {
-    [[RNAudioPlayerCarPlayBridge sharedInstance] notifyPlaybackStarted];
+    [[RNTapedeckCarPlayBridge sharedInstance] notifyPlaybackStarted];
   }
 }
 
@@ -439,7 +439,7 @@ RCT_EXPORT_MODULE()
  * Progress Sync (PR 4 — per-track position cache).
  *
  * Persistence lives in NSUserDefaults under a single top-level key
- * (`com.anojht.audioplayer.progressSync`) whose value is a
+ * (`com.homerstreetlabs.tapedeck.progressSync`) whose value is a
  * dictionary `{trackId : {positionSec, durationSec, updatedAt}}`.
  * UserDefaults is the right primitive here: it's atomic, survives
  * suspend/resume, costs nothing for the ≤ 100-entry working set apps
@@ -449,7 +449,7 @@ RCT_EXPORT_MODULE()
  * The HTTP scheduler that drives POSTs runs JS-side; the only thing
  * we need from native is durability across hard kills.
  *****************************************/
-static NSString *const RNAPProgressSyncDefaultsKey = @"com.anojht.audioplayer.progressSync";
+static NSString *const RNAPProgressSyncDefaultsKey = @"com.homerstreetlabs.tapedeck.progressSync";
 
 - (void)progressSyncPersist:(nonnull NSString *)trackId
                 positionSec:(double)positionSec
@@ -541,7 +541,7 @@ static NSString *const RNAPProgressSyncDefaultsKey = @"com.anojht.audioplayer.pr
  * Cast (Chromecast / Google Cast) — iOS dispatch.
  *
  * The actual SDK integration lives in `RNTPCastBridge` under the `Cast`
- * subspec (see react-native-audio-player.podspec). When the subspec is
+ * subspec (see react-native-tapedeck.podspec). When the subspec is
  * not included, `castBridgeOrNil` returns nil and we report the
  * SDK-absent fallback (`'no-devices'`, empty device list, reject
  * connect/disconnect with `cast_unavailable`). This matches the
@@ -595,8 +595,8 @@ static NSString *const RNAPProgressSyncDefaultsKey = @"com.anojht.audioplayer.pr
  * Browse-tree (D1a TS API + D2a CarPlay implementation on iOS).
  *
  * The browse-tree TurboModule methods are cross-platform — Android wires
- * them into `RNAudioPlayerBrowserService` for Android Auto, iOS wires
- * them into `RNAudioPlayerCarPlayBridge` for CarPlay. The JS-side
+ * them into `RNTapedeckBrowserService` for Android Auto, iOS wires
+ * them into `RNTapedeckCarPlayBridge` for CarPlay. The JS-side
  * resolver-wrapper in `src/trackPlayer.ts` is the same on both
  * platforms; only the native consumer differs.
  *
@@ -606,18 +606,18 @@ static NSString *const RNAPProgressSyncDefaultsKey = @"com.anojht.audioplayer.pr
  * process is unaffected.
  *****************************************/
 - (void)setBrowseTree:(nonnull NSString *)rootId resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  [[RNAudioPlayerCarPlayBridge sharedInstance] setRootId:rootId];
+  [[RNTapedeckCarPlayBridge sharedInstance] setRootId:rootId];
   resolve(nil);
 }
 - (void)clearBrowseTree:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  [[RNAudioPlayerCarPlayBridge sharedInstance] clearBrowseState];
+  [[RNTapedeckCarPlayBridge sharedInstance] clearBrowseState];
   resolve(nil);
 }
 - (void)getBrowseTreeInfo:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  resolve([[RNAudioPlayerCarPlayBridge sharedInstance] browseTreeInfo]);
+  resolve([[RNTapedeckCarPlayBridge sharedInstance] browseTreeInfo]);
 }
 - (void)provideBrowseChildren:(double)requestId children:(nonnull NSArray *)children {
-  [[RNAudioPlayerCarPlayBridge sharedInstance] provideChildren:children
+  [[RNTapedeckCarPlayBridge sharedInstance] provideChildren:children
                                                      requestId:(NSInteger)requestId];
 }
 
@@ -629,7 +629,7 @@ static NSString *const RNAPProgressSyncDefaultsKey = @"com.anojht.audioplayer.pr
  * root template.
  *****************************************/
 - (void)setCarPlayTabs:(nonnull NSArray *)tabs resolve:(nonnull RCTPromiseResolveBlock)resolve reject:(nonnull RCTPromiseRejectBlock)reject {
-  [[RNAudioPlayerCarPlayBridge sharedInstance] setTabs:tabs];
+  [[RNTapedeckCarPlayBridge sharedInstance] setTabs:tabs];
   resolve(nil);
 }
 

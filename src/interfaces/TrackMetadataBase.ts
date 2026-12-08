@@ -1,3 +1,4 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 import type { RatingType } from '../constants';
 
 export interface TrackMetadataBase {

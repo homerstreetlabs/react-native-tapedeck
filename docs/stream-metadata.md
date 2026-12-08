@@ -23,7 +23,7 @@ Fired when the **effective** view of the active item changes — either from the
 Use `MediaMetadataChanged` when you need the merged view (e.g. driving your own now-playing UI from the same source the lock screen sees). Use `MetadataCommonReceived` when you need the raw stream payload (e.g. Last.fm scrobbling — you want the broadcaster's exact title string, not the merged one).
 
 ```ts
-import TrackPlayer, { Event } from 'react-native-audio-player';
+import TrackPlayer, { Event } from 'react-native-tapedeck';
 
 TrackPlayer.addEventListener(Event.MediaMetadataChanged, ({ index, track }) => {
   console.log(`Active item ${index} is now: ${track.title} — ${track.artist}`);

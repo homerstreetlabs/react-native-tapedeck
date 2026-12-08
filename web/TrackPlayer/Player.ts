@@ -1,3 +1,4 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 import { State } from '../../src/constants/State';
 import type { PlaybackState, Progress, Track } from '../../src/interfaces';
 import { SetupNotCalledError } from './SetupNotCalledError';
@@ -65,7 +66,7 @@ export class Player {
 
     // build dom element and attach shaka-player
     this.element = document.createElement('audio');
-    this.element.setAttribute('id', 'react-native-audio-player');
+    this.element.setAttribute('id', 'react-native-tapedeck');
     this.player = new shaka.Player();
     this.player?.attach(this.element);
 

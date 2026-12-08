@@ -1,11 +1,11 @@
 //
 //  Track.swift
-//  react-native-audio-player
+//  react-native-tapedeck
 //
 //  Created by David Chavez on 12.08.17.
 //  Copyright © 2017 David Chavez. All rights reserved.
 //
-// Modified 2026-05-10 for react-native-audio-player: add optional
+// Modified 2026-05-10 for react-native-tapedeck: add optional
 // `cacheKey` carried from JS so the audio-cache playback path (C1
 // follow-up) can key cache entries by something other than the URL
 // (e.g. an opaque content hash for rotating signed URLs). See

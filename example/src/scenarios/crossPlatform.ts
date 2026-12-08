@@ -1,9 +1,5 @@
 import { Platform, TurboModuleRegistry, type TurboModule } from 'react-native';
-import TrackPlayer, {
-  Event,
-  State,
-  TrackType,
-} from '@anojht/react-native-audio-player';
+import TrackPlayer, { Event, State, TrackType } from 'react-native-tapedeck';
 
 // @ts-expect-error – sure we can import this
 import pure from '../assets/resources/pure.m4a';

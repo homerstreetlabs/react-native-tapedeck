@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+The library is renamed to `react-native-tapedeck` and now lives at https://github.com/homerstreetlabs/react-native-tapedeck. This is a breaking change for an app that used an earlier package name.
+
+- The npm package is `react-native-tapedeck`. Change the dependency, every import and the Expo config plugin name.
+- The CocoaPods pod is `react-native-tapedeck`, and the Cast subspec is `react-native-tapedeck/Cast`.
+- The Android package is `com.homerstreetlabs.tapedeck`. The Android Auto cold-start flag is `com.homerstreetlabs.tapedeck.AUTO_START_JS`, and the Gradle property for Cast is `react_native_tapedeck_enable_cast`.
+- Native classes with the `RNAudioPlayer` prefix now have the `RNTapedeck` prefix, for example `RNTapedeckCarPlaySceneDelegate`. Run a prebuild, or update `Info.plist` and the app delegate by hand.
+- Cached audio is kept: the cache folders keep their earlier names. The Android Auto browse snapshot and the saved cache settings are stored under new names, so the app must publish its browse tree and cache configuration once after the upgrade, as it does on a first launch.
+- The example app no longer shows a sponsor card.
+
 ## 8.2.0 (2026-12-07)
 
 A remote command now works without a listener for it, which changes what an app that registered none sees: its lock-screen, notification, headset and car buttons used to do nothing, and now control playback. An app that listens for a command is not affected.
@@ -90,7 +101,7 @@ Two runtime behaviours change for existing callers, and Android now has to be co
 - `PlayerEventListener<T>`, the listener type `addEventListener` takes. Listeners may be `async`. A rejected promise is caught instead of surfacing as an unhandled rejection, and in development it is logged with the event's name. `useTrackPlayerEvents` accepts async handlers too.
 - `Event.BrowseRefreshRequested`, fired with `{ platform, package? }` when Android Auto starts browsing and when CarPlay connects, so the app can publish fresh content.
 - `getBrowseTreeInfo()`, which tells you whether a persisted browse root exists, and its id.
-- Opt-in cold start for Android Auto: the `com.anojht.audioplayer.AUTO_START_JS` application meta-data flag, or `androidAuto.autoStartJs` in the Expo config plugin. When Android Auto browses an app whose process was killed, the playback service is started so `registerPlaybackService` runs. Off by default.
+- Opt-in cold start for Android Auto: the `com.homerstreetlabs.tapedeck.AUTO_START_JS` application meta-data flag, or `androidAuto.autoStartJs` in the Expo config plugin. When Android Auto browses an app whose process was killed, the playback service is started so `registerPlaybackService` runs. Off by default.
 
 ### Changed
 

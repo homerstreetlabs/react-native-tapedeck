@@ -5,7 +5,7 @@ import Foundation
 /// `audio-route-changed` event whenever it changes. The mirror is read
 /// synchronously from `getAudioRoute`, so JS hooks can render the
 /// current route on first paint without waiting for an async hop.
-@objc(RNAudioPlayerAudioRouteMonitor)
+@objc(RNTapedeckAudioRouteMonitor)
 class AudioRouteMonitor: NSObject {
 
     /// Single shared instance — the route is process-wide, no point

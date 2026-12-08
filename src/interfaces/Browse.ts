@@ -1,4 +1,4 @@
-// Modified 2026-05-11 for react-native-audio-player: document the
+// Modified 2026-05-11 for react-native-tapedeck: document the
 // `"search:"` parentId convention used by D1b (Android Auto search-result
 // browse tree) and surface the optional `query` argument on `BrowseResolver`.
 /**

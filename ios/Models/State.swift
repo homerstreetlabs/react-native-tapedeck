@@ -1,6 +1,7 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 //
 //  State.swift
-//  react-native-audio-player
+//  react-native-tapedeck
 //
 //  Created by David Chavez on 02.12.21.
 //

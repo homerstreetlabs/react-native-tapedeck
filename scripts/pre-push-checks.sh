@@ -35,7 +35,7 @@ section() {
   echo "▶ $1"
 }
 
-pkg_name=$(node -p "require('./package.json').name" 2>/dev/null || echo "react-native-audio-player")
+pkg_name=$(node -p "require('./package.json').name" 2>/dev/null || echo "react-native-tapedeck")
 # Strip npm scope (@org/) — the podspec name (and hence the Swift bridge
 # header filename) is unscoped even when the npm package is scoped.
 pkg_name_unscoped="${pkg_name##*/}"
@@ -57,12 +57,12 @@ fi
 section "2. Stale package-name references in source (warning only)"
 old_names_pattern='react_native_track_player\|react-native-track-player'
 # Allow:
-#   - doc-link references to upstream (anojht.github.io/react-native-track-player)
+#   - doc-link references to upstream (homerstreetlabs.github.io/react-native-tapedeck)
 #   - Apache-2.0 modification notices (// Modified … for react-native-track-player: …)
 #   - upstream-original comment headers in vendored files (// react-native-track-player)
 stale=$(git grep -n "$old_names_pattern" -- \
-    {src,ios,android/src/main/java/com/anojht/audioplayer,example,web}/'*'.{ts,tsx,js,kt,swift,mm,m,h,podspec,gradle} \
-    react-native-audio-player.podspec 2>/dev/null \
+    {src,ios,android/src/main/java/com/homerstreetlabs/tapedeck,example,web}/'*'.{ts,tsx,js,kt,swift,mm,m,h,podspec,gradle} \
+    react-native-tapedeck.podspec 2>/dev/null \
     | grep -v "Modified.*for react-native-track-player" \
     | grep -v "^[^:]*//[[:space:]]*react-native-track-player[[:space:]]*$" || true)
 if [ -n "$stale" ]; then

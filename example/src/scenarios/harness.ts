@@ -1,4 +1,4 @@
-import TrackPlayer, { Event, State } from '@anojht/react-native-audio-player';
+import TrackPlayer, { Event, State } from 'react-native-tapedeck';
 
 // @ts-expect-error – sure we can import this
 import pure from '../assets/resources/pure.m4a';

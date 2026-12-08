@@ -3,11 +3,7 @@ import {
   TurboModuleRegistry,
   type TurboModule,
 } from 'react-native';
-import TrackPlayer, {
-  Capability,
-  Event,
-  State,
-} from '@anojht/react-native-audio-player';
+import TrackPlayer, { Capability, Event, State } from 'react-native-tapedeck';
 
 import type { Scenario, ScenarioContext } from './types';
 

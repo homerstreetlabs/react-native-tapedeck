@@ -5,7 +5,7 @@ import TrackPlayer, {
   Event,
   type CastDevice,
   type CastState,
-} from '@anojht/react-native-audio-player';
+} from 'react-native-tapedeck';
 
 /**
  * Cast (Chromecast) demo panel.
@@ -14,7 +14,7 @@ import TrackPlayer, {
  * device the SDK reports. Use a Cast-enabled debug build to actually see
  * receivers:
  *
- *   ./gradlew :example:assembleDebug -Preact_native_audio_player_enable_cast=true
+ *   ./gradlew :example:assembleDebug -Preact_native_tapedeck_enable_cast=true
  */
 export const CastPanel: React.FC = () => {
   const [state, setState] = useState<CastState>('no-devices');

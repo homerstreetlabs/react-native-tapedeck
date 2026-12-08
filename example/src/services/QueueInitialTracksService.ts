@@ -1,4 +1,5 @@
-import TrackPlayer, { type Track } from '@anojht/react-native-audio-player';
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
+import TrackPlayer, { type Track } from 'react-native-tapedeck';
 
 import playlistData from '../assets/data/playlist.json';
 // @ts-expect-error – sure we can import this

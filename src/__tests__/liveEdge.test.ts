@@ -127,7 +127,7 @@ describe('native branches (source-level pins)', () => {
 
   it('Android seekToLiveEdge requires the isLiveStream flag and a live window', () => {
     const kt = repoFile(
-      'android/src/main/java/com/anojht/kotlinaudio/players/BaseAudioPlayer.kt'
+      'android/src/main/java/com/homerstreetlabs/kotlinaudio/players/BaseAudioPlayer.kt'
     );
     const fn = kt.match(/open fun seekToLiveEdge\(\)[\s\S]*?\n {4}\}/m);
     expect(fn).not.toBeNull();
@@ -138,7 +138,7 @@ describe('native branches (source-level pins)', () => {
 
   it('Android play() branches on resumeLiveAtEdge', () => {
     const kt = repoFile(
-      'android/src/main/java/com/anojht/audioplayer/service/MusicService.kt'
+      'android/src/main/java/com/homerstreetlabs/tapedeck/service/MusicService.kt'
     );
     const fn = kt.match(/fun play\(\)\s*\{[\s\S]*?\n {4}\}/m);
     expect(fn).not.toBeNull();

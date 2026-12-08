@@ -1,8 +1,7 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 import React from 'react';
 import { StyleSheet, TouchableWithoutFeedback, View } from 'react-native';
-import TrackPlayer, {
-  usePlaybackState,
-} from '@anojht/react-native-audio-player';
+import TrackPlayer, { usePlaybackState } from 'react-native-tapedeck';
 import Icon from '@react-native-vector-icons/fontawesome6';
 
 import { PlaybackError } from './PlaybackError';

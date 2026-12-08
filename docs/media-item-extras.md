@@ -5,7 +5,7 @@ Two small additions that make it easier to plumb app-defined state through the p
 ## `Track.extras`
 
 ```ts
-import TrackPlayer, { type JsonObject, type Track } from 'react-native-audio-player';
+import TrackPlayer, { type JsonObject, type Track } from 'react-native-tapedeck';
 
 const episode: Track = {
   url: 'https://example.com/episode-42.mp3',
@@ -46,7 +46,7 @@ await TrackPlayer.add([episode]);
 ## `useActiveMediaItem`
 
 ```tsx
-import { useActiveMediaItem } from 'react-native-audio-player';
+import { useActiveMediaItem } from 'react-native-tapedeck';
 
 function NowPlaying() {
   const item = useActiveMediaItem();

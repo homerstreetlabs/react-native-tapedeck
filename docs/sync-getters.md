@@ -17,7 +17,7 @@ All five throw if `setupPlayer()` has not been called yet.
 ## Example
 
 ```ts
-import TrackPlayer, { isPlaying } from 'react-native-audio-player';
+import TrackPlayer, { isPlaying } from 'react-native-tapedeck';
 
 // Render-path friendly — no await, no Promise tick.
 function PlayButton() {

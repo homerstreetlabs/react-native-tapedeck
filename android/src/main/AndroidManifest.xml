@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Modified 2026-05-07 for react-native-audio-player: D1a — add
-    RNAudioPlayerBrowserService and automotive_app_desc metadata for
+    Modified 2026-05-07 for react-native-tapedeck: D1a — add
+    RNTapedeckBrowserService and automotive_app_desc metadata for
     Android Auto foundation. Host apps adding the library will inherit
     these via manifest merging; see docs/integration/android-auto.md.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-          package="com.anojht.audioplayer">
+          package="com.homerstreetlabs.tapedeck">
 
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -17,7 +17,7 @@
 
         <!-- The main service, handles playback, playlists and media buttons -->
         <service
-            android:name="com.anojht.audioplayer.service.MusicService"
+            android:name="com.homerstreetlabs.tapedeck.service.MusicService"
             android:enabled="true"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
@@ -36,7 +36,7 @@
             (DHU testing, automotive_app_desc resource, certification).
         -->
         <service
-            android:name="com.anojht.audioplayer.auto.RNAudioPlayerBrowserService"
+            android:name="com.homerstreetlabs.tapedeck.auto.RNTapedeckBrowserService"
             android:enabled="true"
             android:exported="true">
             <intent-filter>

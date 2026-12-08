@@ -30,7 +30,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     private let playerItemObserver = AVPlayerItemObserver()
     fileprivate var timeToSeekToAfterLoading: TimeInterval?
     private var asset: AVAsset? = nil
-    /// [react-native-audio-player] Asset whose metadata probe has been
+    /// [react-native-tapedeck] Asset whose metadata probe has been
     /// deferred until the item reports a finite duration. Cleared once
     /// the probe is issued, so it runs at most once per load. See the
     /// comment in `load()` for why the probe cannot happen eagerly.
@@ -42,7 +42,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         label: "AVPlayerWrapper.stateQueue",
         attributes: .concurrent
     )
-    /// [react-native-audio-player] Delivers state changes in the order the
+    /// [react-native-tapedeck] Delivers state changes in the order the
     /// `stateQueue` barriers made them, but outside those barriers. The
     /// delegate reads the queue's current item under `QueueManager`'s lock,
     /// and a queue call can hold that lock while it waits in `state`'s
@@ -183,7 +183,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     }
     
     func play() {
-        // [react-native-audio-player] After the queue ends, the item
+        // [react-native-tapedeck] After the queue ends, the item
         // sits at its end and a rate alone cannot play it. Restart it
         // from the start, as Android does.
         if (state == .ended) {
@@ -245,7 +245,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         }
     }
     
-    /// [react-native-audio-player] A seek moves an ended item off its
+    /// [react-native-tapedeck] A seek moves an ended item off its
     /// end. Playback resumes from there when `playWhenReady` is set, as
     /// on Android, and otherwise the player waits paused.
     private func leaveEndedState() {
@@ -285,7 +285,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
             asset = pendingAsset
             state = .loading
             
-            // [react-native-audio-player] iOS 26 live-stream freeze fix.
+            // [react-native-tapedeck] iOS 26 live-stream freeze fix.
             //
             // Upstream requested the metadata keys here, immediately
             // before `playable`, on this same asset. AVAsset serializes
@@ -407,7 +407,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         waitForStateCallbacks()
     }
 
-    /// [react-native-audio-player] Returns after the state changes made so
+    /// [react-native-tapedeck] Returns after the state changes made so
     /// far have reached the delegate: the barriers already submitted run
     /// first and queue their callbacks, and this then waits for those. The
     /// delegate takes `QueueManager`'s lock, so a caller must not hold that
@@ -432,7 +432,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         }
     }
 
-    /// [react-native-audio-player] Plays `item` in place of the item being
+    /// [react-native-tapedeck] Plays `item` in place of the item being
     /// loaded or played, the way the cold-load completion installs its own
     /// item. The cache and preload controllers swap items in out of band.
     func replaceCurrentItem(with item: AVPlayerItem) {
@@ -467,7 +467,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     // MARK: - Util
 
     private func clearCurrentItem() {
-        // [react-native-audio-player] Drop any deferred probe so a
+        // [react-native-tapedeck] Drop any deferred probe so a
         // torn-down load can't leave a stale asset retained, or fire a
         // probe for an item that is no longer current.
         pendingMetadataAsset = nil
@@ -480,7 +480,7 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         avPlayer.replaceCurrentItem(with: nil)
     }
 
-    /// [react-native-audio-player] Issue the deferred metadata probe.
+    /// [react-native-tapedeck] Issue the deferred metadata probe.
     ///
     /// Body is unchanged from the block that used to run inline in
     /// `load()`; only the trigger point moved. Runs at most once per
@@ -568,7 +568,7 @@ extension AVPlayerWrapper: AVPlayerObserverDelegate {
             if self.asset == nil && state != .stopped {
                 self.state = .idle
             } else if (state != .failed && state != .stopped && state != .ended) {
-                // [react-native-audio-player] An ended item pauses at its
+                // [react-native-tapedeck] An ended item pauses at its
                 // end, which can fall short of the asset's estimated
                 // duration. That is not an external pause, and only
                 // play(), a seek, load or stop leave the ended state.
@@ -644,7 +644,7 @@ extension AVPlayerWrapper: AVPlayerItemObserverDelegate {
     }
 
     func item(didUpdatePlaybackLikelyToKeepUp playbackLikelyToKeepUp: Bool) {
-        // [react-native-audio-player] The item can report this after it
+        // [react-native-tapedeck] The item can report this after it
         // plays to its end, which must not move an ended player to ready.
         if (playbackLikelyToKeepUp && state != .playing && state != .ended) {
             state = .ready
@@ -652,7 +652,7 @@ extension AVPlayerWrapper: AVPlayerItemObserverDelegate {
     }
         
     func item(didUpdateDuration duration: Double) {
-        // [react-native-audio-player] Gate the deferred metadata probe
+        // [react-native-tapedeck] Gate the deferred metadata probe
         // on the *item's own* duration, not on the `duration` argument.
         //
         // This callback has two drivers: KVO on `AVPlayerItem.duration`

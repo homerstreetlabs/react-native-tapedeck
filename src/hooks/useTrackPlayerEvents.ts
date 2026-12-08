@@ -1,3 +1,4 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 import { useEffect, useRef } from 'react';
 
 import { addEventListener } from '../trackPlayer';
@@ -32,7 +33,7 @@ export const useTrackPlayerEvents = <
         console.warn(
           'One or more of the events provided to useTrackPlayerEvents is ' +
             `not a valid TrackPlayer event: ${invalidTypes.join("', '")}. ` +
-            'See the `Event` enum in `react-native-audio-player` for the ' +
+            'See the `Event` enum in `react-native-tapedeck` for the ' +
             'full list of available events.'
         );
       }

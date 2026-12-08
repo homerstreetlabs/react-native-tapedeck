@@ -8,7 +8,7 @@
 import Foundation
 import MediaPlayer
 
-/// [react-native-audio-player] Why `event.currentItem` fired. The raw values
+/// [react-native-tapedeck] Why `event.currentItem` fired. The raw values
 /// are the `reason` strings of the JS `PlaybackActiveTrackChanged` event.
 public enum CurrentItemChangeReason: String {
     /// The previous item played to its end and the queue moved on.

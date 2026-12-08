@@ -16,7 +16,7 @@ By default those commands skip to the next or previous track, which is the right
 Set this `UpdateOptions` flag to `true` to re-route the next/previous remote commands to seek by `forwardJumpInterval` / `backwardJumpInterval`:
 
 ```ts
-import TrackPlayer, { Capability } from 'react-native-audio-player';
+import TrackPlayer, { Capability } from 'react-native-tapedeck';
 
 await TrackPlayer.updateOptions({
   capabilities: [

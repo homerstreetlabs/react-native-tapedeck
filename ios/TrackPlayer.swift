@@ -1,18 +1,18 @@
 // TrackPlayer.swift
-// Modified 2026-05-08 for react-native-audio-player: add sleep timer (duration + endOfTrack) with x² fade,
+// Modified 2026-05-08 for react-native-tapedeck: add sleep timer (duration + endOfTrack) with x² fade,
 // Preloading API (B3) — cellularPreload option, preloadNext/cancelPreload methods, Preloader integration,
 // presentAirPlayPicker bridge method (B2), and extend `supportedEvents` to include cast-* (C3),
 // browse-children-requested (D1a / D2a), and remote-play-id (CarPlay / Android Auto play-from-id) so the
 // Obj-C bridge can emit them. Browse-tree TurboModule plumbing itself lives in TrackPlayer.mm.
-// Modified 2026-05-09 for react-native-audio-player: add synchronous variants of
+// Modified 2026-05-09 for react-native-tapedeck: add synchronous variants of
 // `getPlayWhenReady` and `getActiveTrackIndex` (A.1.a). Both answer from the
 // QueuedAudioPlayer Swift property held on this module; no AVPlayer dispatch.
-// Modified 2026-05-10 for react-native-audio-player: install
+// Modified 2026-05-10 for react-native-tapedeck: install
 // `PreloadSwapInController` alongside the `QueuedAudioPlayer` so the
 // preloader's warm `AVPlayerItem`s swap in on queue advance (B3
 // follow-up). Composition rather than subclass — `QueuedAudioPlayer` is
 // not `open`. No public API change.
-// Modified 2026-05-10 for react-native-audio-player: install
+// Modified 2026-05-10 for react-native-tapedeck: install
 // `CachePlaybackController` so `AudioCache` is actually consulted on
 // playback (C1 follow-up). The controller is a no-op when the cache is
 // disabled, preserving identical behaviour for apps that never call
@@ -95,7 +95,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     private var sleepTimerFader: DispatchSourceTimer? = nil
     private var sleepTimerFadeStartedAt: Date? = nil
     private var sleepTimerIsFading: Bool = false
-    private let sleepTimerQueue = DispatchQueue(label: "com.anojht.audioplayer.sleeptimer")
+    private let sleepTimerQueue = DispatchQueue(label: "com.homerstreetlabs.tapedeck.sleeptimer")
 
     // MARK: - Preloading (B3)
     private let preloader = Preloader()

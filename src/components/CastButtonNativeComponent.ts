@@ -9,8 +9,8 @@
 // component.
 //
 // Cast is opt-in:
-//   - iOS:  `Cast` Pod subspec (`react-native-audio-player/Cast`).
-//   - Android: Gradle property `react_native_audio_player_enable_cast=true`.
+//   - iOS:  `Cast` Pod subspec (`react-native-tapedeck/Cast`).
+//   - Android: Gradle property `react_native_tapedeck_enable_cast=true`.
 // When Cast is disabled, the native side either skips registering the
 // component entirely (Android) or compiles out the `RCTViewComponentView`
 // subclass (iOS). The JS-side wrappers detect the missing component and

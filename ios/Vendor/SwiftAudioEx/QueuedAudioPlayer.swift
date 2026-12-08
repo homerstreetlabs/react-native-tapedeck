@@ -16,7 +16,7 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
     fileprivate var lastIndex: Int = -1
     fileprivate var lastItem: AudioItem? = nil
 
-    /// [react-native-audio-player] The reason the next `event.currentItem`
+    /// [react-native-tapedeck] The reason the next `event.currentItem`
     /// emission reports. Set right before a queue operation that may change
     /// the current item (see `withChangeReason`), consumed by
     /// `onCurrentItemChanged`, and otherwise `.playlistChanged` — which
@@ -242,7 +242,7 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
         }
     }
 
-    /// [react-native-audio-player] Reports a repeat-one loop as a
+    /// [react-native-tapedeck] Reports a repeat-one loop as a
     /// current-item change: same item and index before and after, with
     /// `lastPosition` where the item ended.
     private func emitRepeat(lastPosition: Double) {

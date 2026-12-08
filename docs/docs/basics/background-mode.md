@@ -4,7 +4,7 @@ sidebar_position: 4
 
 # Background Mode
 
-React Native Track Player supports playing audio while your app is in the
+react-native-tapedeck supports playing audio while your app is in the
 background on all supported platforms.
 
 ## Android

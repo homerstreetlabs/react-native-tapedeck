@@ -3,7 +3,7 @@ import TrackPlayer, {
   RepeatMode,
   State,
   type PlaybackActiveTrackChangedEvent,
-} from '@anojht/react-native-audio-player';
+} from 'react-native-tapedeck';
 
 import type { Scenario, ScenarioContext } from './types';
 

@@ -7,7 +7,7 @@ sidebar_position: 98
 
 Expo is a popular development platform in the react-native ecosystem.
 
-Please be aware that while many people are using React Native Track Player with
+Please be aware that while many people are using react-native-tapedeck with
 Expo successfully, the current maintainers of this project do not use Expo and
 their ability to resolve issues involving Expo is limited.
 
@@ -17,7 +17,7 @@ A [Dev Client](https://docs.expo.dev/more/glossary-of-terms/#dev-clients) is
 required in order to use this package (Expo Go is not supported).
 
 To get started, create a [development build](https://docs.expo.dev/clients/getting-started/)
-for your Expo app and then install React Native Track Player.
+for your Expo app and then install react-native-tapedeck.
 
 
 ## Custom Entry Point
@@ -42,7 +42,7 @@ cp node_modules/expo/AppEntry.js AppEntry.js
 
 ## Web
 
-Expo web [does not currently support dynamic imports](https://github.com/anojht/react-native-audio-player/pull/2299#issuecomment-2462566794)
+Expo web [does not currently support dynamic imports](https://github.com/homerstreetlabs/react-native-tapedeck/pull/2299#issuecomment-2462566794)
 which are leveraged in the web package to support SSR. If you'd like to use the
 web version via Expo the recommendation is to:
 

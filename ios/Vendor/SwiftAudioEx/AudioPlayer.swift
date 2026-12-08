@@ -14,7 +14,7 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
     /// The wrapper around the underlying AVPlayer
     let wrapper: AVPlayerWrapperProtocol = AVPlayerWrapper()
 
-    /// [react-native-audio-player] The underlying `AVPlayer`.
+    /// [react-native-tapedeck] The underlying `AVPlayer`.
     ///
     /// Escape hatch for library code that has to operate below the
     /// wrapper: `CachePlaybackController` checks whether the current item
@@ -55,7 +55,7 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
             if let item = currentItem {
                 self.enableRemoteCommands(forItem: item)
             } else {
-                // [react-native-audio-player] Apply the defaults even
+                // [react-native-tapedeck] Apply the defaults even
                 // when nothing is loaded yet.
                 //
                 // The usual setup order is
@@ -359,7 +359,7 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
             MediaItemProperty.title(item.getTitle()),
             MediaItemProperty.albumTitle(item.getAlbumTitle()),
         ]
-        // [react-native-audio-player] Publish an app-declared duration
+        // [react-native-tapedeck] Publish an app-declared duration
         // straight away. `load(item:)` explicitly nulls duration just
         // before calling this, and AVFoundation won't report a real one
         // until enough of the asset has loaded — so without this the
@@ -389,7 +389,7 @@ public class AudioPlayer: AVPlayerWrapperDelegate {
         ])
     }
 
-    /// [react-native-audio-player] Best-known duration for now-playing.
+    /// [react-native-tapedeck] Best-known duration for now-playing.
     ///
     /// `wrapper.duration` is 0 until AVFoundation has loaded enough of
     /// the asset. This method runs on every state change, rate change

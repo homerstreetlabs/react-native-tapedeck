@@ -1,3 +1,4 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 // The bundler ships imported assets as already-resolved strings on
 // web (either an absolute URL or a base64 data URI), so this function
 // passes the value through unchanged. The native counterpart in

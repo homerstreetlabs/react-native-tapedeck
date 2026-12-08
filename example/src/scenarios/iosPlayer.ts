@@ -4,7 +4,7 @@ import TrackPlayer, {
   RepeatMode,
   State,
   type Track,
-} from '@anojht/react-native-audio-player';
+} from 'react-native-tapedeck';
 
 // @ts-expect-error – sure we can import this
 import pure from '../assets/resources/pure.m4a';

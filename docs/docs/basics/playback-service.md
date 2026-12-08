@@ -29,7 +29,7 @@ TrackPlayer.registerPlaybackService(() => PlaybackService);
 
 ```ts
 // src/services/PlaybackService.ts
-import { Event } from 'react-native-audio-player';
+import { Event } from 'react-native-tapedeck';
 
 export const PlaybackService = async function() {
 
@@ -49,7 +49,7 @@ export const PlaybackService = async function() {
 A listener may be an `async` function, and the `PlayerEventListener<T>` type describes one:
 
 ```ts
-import { Event, type PlayerEventListener } from 'react-native-audio-player';
+import { Event, type PlayerEventListener } from 'react-native-tapedeck';
 
 const onTrackChanged: PlayerEventListener<Event.PlaybackActiveTrackChanged> =
   async (event) => {
@@ -65,7 +65,7 @@ While the promise is pending, the library keeps the app awake for up to 5 second
 
 ## Custom Media Controls Notification id & name
 
-react-native-audio-player is using media controls.
+react-native-tapedeck is using media controls.
 As a result, it creates a notification channel.
  - More information read here: https://developer.android.com/media/implement/surfaces/mobile
 

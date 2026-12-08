@@ -1,3 +1,4 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 import SegmentedControl from '@react-native-segmented-control/segmented-control';
 import React, { useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
@@ -5,7 +6,7 @@ import TrackPlayer, {
   AppKilledPlaybackBehavior,
   Capability,
   RepeatMode,
-} from '@anojht/react-native-audio-player';
+} from 'react-native-tapedeck';
 import { DefaultAudioServiceBehaviour, DefaultRepeatMode } from '../services';
 import { Spacer } from './Spacer';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';

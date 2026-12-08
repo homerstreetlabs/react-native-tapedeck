@@ -12,11 +12,11 @@ import path from 'path';
 export type CarPlayProps = {
   /** UIScene class name. Defaults to `CPTemplateApplicationScene`. */
   sceneClassName?: string;
-  /** UIScene configuration name. Defaults to `RNAudioPlayerCarPlayScene`. */
+  /** UIScene configuration name. Defaults to `RNTapedeckCarPlayScene`. */
   sceneConfigurationName?: string;
   /**
    * The Swift/Obj-C class implementing `CPTemplateApplicationSceneDelegate`
-   * in the host app. Defaults to `RNAudioPlayerCarPlaySceneDelegate`, which
+   * in the host app. Defaults to `RNTapedeckCarPlaySceneDelegate`, which
    * is the class shipped by the example app — most apps will want to
    * override this with their own delegate.
    */
@@ -40,12 +40,12 @@ const CARPLAY_ENTITLEMENT = 'com.apple.developer.carplay-audio';
 
 const SCENE_DELEGATE_ANCHOR = '// Extension point for config plugins.';
 const GENERATED_MARKER =
-  '// @generated react-native-audio-player carPlay.autoStartJs';
+  '// @generated react-native-tapedeck carPlay.autoStartJs';
 
 const APP_DELEGATE_EXTENSION = `
 ${GENERATED_MARKER}
 extension AppDelegate {
-  /// Called by react-native-audio-player when CarPlay launched the app, so no
+  /// Called by react-native-tapedeck when CarPlay launched the app, so no
   /// window scene has started React Native. Starts it in a window without a
   /// scene, which SceneDelegate shows once the app is opened on the phone.
   @objc func audioPlayerStartJavaScriptForCarPlay() {
@@ -117,7 +117,7 @@ export function sceneDelegateWithCarPlayStart(contents: string): string {
   if (contents.includes(GENERATED_MARKER)) return contents;
   if (!contents.includes(SCENE_DELEGATE_ANCHOR)) {
     throw new Error(
-      'react-native-audio-player: carPlay.autoStartJs could not find the config plugin extension point in SceneDelegate.swift; the Expo template changed.'
+      'react-native-tapedeck: carPlay.autoStartJs could not find the config plugin extension point in SceneDelegate.swift; the Expo template changed.'
     );
   }
   return contents.replace(SCENE_DELEGATE_ANCHOR, SCENE_DELEGATE_OVERRIDE);
@@ -150,7 +150,7 @@ const withCarPlayAutoStartJs: ConfigPlugin = (config) => {
     if (!startsReactNativeFromScene(cfg.modRequest.projectRoot)) return cfg;
     if (cfg.modResults.language !== 'swift') {
       throw new Error(
-        'react-native-audio-player: carPlay.autoStartJs needs a Swift AppDelegate.'
+        'react-native-tapedeck: carPlay.autoStartJs needs a Swift AppDelegate.'
       );
     }
     cfg.modResults.contents = appDelegateWithCarPlayStart(
@@ -176,9 +176,9 @@ export const withCarPlay: ConfigPlugin<CarPlayProps> = (config, props) => {
   config = withInfoPlist(config, (cfg) => {
     const sceneClassName = props.sceneClassName ?? 'CPTemplateApplicationScene';
     const sceneConfigurationName =
-      props.sceneConfigurationName ?? 'RNAudioPlayerCarPlayScene';
+      props.sceneConfigurationName ?? 'RNTapedeckCarPlayScene';
     const sceneDelegateClassName =
-      props.sceneDelegateClassName ?? 'RNAudioPlayerCarPlaySceneDelegate';
+      props.sceneDelegateClassName ?? 'RNTapedeckCarPlaySceneDelegate';
 
     const manifest =
       (cfg.modResults.UIApplicationSceneManifest as
@@ -212,12 +212,12 @@ export const withCarPlay: ConfigPlugin<CarPlayProps> = (config, props) => {
     // Default window scene — required once UIApplicationSceneManifest
     // exists, otherwise iOS won't create the app's main window (black
     // screen). The delegate class points at
-    // RNAudioPlayerWindowSceneDelegate (shipped by the library in
+    // RNTapedeckWindowSceneDelegate (shipped by the library in
     // ios/Components/WindowScene/) which bridges RN's legacy
     // UIWindow lifecycle with the modern UIScene lifecycle: it grabs
     // the UIWindow that AppDelegate already created in
     // didFinishLaunchingWithOptions and connects it to the UIWindowScene.
-    // The module prefix 'react_native_audio_player' matches the pod
+    // The module prefix 'react_native_tapedeck' matches the pod
     // name with hyphens converted to underscores (CocoaPods convention).
     const windowEntries = (sceneConfigurations[WINDOW_ROLE] as
       | Array<Record<string, string>>
@@ -226,7 +226,7 @@ export const withCarPlay: ConfigPlugin<CarPlayProps> = (config, props) => {
         UISceneClassName: 'UIWindowScene',
         UISceneConfigurationName: 'Default Configuration',
         UISceneDelegateClassName:
-          'react_native_audio_player.RNAudioPlayerWindowSceneDelegate',
+          'react_native_tapedeck.RNTapedeckWindowSceneDelegate',
       },
     ];
 

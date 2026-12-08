@@ -10,7 +10,7 @@ import {
   configureProgressSync,
   getLastKnownPosition,
   flushProgressSync,
-} from 'react-native-audio-player';
+} from 'react-native-tapedeck';
 import { AppState } from 'react-native';
 
 await configureProgressSync({
@@ -47,9 +47,9 @@ When configured, the library:
 2. **Persists** `{trackId → {positionSec, durationSec, updatedAt}}`
    to the native cache on every progress tick. Cheap and survives
    process death.
-   - iOS: `NSUserDefaults` under `com.anojht.audioplayer.progressSync`.
+   - iOS: `NSUserDefaults` under `com.homerstreetlabs.tapedeck.progressSync`.
    - Android: `SharedPreferences` (file
-     `react_native_audio_player_progress_sync`).
+     `react_native_tapedeck_progress_sync`).
 3. **POSTs** the same record to `endpoint` no more than once per
    `intervalMs` while a track is active:
    ```json

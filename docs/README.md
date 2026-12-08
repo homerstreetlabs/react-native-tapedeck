@@ -30,7 +30,7 @@ The site is deployed to GitHub Pages with `yarn deploy`, which publishes to the 
 
 **Repo setup:** In GitHub go to **Settings → Pages → Build and deployment**: Source = **Deploy from a branch**, Branch = **gh-pages**, Folder = **/ (root)**. The site will be available at:
 
-`https://anojht.github.io/react-native-audio-player/`
+`https://homerstreetlabs.github.io/react-native-tapedeck/`
 
 To deploy manually (e.g. with SSH):
 

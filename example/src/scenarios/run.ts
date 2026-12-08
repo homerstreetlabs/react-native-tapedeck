@@ -1,7 +1,7 @@
 import TrackPlayer, {
   Event,
   type EventPayloadByEvent,
-} from '@anojht/react-native-audio-player';
+} from 'react-native-tapedeck';
 
 import type {
   CheckRecord,

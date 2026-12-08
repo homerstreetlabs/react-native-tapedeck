@@ -1,4 +1,4 @@
-// Modified 2026-05-09 for react-native-audio-player: switch from
+// Modified 2026-05-09 for react-native-tapedeck: switch from
 // `requireNativeComponent` (Paper) to `codegenNativeComponent` (Fabric)
 // for the iOS `<CastButton/>` view (A.1.b). The Fabric component
 // (`RNTPCastButtonComponentView`) and the legacy `RCTViewManager`
@@ -53,7 +53,7 @@ const NativeCastButton: HostComponent<CastButtonNativeProps> | null =
 
 /**
  * Wraps `GCKUICastButton` from the Google Cast SDK on iOS. When the host
- * app didn't include the `react-native-audio-player/Cast` Pod subspec,
+ * app didn't include the `react-native-tapedeck/Cast` Pod subspec,
  * the Fabric `RCTViewComponentView` subclass is compiled out and we
  * render an invisible placeholder — apps can mount the same JSX on
  * every platform without conditional rendering.

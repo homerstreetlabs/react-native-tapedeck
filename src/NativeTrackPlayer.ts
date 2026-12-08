@@ -1,4 +1,4 @@
-// Modified 2026-05-08 through 2026-05-22 for react-native-audio-player.
+// Modified 2026-05-08 through 2026-05-22 for react-native-tapedeck.
 // Apache-2.0 §4(c) notice. Additions vs. the upstream fork point:
 //   - Cast TurboModule methods + browse-tree IPC + setCarPlayTabs.
 //   - presentAirPlayPicker spec method.

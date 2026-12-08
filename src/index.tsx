@@ -1,4 +1,4 @@
-// Modified 2026-05-08 for react-native-audio-player: export components barrel (CastButton from C2) and re-export AirPlayRoutePicker component for B2.
+// Modified 2026-05-08 for react-native-tapedeck: export components barrel (CastButton from C2) and re-export AirPlayRoutePicker component for B2.
 import * as TrackPlayer from './trackPlayer';
 
 export * from './components';

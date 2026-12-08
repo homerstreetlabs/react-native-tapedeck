@@ -2,7 +2,7 @@
 
 This page covers the **D2a foundation** plus the **D2b polish layer**
 (`CPNowPlayingTemplate` integration and `CPSearchTemplate`) for CarPlay
-in `react-native-audio-player`. Custom `CPListSection` headers in the
+in `react-native-tapedeck`. Custom `CPListSection` headers in the
 browse list remain deferred. The CarPlay audio entitlement is **not**
 distributed by this library — consumer apps apply for it from Apple per
 their own developer account.
@@ -13,10 +13,10 @@ their own developer account.
 
 ## What this PR ships
 
-- An iOS `RNAudioPlayerCarPlaySceneDelegate` conforming to
+- An iOS `RNTapedeckCarPlaySceneDelegate` conforming to
   `CPTemplateApplicationSceneDelegate`. Lives in
   `ios/Components/CarPlay/`.
-- A process-wide `RNAudioPlayerCarPlayBridge` singleton that brokers
+- A process-wide `RNTapedeckCarPlayBridge` singleton that brokers
   state and dispatch between the always-resident `TrackPlayer`
   TurboModule and the per-scene CarPlay scene delegate.
 - The iOS implementation of the existing cross-platform browse-tree
@@ -82,9 +82,9 @@ Add the following to your app's `Info.plist`:
         <key>UISceneClassName</key>
         <string>CPTemplateApplicationScene</string>
         <key>UISceneConfigurationName</key>
-        <string>RNAudioPlayerCarPlayScene</string>
+        <string>RNTapedeckCarPlayScene</string>
         <key>UISceneDelegateClassName</key>
-        <string>RNAudioPlayerCarPlaySceneDelegate</string>
+        <string>RNTapedeckCarPlaySceneDelegate</string>
       </dict>
     </array>
   </dict>
@@ -97,7 +97,7 @@ CarPlay simulator demo works out of the box.
 ### 2. Wire the browse tree from JS
 
 ```ts
-import TrackPlayer from 'react-native-audio-player';
+import TrackPlayer from 'react-native-tapedeck';
 
 await TrackPlayer.setupPlayer();
 
@@ -134,7 +134,7 @@ if (Platform.OS === 'ios') {
 ### 3. Handle play taps
 
 ```ts
-import { Event } from 'react-native-audio-player';
+import { Event } from 'react-native-tapedeck';
 
 TrackPlayer.addEventListener(Event.RemotePlayId, ({ id }) => {
   // Resolve `id` to a Track and call TrackPlayer.load(...) etc.
@@ -151,7 +151,7 @@ not at all. To keep the dashboard usable:
 
 - `setBrowseTree(rootId, …)` and `setCarPlayTabs(tabs)` persist the root
   id and tabs in `NSUserDefaults` (keys prefixed
-  `com.anojht.audioplayer.carplay.`). They are restored when the CarPlay
+  `com.homerstreetlabs.tapedeck.carplay.`). They are restored when the CarPlay
   bridge is first used, so the root template is built before JS runs.
   `clearBrowseTree()` deletes them.
 - Every answer your resolver returns (except search results) is stored in
@@ -293,7 +293,7 @@ The library code path is guarded against missing entitlement:
 - `setBrowseTree`, `clearBrowseTree`, `setCarPlayTabs`, and
   `provideBrowseChildren` resolve normally — they just store data the
   scene delegate would consume on connection.
-- The `RNAudioPlayerCarPlaySceneDelegate` is only ever instantiated by
+- The `RNTapedeckCarPlaySceneDelegate` is only ever instantiated by
   UIKit when CarPlay actually connects, which only ever happens on
   builds with the entitlement.
 - `CarPlay.framework` is weak-linked from the Pod; non-entitled hosts

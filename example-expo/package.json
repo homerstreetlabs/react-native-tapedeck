@@ -1,5 +1,5 @@
 {
-  "name": "@anojht/react-native-audio-player-example-expo",
+  "name": "react-native-tapedeck-example-expo",
   "version": "0.0.1",
   "private": true,
   "main": "index.js",
@@ -11,7 +11,6 @@
     "lint": "expo lint"
   },
   "dependencies": {
-    "@anojht/react-native-audio-player": "workspace:*",
     "expo": "55.0.26",
     "expo-status-bar": "~3.0.0",
     "react": "19.2.0",
@@ -20,6 +19,7 @@
     "react-native-reanimated": "4.2.1",
     "react-native-safe-area-context": "~5.6.2",
     "react-native-screens": "~4.23.0",
+    "react-native-tapedeck": "workspace:*",
     "react-native-worklets": "0.7.4"
   },
   "devDependencies": {

@@ -7,7 +7,7 @@ const workspaceRoot = path.resolve(projectRoot, '..');
 const config = getDefaultConfig(projectRoot);
 
 // Tell Metro to watch the monorepo root so it can resolve
-// `react-native-audio-player` (the root workspace package) and its
+// `react-native-tapedeck` (the root workspace package) and its
 // src/ + web/ directories.
 config.watchFolders = [workspaceRoot];
 

@@ -1,4 +1,4 @@
-// Modified 2026-05-11 for react-native-audio-player: D1b — the
+// Modified 2026-05-11 for react-native-tapedeck: D1b — the
 // `BrowseResolver` signature gained an optional second `query` argument,
 // so the D2a regression test's expectation now asserts both positional
 // args explicitly.

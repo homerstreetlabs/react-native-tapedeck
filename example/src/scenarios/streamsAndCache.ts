@@ -1,8 +1,4 @@
-import TrackPlayer, {
-  Event,
-  State,
-  TrackType,
-} from '@anojht/react-native-audio-player';
+import TrackPlayer, { Event, State, TrackType } from 'react-native-tapedeck';
 
 import type { Scenario, ScenarioContext } from './types';
 

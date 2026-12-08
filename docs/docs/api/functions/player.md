@@ -159,13 +159,13 @@ Android and web. After `stop()`, it restarts the current track the way
 The library can periodically POST the current playback position to a
 configurable HTTP endpoint and persists the last-known per-track
 position in a native key-value cache so a hard kill doesn't lose where
-the user was. See [`docs/progress-sync.md`](https://github.com/anojht/react-native-audio-player/blob/main/docs/progress-sync.md) for
+the user was. See [`docs/progress-sync.md`](https://github.com/homerstreetlabs/react-native-tapedeck/blob/main/docs/progress-sync.md) for
 the full design.
 
 ### `configureProgressSync(config | null)`
 
 Start / replace / stop the progress-sync scheduler. Pass a
-[`ProgressSyncConfig`](https://github.com/anojht/react-native-audio-player/blob/main/docs/progress-sync.md#options) or `null` to
+[`ProgressSyncConfig`](https://github.com/homerstreetlabs/react-native-tapedeck/blob/main/docs/progress-sync.md#options) or `null` to
 disable. Throws when `config.endpoint` is missing.
 
 ### `getLastKnownPosition(trackId)`

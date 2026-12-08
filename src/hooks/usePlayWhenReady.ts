@@ -1,4 +1,4 @@
-// Modified 2026-05-09 for react-native-audio-player: getPlayWhenReady is now
+// Modified 2026-05-09 for react-native-tapedeck: getPlayWhenReady is now
 // synchronous (A.1.a) — read it directly instead of awaiting a Promise.
 import { useState, useEffect } from 'react';
 

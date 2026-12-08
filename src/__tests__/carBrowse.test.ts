@@ -162,7 +162,7 @@ describe('browse wire shape', () => {
       'ios',
       'Components',
       'CarPlay',
-      'RNAudioPlayerCarPlaySceneDelegate.m'
+      'RNTapedeckCarPlaySceneDelegate.m'
     );
     expect(src).toContain('node[@"extras"]');
   });
@@ -181,8 +181,8 @@ const ktPath = (...parts: string[]) =>
     'main',
     'java',
     'com',
-    'anojht',
-    'audioplayer',
+    'homerstreetlabs',
+    'tapedeck',
     ...parts
   );
 const carPlayPath = (file: string) =>
@@ -210,7 +210,7 @@ describe('BrowseRefreshRequested event', () => {
   });
 
   it('is emitted by the Android browser service from onGetRoot, debounced per package', () => {
-    const kt = ktPath('auto', 'RNAudioPlayerBrowserService.kt');
+    const kt = ktPath('auto', 'RNTapedeckBrowserService.kt');
     const onGetRoot = kt.slice(kt.indexOf('override fun onGetRoot('));
     expect(onGetRoot.indexOf('emitBrowseRefreshRequested(')).toBeGreaterThan(
       -1
@@ -228,9 +228,9 @@ describe('BrowseRefreshRequested event', () => {
   });
 
   it('is emitted once per CarPlay connection on iOS', () => {
-    const bridge = carPlayPath('RNAudioPlayerCarPlayBridge.m');
-    const header = carPlayPath('RNAudioPlayerCarPlayBridge.h');
-    const scene = carPlayPath('RNAudioPlayerCarPlaySceneDelegate.m');
+    const bridge = carPlayPath('RNTapedeckCarPlayBridge.m');
+    const header = carPlayPath('RNTapedeckCarPlayBridge.h');
+    const scene = carPlayPath('RNTapedeckCarPlaySceneDelegate.m');
     expect(header).toContain('- (void)notifyCarPlayConnected;');
     expect(header).toContain('- (void)notifyCarPlayDisconnected;');
     expect(bridge).toContain('@"browse-refresh-requested"');
@@ -248,7 +248,7 @@ describe('BrowseRefreshRequested event', () => {
 });
 
 describe('Android Auto persistence and timeouts', () => {
-  const service = () => ktPath('auto', 'RNAudioPlayerBrowserService.kt');
+  const service = () => ktPath('auto', 'RNTapedeckBrowserService.kt');
   const store = () => ktPath('auto', 'BrowseStore.kt');
 
   it('persists the root id in SharedPreferences and the snapshot in the cache dir', () => {
@@ -264,7 +264,7 @@ describe('Android Auto persistence and timeouts', () => {
     expect(src).toMatch(/MAX_SNAPSHOT_CHARS = /);
     // Search results are never persisted.
     expect(src).toContain(
-      'if (parentId.startsWith(RNAudioPlayerBrowserService.SEARCH_PARENT_ID_PREFIX)) return'
+      'if (parentId.startsWith(RNTapedeckBrowserService.SEARCH_PARENT_ID_PREFIX)) return'
     );
     // A new root id invalidates the snapshot; clearing deletes it.
     expect(src).toContain('if (rootId == null || rootId != previous)');
@@ -273,10 +273,10 @@ describe('Android Auto persistence and timeouts', () => {
   it('routes setBrowseTree / clearBrowseTree through the persisting entry point', () => {
     const module = ktPath('module', 'MusicModule.kt');
     expect(module).toContain(
-      'RNAudioPlayerBrowserService.setBrowseRoot(context, rootId)'
+      'RNTapedeckBrowserService.setBrowseRoot(context, rootId)'
     );
     expect(module).toContain(
-      'RNAudioPlayerBrowserService.setBrowseRoot(context, null)'
+      'RNTapedeckBrowserService.setBrowseRoot(context, null)'
     );
   });
 
@@ -349,13 +349,13 @@ describe('Android Auto persistence and timeouts', () => {
 });
 
 describe('CarPlay persistence and timeouts', () => {
-  const bridge = () => carPlayPath('RNAudioPlayerCarPlayBridge.m');
-  const header = () => carPlayPath('RNAudioPlayerCarPlayBridge.h');
+  const bridge = () => carPlayPath('RNTapedeckCarPlayBridge.m');
+  const header = () => carPlayPath('RNTapedeckCarPlayBridge.h');
 
   it('persists rootId and tabs under namespaced NSUserDefaults keys', () => {
     const src = bridge();
-    expect(src).toContain('@"com.anojht.audioplayer.carplay.rootId"');
-    expect(src).toContain('@"com.anojht.audioplayer.carplay.tabs"');
+    expect(src).toContain('@"com.homerstreetlabs.tapedeck.carplay.rootId"');
+    expect(src).toContain('@"com.homerstreetlabs.tapedeck.carplay.tabs"');
     // Restored when the singleton is created (first access).
     const init = src.slice(
       src.indexOf('- (instancetype)init {'),
@@ -364,7 +364,7 @@ describe('CarPlay persistence and timeouts', () => {
     expect(init).toContain('[self restorePersistedConfiguration]');
     // Tabs are sanitized to JSON-safe values before they are stored.
     expect(src).toContain(
-      '_tabs = [RNAudioPlayerCarPlayBridge sanitizedTabs:tabs ?: @[]];'
+      '_tabs = [RNTapedeckCarPlayBridge sanitizedTabs:tabs ?: @[]];'
     );
     expect(src).toContain('[NSJSONSerialization isValidJSONObject:tabs]');
   });
@@ -396,10 +396,10 @@ describe('CarPlay persistence and timeouts', () => {
   it('times out children requests and answers with the snapshot', () => {
     const src = bridge();
     expect(header()).toContain(
-      'FOUNDATION_EXPORT NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout;'
+      'FOUNDATION_EXPORT NSTimeInterval const RNTapedeckCarPlayBrowseTimeout;'
     );
     expect(src).toContain(
-      'NSTimeInterval const RNAudioPlayerCarPlayBrowseTimeout = 10.0;'
+      'NSTimeInterval const RNTapedeckCarPlayBrowseTimeout = 10.0;'
     );
     expect(src).toContain('[weakSelf timeOutRequestId:key];');
     const timeout = src.slice(src.indexOf('- (void)timeOutRequestId:'));
@@ -429,7 +429,7 @@ describe('CarPlay persistence and timeouts', () => {
 });
 
 describe('CarPlay in-place updates', () => {
-  const scene = () => carPlayPath('RNAudioPlayerCarPlaySceneDelegate.m');
+  const scene = () => carPlayPath('RNTapedeckCarPlaySceneDelegate.m');
   const method = (src: string, signature: string) => {
     const start = src.indexOf(signature);
     expect(start).toBeGreaterThan(-1);
@@ -500,12 +500,12 @@ describe('CarPlay in-place updates', () => {
 });
 
 describe('Android Auto cold-start JS (opt-in)', () => {
-  const service = () => ktPath('auto', 'RNAudioPlayerBrowserService.kt');
+  const service = () => ktPath('auto', 'RNTapedeckBrowserService.kt');
 
   it('is gated by an application meta-data flag that defaults to off', () => {
     const src = service();
     expect(src).toContain(
-      'const val AUTO_START_JS_META_DATA = "com.anojht.audioplayer.AUTO_START_JS"'
+      'const val AUTO_START_JS_META_DATA = "com.homerstreetlabs.tapedeck.AUTO_START_JS"'
     );
     expect(src).toContain(
       'info.metaData?.getBoolean(AUTO_START_JS_META_DATA, false) ?: false'
@@ -540,7 +540,7 @@ describe('Android Auto cold-start JS (opt-in)', () => {
     const plugin = read('plugin', 'src', 'withAndroidAuto.ts');
     expect(plugin).toContain('autoStartJs?: boolean;');
     expect(plugin).toContain(
-      "const AUTO_START_JS_META = 'com.anojht.audioplayer.AUTO_START_JS';"
+      "const AUTO_START_JS_META = 'com.homerstreetlabs.tapedeck.AUTO_START_JS';"
     );
     expect(plugin).toContain('removeMetaDataItemFromMainApplication');
   });
@@ -588,9 +588,9 @@ describe('getBrowseTreeInfo', () => {
       'override fun getBrowseTreeInfo(callback: Promise)'
     );
     expect(read('ios', 'TrackPlayer.mm')).toContain(
-      '[[RNAudioPlayerCarPlayBridge sharedInstance] browseTreeInfo]'
+      '[[RNTapedeckCarPlayBridge sharedInstance] browseTreeInfo]'
     );
-    expect(carPlayPath('RNAudioPlayerCarPlayBridge.h')).toContain(
+    expect(carPlayPath('RNTapedeckCarPlayBridge.h')).toContain(
       '- (NSDictionary<NSString *, id> *)browseTreeInfo;'
     );
     expect(read('web', 'TrackPlayerModule.ts')).toContain(

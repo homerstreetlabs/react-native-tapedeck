@@ -5,7 +5,7 @@ import TrackPlayer, {
   type PreloadCompletedEvent,
   type PreloadFailedEvent,
   type PreloadProgressEvent,
-} from '@anojht/react-native-audio-player';
+} from 'react-native-tapedeck';
 
 import { Button } from './Button';
 

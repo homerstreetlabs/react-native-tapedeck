@@ -16,7 +16,7 @@ How can someone else reproduce this bug?
 Please provide a simple code example that allows others to replicate the bug.
 
 **Replicable on Example App?**
-Can you replicate this bug in the [React Native Track Player Example App](https://github.com/anojht/react-native-audio-player/tree/main/example)?
+Can you replicate this bug in the [react-native-tapedeck Example App](https://github.com/homerstreetlabs/react-native-tapedeck/tree/main/example)?
 
 **Environment Info:**
 Paste the results of `npx react-native info`

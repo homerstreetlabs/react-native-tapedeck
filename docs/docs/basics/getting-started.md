@@ -22,7 +22,7 @@ module.exports = async function() {
 
 Then, you need to set up the player. This usually takes less than a second:
 ```ts
-import TrackPlayer from 'react-native-audio-player';
+import TrackPlayer from 'react-native-tapedeck';
 
 await TrackPlayer.setupPlayer()
 // The player is ready to be used
@@ -70,7 +70,7 @@ const track3 = {
     duration: 411
 };
 
-// You can then [add](https://anojht.github.io/react-native-audio-player/docs/api/functions/queue#addtracks-insertbeforeindex) the items to the queue
+// You can then [add](https://homerstreetlabs.github.io/react-native-tapedeck/docs/api/functions/queue#addtracks-insertbeforeindex) the items to the queue
 await TrackPlayer.add([track1, track2, track3]);
 ```
 
@@ -78,7 +78,7 @@ await TrackPlayer.add([track1, track2, track3]);
 
 ```ts
 
-import TrackPlayer, { State } from 'react-native-audio-player';
+import TrackPlayer, { State } from 'react-native-tapedeck';
 
 const playback = await TrackPlayer.getPlaybackState();
 if (playback.state === State.Playing) {
@@ -136,7 +136,7 @@ buffers, plays, pauses and stops.
 
 #### Example
 ```tsx
-import TrackPlayer, { Event } from 'react-native-audio-player';
+import TrackPlayer, { Event } from 'react-native-tapedeck';
 
 const PlayerInfo = () => {
     const [trackTitle, setTrackTitle] = useState<string>();
@@ -165,7 +165,7 @@ updates itself automatically.
 #### Example
 
 ```tsx
-import TrackPlayer, { useProgress } from 'react-native-audio-player';
+import TrackPlayer, { useProgress } from 'react-native-tapedeck';
 
 const MyPlayerBar = () => {
     const progress = useProgress();
@@ -200,7 +200,7 @@ documentation](../api/functions/player.md#updateoptionsoptions).
 #### Example
 
 ```ts
-import TrackPlayer, { Capability } from 'react-native-audio-player';
+import TrackPlayer, { Capability } from 'react-native-tapedeck';
 
 TrackPlayer.updateOptions({
     // Media controls capabilities

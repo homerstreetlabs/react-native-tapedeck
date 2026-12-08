@@ -1,6 +1,7 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import type { Track } from '@anojht/react-native-audio-player';
+import type { Track } from 'react-native-tapedeck';
 
 export const TrackInfo: React.FC<{
   track?: Track;

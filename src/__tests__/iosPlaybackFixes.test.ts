@@ -484,9 +484,7 @@ describe('cache stats and origin requests', () => {
 });
 
 describe('CarPlay publish count', () => {
-  const bridge = repoFile(
-    'ios/Components/CarPlay/RNAudioPlayerCarPlayBridge.m'
-  );
+  const bridge = repoFile('ios/Components/CarPlay/RNTapedeckCarPlayBridge.m');
 
   it('counts publishes of one root id across launches', () => {
     const persist = bridge.match(

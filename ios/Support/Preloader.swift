@@ -1,7 +1,7 @@
 // Preloader.swift
-// Modified 2026-05-10 for react-native-audio-player: add `evictWarmItem(forURL:)` so the
+// Modified 2026-05-10 for react-native-tapedeck: add `evictWarmItem(forURL:)` so the
 // queued player can take ownership of a warm `AVPlayerItem` on swap-in (B3 follow-up).
-// Modified 2026-05-10 for react-native-audio-player: route preloaded `AVURLAsset` through
+// Modified 2026-05-10 for react-native-tapedeck: route preloaded `AVURLAsset` through
 // `AudioCache.shared.makeCachingURL(from:)` and install a `CachingResourceLoaderDelegate`
 // when the cache is enabled, so warmed bytes are written into the on-disk cache and a
 // subsequent playback swap-in serves from disk (C1 follow-up).
@@ -59,7 +59,7 @@ import Network
 
     // Keyed by trackIndex so repeated `preloadNext` calls dedupe.
     private var slots: [Int: Slot] = [:]
-    private let queue = DispatchQueue(label: "com.anojht.audioplayer.preload")
+    private let queue = DispatchQueue(label: "com.homerstreetlabs.tapedeck.preload")
     private let pathMonitor: NWPathMonitor
     private var cachedPath: NWPath?
 

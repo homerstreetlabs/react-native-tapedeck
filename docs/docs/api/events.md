@@ -7,7 +7,7 @@ sidebar_position: 1
 All event types are made available through the named export `Event`:
 
 ```ts
-import { Event } from 'react-native-audio-player';
+import { Event } from 'react-native-tapedeck';
 ```
 
 ## Player
@@ -323,6 +323,6 @@ Gated by the `mergeStreamMetadata` flag in [`UpdateOptions`](./objects/update-op
 skipped; the raw `AudioCommonMetadataReceived` / `AudioTimedMetadataReceived`
 events still fire.
 
-See [`docs/stream-metadata.md`](https://github.com/anojht/react-native-audio-player/blob/main/docs/stream-metadata.md) for the full design,
+See [`docs/stream-metadata.md`](https://github.com/homerstreetlabs/react-native-tapedeck/blob/main/docs/stream-metadata.md) for the full design,
 including the platform-specific surfaces (MPNowPlayingInfoCenter on iOS,
 Media3 MediaSession on Android) the merged view propagates to automatically.

@@ -1,6 +1,6 @@
 // Codegen spec for the iOS-only `<AirPlayRoutePicker/>` Fabric component
 // (A.1.b — Fabric-native view components). React Native's codegen reads
-// this file at build time and emits the `RNAudioPlayerAirPlayRoutePicker`
+// this file at build time and emits the `RNTapedeckAirPlayRoutePicker`
 // `ComponentDescriptor` and `Props` struct on iOS, plus the `ShadowNode`
 // shell on Android (we register a no-op view manager there since AirPlay
 // is iOS-only).
@@ -42,7 +42,7 @@ export interface NativeProps extends ViewProps {
 // from emitting a no-op `ViewManager` for a component that nothing ever
 // instantiates.
 export default codegenNativeComponent<NativeProps>(
-  'RNAudioPlayerAirPlayRoutePicker',
+  'RNTapedeckAirPlayRoutePicker',
   {
     excludedPlatforms: ['android'],
   }

@@ -1,4 +1,4 @@
-// Modified 2026-05-11 for react-native-audio-player: D1b — exercise the
+// Modified 2026-05-11 for react-native-tapedeck: D1b — exercise the
 // `"search:"`-prefixed parentId path, the new `query` payload field on the
 // `BrowseChildrenRequested` event, and the resolver's second-arg surface.
 /**

@@ -1,5 +1,5 @@
 {
-  "name": "@anojht/react-native-audio-player",
+  "name": "react-native-tapedeck",
   "version": "8.2.0",
   "description": "Apache-2.0 audio player for React Native and Expo apps. Fork of react-native-track-player at v5.0.0-alpha0 (last Apache-2.0 commit).",
   "main": "./lib/module/index.js",
@@ -55,8 +55,8 @@
     }
   ],
   "scripts": {
-    "example": "yarn workspace @anojht/react-native-audio-player-example",
-    "example-expo": "yarn workspace @anojht/react-native-audio-player-example-expo",
+    "example": "yarn workspace react-native-tapedeck-example",
+    "example-expo": "yarn workspace react-native-tapedeck-example-expo",
     "test": "jest",
     "typecheck": "tsc && tsc -p tsconfig.web.json",
     "lint": "eslint src web --max-warnings=0",
@@ -75,6 +75,7 @@
     "react-native",
     "track-player",
     "audio-player",
+    "tapedeck",
     "audio",
     "player",
     "music",
@@ -88,11 +89,12 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/anojht/react-native-audio-player.git"
+    "url": "git+https://github.com/homerstreetlabs/react-native-tapedeck.git"
   },
-  "homepage": "https://github.com/anojht/react-native-audio-player",
+  "homepage": "https://github.com/homerstreetlabs/react-native-tapedeck",
   "publishConfig": {
-    "@anojht:registry": "https://npm.pkg.github.com"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "peerDependencies": {
     "@expo/config-plugins": ">=50.0.0",
@@ -219,14 +221,14 @@
     "type": "all",
     "jsSrcsDir": "src",
     "android": {
-      "javaPackageName": "com.anojht.audioplayer"
+      "javaPackageName": "com.homerstreetlabs.tapedeck"
     },
     "ios": {
       "modulesProvider": {
         "NativeTrackPlayer": "TrackPlayer"
       },
       "componentProvider": {
-        "RNAudioPlayerAirPlayRoutePicker": "RNAudioPlayerAirPlayRoutePickerComponentView",
+        "RNTapedeckAirPlayRoutePicker": "RNTapedeckAirPlayRoutePickerComponentView",
         "RNTPCastButton": "RNTPCastButtonComponentView"
       }
     }

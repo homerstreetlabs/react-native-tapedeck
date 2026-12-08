@@ -1,4 +1,4 @@
-// Modified 2026-05-08 through 2026-05-22 for react-native-audio-player.
+// Modified 2026-05-08 through 2026-05-22 for react-native-tapedeck.
 // Apache-2.0 §4(c) notice. Added: Cast events (CastStateChanged,
 // CastDeviceConnected, CastDeviceDisconnected), BrowseChildrenRequested
 // for Android Auto / CarPlay browse-tree IPC, SleepTimerExpired /

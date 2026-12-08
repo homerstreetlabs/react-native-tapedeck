@@ -1,4 +1,4 @@
-// Modified 2026-05-08 through 2026-05-22 for react-native-audio-player.
+// Modified 2026-05-08 through 2026-05-22 for react-native-tapedeck.
 // Apache-2.0 §4(c) notice. Significant additions vs. the upstream
 // fork point (commit 602d5459, Apache-2.0):
 //   - sleep timer (setSleepTimer / getSleepTimer)

@@ -363,6 +363,8 @@ import CryptoKit
 
     static func defaultDirectory() -> URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        // The folder keeps the library's earlier name so an upgrade finds
+        // the audio it already cached.
         return caches.appendingPathComponent("RNAudioPlayer/audio", isDirectory: true)
     }
 

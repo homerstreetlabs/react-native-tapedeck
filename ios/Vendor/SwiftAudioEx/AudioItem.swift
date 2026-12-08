@@ -42,7 +42,7 @@ public protocol AssetOptionsProviding {
     func getAssetOptions() -> [String: Any]
 }
 
-/// [react-native-audio-player] Make your `AudioItem`-subclass conform to
+/// [react-native-tapedeck] Make your `AudioItem`-subclass conform to
 /// this protocol to declare a duration that is known up-front.
 ///
 /// AVFoundation only reports an asset's duration once enough of it has

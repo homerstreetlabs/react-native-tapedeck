@@ -1,17 +1,17 @@
 {
   "expo": {
-    "name": "react-native-audio-player-expo-example",
-    "slug": "react-native-audio-player-expo-example",
+    "name": "react-native-tapedeck-expo-example",
+    "slug": "react-native-tapedeck-expo-example",
     "version": "0.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "scheme": "rnaudioplayerexpoexample",
+    "scheme": "rntapedeckexpoexample",
     "ios": {
-      "bundleIdentifier": "com.example.rnaudioplayerexpo",
+      "bundleIdentifier": "com.example.rntapedeckexpo",
       "supportsTablet": true
     },
     "android": {
-      "package": "com.example.rnaudioplayerexpo",
+      "package": "com.example.rntapedeckexpo",
       "permissions": [
         "INTERNET",
         "WAKE_LOCK",
@@ -21,7 +21,7 @@
     },
     "plugins": [
       [
-        "@anojht/react-native-audio-player",
+        "react-native-tapedeck",
         {
           "iosBackgroundAudio": true,
           "carPlay": false,

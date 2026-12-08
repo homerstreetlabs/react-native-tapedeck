@@ -1,4 +1,4 @@
-// Modified 2026-05-11 for react-native-audio-player: add optional `query`
+// Modified 2026-05-11 for react-native-tapedeck: add optional `query`
 // field for D1b — search-result browse requests reuse this event with a
 // `"search:"`-prefixed `parentId`; the `query` field is the raw user-supplied
 // search string (already URL-decoded) so resolvers don't have to re-parse it

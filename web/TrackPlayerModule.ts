@@ -1,9 +1,9 @@
-// Modified 2026-05-08 for react-native-audio-player: stub Cast methods (C2),
+// Modified 2026-05-08 for react-native-tapedeck: stub Cast methods (C2),
 // presentAirPlayPicker no-op (B2), and setCarPlayTabs no-op (D2a — CarPlay is
 // iOS-only, no equivalent on web).
-// Modified 2026-05-09 for react-native-audio-player: make `getPlayWhenReady` and
+// Modified 2026-05-09 for react-native-tapedeck: make `getPlayWhenReady` and
 // `getActiveTrackIndex` synchronous to match the TurboModule spec change in A.1.a.
-// Modified 2026-05-22 for react-native-audio-player: make `getProgress` and
+// Modified 2026-05-22 for react-native-tapedeck: make `getProgress` and
 // `getQueue` synchronous, and add a new synchronous `isPlaying` getter.
 // Mirrors the matching native spec change.
 import { DeviceEventEmitter } from 'react-native';
@@ -350,7 +350,7 @@ export class TrackPlayerModule extends PlaylistPlayer implements Spec {
   // shape), and survives reloads.
   private get progressSyncStore() {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const KEY = 'react_native_audio_player.progressSync';
+      const KEY = 'react_native_tapedeck.progressSync';
       return {
         read(): Record<string, unknown> {
           try {

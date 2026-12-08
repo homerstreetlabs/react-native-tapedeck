@@ -2,8 +2,8 @@
 
 These functions publish a browse tree to Android Auto and CarPlay. For setup
 and platform details, see the
-[Android Auto](https://github.com/anojht/react-native-audio-player/blob/main/docs/integration/android-auto.md)
-and [CarPlay](https://github.com/anojht/react-native-audio-player/blob/main/docs/integration/carplay.md)
+[Android Auto](https://github.com/homerstreetlabs/react-native-tapedeck/blob/main/docs/integration/android-auto.md)
+and [CarPlay](https://github.com/homerstreetlabs/react-native-tapedeck/blob/main/docs/integration/carplay.md)
 guides. On web these functions do nothing.
 
 ## `setBrowseTree(rootId, resolver, options)`
@@ -87,4 +87,4 @@ uses this saved tree before JS registers its resolver.
 ## `setCarPlayTabs(tabs)`
 
 Shows tabs at the top of CarPlay. iOS only; it rejects on Android. See the
-[CarPlay guide](https://github.com/anojht/react-native-audio-player/blob/main/docs/integration/carplay.md).
+[CarPlay guide](https://github.com/homerstreetlabs/react-native-tapedeck/blob/main/docs/integration/carplay.md).

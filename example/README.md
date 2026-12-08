@@ -1,13 +1,13 @@
 # Example App
 
-Bare React Native example exercising the full `react-native-audio-player`
+Bare React Native example exercising the full `react-native-tapedeck`
 surface. A companion Expo example lives next door at [`../example-expo`](../example-expo).
 
 ## Running
 
 ```sh
-git clone git@github.com:anojht/react-native-audio-player.git
-cd react-native-audio-player
+git clone git@github.com:homerstreetlabs/react-native-tapedeck.git
+cd react-native-tapedeck
 yarn
 yarn build
 cd example
@@ -36,7 +36,7 @@ yarn example ios:ide  # from the repo root
 ```
 
 Open the workspace in Xcode; library Swift / Obj-C++ sources are listed under
-the `Pods/Development Pods/react-native-audio-player` group. Edit in place and
+the `Pods/Development Pods/react-native-tapedeck` group. Edit in place and
 re-run.
 
 ### Android native
@@ -46,7 +46,7 @@ yarn android:ide          # from inside example/
 yarn example android:ide  # from the repo root
 ```
 
-Library Kotlin / Java sources are listed under the `react-native-audio-player`
+Library Kotlin / Java sources are listed under the `react-native-tapedeck`
 module in Android Studio.
 
 ## Android Auto demo
@@ -69,5 +69,5 @@ no-op on iOS/web and is dormant on Android until Auto connects.
 ## KotlinAudio (vendored)
 
 The Kotlin player core lives under
-`android/src/main/java/com/anojht/kotlinaudio/` as vendored source —
+`android/src/main/java/com/homerstreetlabs/kotlinaudio/` as vendored source —
 no external Maven dependency, no separate publish step. Edit in place.

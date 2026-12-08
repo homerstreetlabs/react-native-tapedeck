@@ -1,7 +1,7 @@
 # Android Auto integration
 
 This page covers the **D1a foundation** for Android Auto in
-`react-native-audio-player`. Polish (distraction-guideline compliance,
+`react-native-tapedeck`. Polish (distraction-guideline compliance,
 custom actions, error states) and Google Auto **certification** are
 intentionally out of scope here — see the per-feature notes at the bottom.
 
@@ -13,7 +13,7 @@ intentionally out of scope here — see the per-feature notes at the bottom.
 ## What this PR ships
 
 - A `MediaBrowserServiceCompat` named
-  `com.anojht.audioplayer.auto.RNAudioPlayerBrowserService`
+  `com.homerstreetlabs.tapedeck.auto.RNTapedeckBrowserService`
   registered with the
   `android.media.browse.MediaBrowserService` intent filter.
 - A JS-side browse-tree API:
@@ -32,11 +32,11 @@ intentionally out of scope here — see the per-feature notes at the bottom.
 The library ships its own `<service>` and `<meta-data>` entries via
 manifest-merging, so for the common case you only need to:
 
-1. Add `react-native-audio-player` to your app as usual.
+1. Add `react-native-tapedeck` to your app as usual.
 2. Set up your browse tree as soon as the player is initialized:
 
    ```ts
-   import TrackPlayer from 'react-native-audio-player';
+   import TrackPlayer from 'react-native-tapedeck';
 
    await TrackPlayer.setupPlayer();
    await TrackPlayer.setBrowseTree('root', async (parentId) => {
@@ -71,7 +71,7 @@ merging to inject the media app metadata, you can declare the
 
 ```xml
 <service
-    android:name="com.anojht.audioplayer.auto.RNAudioPlayerBrowserService"
+    android:name="com.homerstreetlabs.tapedeck.auto.RNTapedeckBrowserService"
     android:exported="true">
   <intent-filter>
     <action android:name="android.media.browse.MediaBrowserService" />
@@ -182,7 +182,7 @@ JS, add this to the `<application>` element of your app's
 
 ```xml
 <meta-data
-    android:name="com.anojht.audioplayer.AUTO_START_JS"
+    android:name="com.homerstreetlabs.tapedeck.AUTO_START_JS"
     android:value="true" />
 ```
 
@@ -232,9 +232,9 @@ TrackPlayer.addEventListener(Event.BrowseRefreshRequested, async () => {
 ```
 
 The library's manifest declares the `android.media.browse.MediaBrowserService`
-action on both `RNAudioPlayerBrowserService` and the playback service
+action on both `RNTapedeckBrowserService` and the playback service
 `MusicService`. Browse requests, persistence and this event are handled by
-`RNAudioPlayerBrowserService` only.
+`RNTapedeckBrowserService` only.
 
 ## List and grid layouts
 

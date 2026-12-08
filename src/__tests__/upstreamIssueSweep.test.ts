@@ -119,7 +119,7 @@ describe('native branches (source-level pins)', () => {
     // forwarding player, which delegates to JS and never reaches
     // MusicService.play() where the live-edge branch lives.
     const kt = repoFile(
-      'android/src/main/java/com/anojht/kotlinaudio/players/BaseAudioPlayer.kt'
+      'android/src/main/java/com/homerstreetlabs/kotlinaudio/players/BaseAudioPlayer.kt'
     );
     const fwd = kt.match(
       /inner class InnerForwardingPlayer[\s\S]*?override fun play\(\)[\s\S]*?\n {8}\}/m
@@ -138,7 +138,7 @@ describe('native branches (source-level pins)', () => {
 
   it('Android propagates liveResumeBehavior to the forwarding player', () => {
     const svc = repoFile(
-      'android/src/main/java/com/anojht/audioplayer/service/MusicService.kt'
+      'android/src/main/java/com/homerstreetlabs/tapedeck/service/MusicService.kt'
     );
     expect(svc).toMatch(/player\.resumeLiveAtEdge = resumeLiveAtEdge/);
   });

@@ -15,12 +15,12 @@
           Cast (Chromecast) integration — feature C2.
           Wires the Cast framework to the OptionsProvider shipped by the
           library. Only active when the example is built with
-          `-Preact_native_audio_player_enable_cast=true`. Apps with custom
+          `-Preact_native_tapedeck_enable_cast=true`. Apps with custom
           Cast options should swap this for their own provider.
         -->
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
-            android:value="com.anojht.audioplayer.cast.CastOptionsProviderImpl" />
+            android:value="com.homerstreetlabs.tapedeck.cast.CastOptionsProviderImpl" />
 
         <activity
             android:name=".MainActivity"

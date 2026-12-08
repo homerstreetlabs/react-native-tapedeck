@@ -1,9 +1,5 @@
 import { DevSettings, TurboModuleRegistry } from 'react-native';
-import TrackPlayer, {
-  Event,
-  RepeatMode,
-  State,
-} from '@anojht/react-native-audio-player';
+import TrackPlayer, { Event, RepeatMode, State } from 'react-native-tapedeck';
 
 // @ts-expect-error – sure we can import this
 import localTrack from '../assets/resources/pure.m4a';

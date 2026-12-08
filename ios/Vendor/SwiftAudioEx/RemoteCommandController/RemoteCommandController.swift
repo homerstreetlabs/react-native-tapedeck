@@ -21,11 +21,11 @@ public class RemoteCommandController {
     var commandTargetPointers: [String: Any] = [:]
     private var enabledCommands: [RemoteCommand] = []
 
-    /// [react-native-audio-player] The controller that most recently
+    /// [react-native-tapedeck] The controller that most recently
     /// enabled commands on the shared command center. Main queue only.
     private static weak var commandOwner: RemoteCommandController?
 
-    /// [react-native-audio-player] Set while `removeAllTargets()` runs for
+    /// [react-native-tapedeck] Set while `removeAllTargets()` runs for
     /// a controller that no longer owns the command center: its targets
     /// are removed, but the enabled state belongs to the newer owner.
     private var keepsEnabledState = false
@@ -61,7 +61,7 @@ public class RemoteCommandController {
         commands.forEach { self.disable(command: $0) }
     }
     
-    /// [react-native-audio-player] Removes all targets this controller
+    /// [react-native-tapedeck] Removes all targets this controller
     /// registered and disables the commands it enabled.
     ///
     /// `MPRemoteCommandCenter.shared()` is process-wide and outlives the
@@ -104,7 +104,7 @@ public class RemoteCommandController {
         removeOwnTarget(id: command.id, from: remoteCommand)
     }
 
-    /// [react-native-audio-player] Removes only the target this controller
+    /// [react-native-tapedeck] Removes only the target this controller
     /// added for `id`.
     ///
     /// `removeTarget(nil)` removes *every* target on the command, which

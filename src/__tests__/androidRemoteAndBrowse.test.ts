@@ -11,16 +11,15 @@ import * as path from 'path';
 const repoFile = (...parts: string[]) =>
   fs.readFileSync(path.join(__dirname, '..', '..', ...parts), 'utf8');
 
-const ANDROID = 'android/src/main/java/com/anojht';
-const serviceKt = () =>
-  repoFile(ANDROID, 'audioplayer/service/MusicService.kt');
-const moduleKt = () => repoFile(ANDROID, 'audioplayer/module/MusicModule.kt');
+const ANDROID = 'android/src/main/java/com/homerstreetlabs';
+const serviceKt = () => repoFile(ANDROID, 'tapedeck/service/MusicService.kt');
+const moduleKt = () => repoFile(ANDROID, 'tapedeck/module/MusicModule.kt');
 const listenersKt = () =>
-  repoFile(ANDROID, 'audioplayer/service/JsRemoteListeners.kt');
-const storeKt = () => repoFile(ANDROID, 'audioplayer/auto/BrowseStore.kt');
-const extrasKt = () => repoFile(ANDROID, 'audioplayer/auto/BrowseExtras.kt');
+  repoFile(ANDROID, 'tapedeck/service/JsRemoteListeners.kt');
+const storeKt = () => repoFile(ANDROID, 'tapedeck/auto/BrowseStore.kt');
+const extrasKt = () => repoFile(ANDROID, 'tapedeck/auto/BrowseExtras.kt');
 const browserKt = () =>
-  repoFile(ANDROID, 'audioplayer/auto/RNAudioPlayerBrowserService.kt');
+  repoFile(ANDROID, 'tapedeck/auto/RNTapedeckBrowserService.kt');
 
 /** Body of `fun <name>(` up to the end of the member. */
 const kotlinFn = (src: string, name: string): string => {
@@ -197,7 +196,7 @@ describe('Android listener wake lock', () => {
   it('holds a dedicated, capped wake lock while a listener is pending', () => {
     const module = moduleKt();
     expect(module).toMatch(
-      /LISTENER_WAKE_LOCK_TAG = "com\.anojht\.audioplayer:listener"/
+      /LISTENER_WAKE_LOCK_TAG = "com\.homerstreetlabs\.tapedeck:listener"/
     );
     expect(module).toMatch(/LISTENER_WAKE_LOCK_TIMEOUT_MS = 5_000L/);
     expect(module).toMatch(/setReferenceCounted\(false\)/);
@@ -408,7 +407,7 @@ describe('Android Auto publishCount', () => {
 
 describe('Android queue and metadata fixes', () => {
   it('a partial metadata update keeps the fields it leaves out', () => {
-    const src = repoFile(ANDROID, 'audioplayer/model/TrackMetadata.kt');
+    const src = repoFile(ANDROID, 'tapedeck/model/TrackMetadata.kt');
     for (const key of ['title', 'artist', 'album', 'artwork', 'duration']) {
       expect(src).toContain(`bundle.containsKey("${key}")`);
     }
@@ -418,7 +417,7 @@ describe('Android queue and metadata fixes', () => {
   });
 
   it('a track without artwork has no artwork URI', () => {
-    expect(repoFile(ANDROID, 'audioplayer/model/Track.kt')).toContain(
+    expect(repoFile(ANDROID, 'tapedeck/model/Track.kt')).toContain(
       'artwork = artwork?.toString()'
     );
     const item = repoFile(ANDROID, 'kotlinaudio/models/AudioItem.kt');
@@ -447,7 +446,7 @@ describe('Android queue and metadata fixes', () => {
 
 describe('Android cache directories', () => {
   it('clearCache() also deletes custom directories from earlier launches', () => {
-    const src = repoFile(ANDROID, 'audioplayer/cache/AudioCacheManager.kt');
+    const src = repoFile(ANDROID, 'tapedeck/cache/AudioCacheManager.kt');
     const fn = kotlinFn(src, 'clear');
     expect(fn).toMatch(/configuredDirectories\(appContext\)/);
     expect(fn).toMatch(/SimpleCache\.delete\(/);

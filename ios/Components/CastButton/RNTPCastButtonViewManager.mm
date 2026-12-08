@@ -3,7 +3,7 @@
 // Wraps `GCKUICastButton` for React Native. Exposes `tintColor` (UIColor)
 // and `size` (points) props matching the Android view manager's surface.
 //
-// Modified 2026-05-09 for react-native-audio-player: gate behind
+// Modified 2026-05-09 for react-native-tapedeck: gate behind
 // `!RCT_NEW_ARCH_ENABLED` so the Fabric `RCTViewComponentView`
 // subclass at `RNTPCastButtonComponentView` owns the component name
 // on the new architecture (A.1.b).

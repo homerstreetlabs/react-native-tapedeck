@@ -1,9 +1,5 @@
 import { TurboModuleRegistry } from 'react-native';
-import TrackPlayer, {
-  Capability,
-  Event,
-  State,
-} from '@anojht/react-native-audio-player';
+import TrackPlayer, { Capability, Event, State } from 'react-native-tapedeck';
 
 // @ts-expect-error – sure we can import this
 import localArtwork from '../assets/resources/artwork.jpg';
@@ -684,7 +680,7 @@ async function pauseNow(t: ScenarioContext) {
 // handlers start playback, as an app's would. The session drops a play
 // from an untrusted controller, so the probe must be an enabled
 // notification listener:
-// `adb shell cmd notification allow_listener com.anojht.probe/com.anojht.probe.Probe`.
+// `adb shell cmd notification allow_listener com.homerstreetlabs.probe/com.homerstreetlabs.probe.Probe`.
 const autoPrepare: Scenario = async (t) => {
   await t.step('setup', () => TrackPlayer.setupPlayer({}));
   await t.step('setBrowseTree', () =>

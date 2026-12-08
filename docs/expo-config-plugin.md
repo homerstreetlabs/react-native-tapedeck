@@ -1,6 +1,6 @@
 # Expo Config Plugin
 
-`react-native-audio-player` ships an Expo config plugin so projects using
+`react-native-tapedeck` ships an Expo config plugin so projects using
 **Expo SDK 55** (or any RN app that runs `expo prebuild`) can wire up the
 required native configuration without editing `Info.plist`,
 `AndroidManifest.xml`, or `gradle.properties` by hand.
@@ -13,7 +13,7 @@ required native configuration without editing `Info.plist`,
   "expo": {
     "plugins": [
       [
-        "react-native-audio-player",
+        "react-native-tapedeck",
         {
           "iosBackgroundAudio": true,
           "carPlay": false,
@@ -33,7 +33,7 @@ npx expo prebuild --clean
 ```
 
 Defaults are conservative — background audio is on, the optional
-features (CarPlay, Cast) are off — so passing `["react-native-audio-player"]`
+features (CarPlay, Cast) are off — so passing `["react-native-tapedeck"]`
 without options is also valid.
 
 ## Options
@@ -51,13 +51,13 @@ without options is also valid.
 {
   "carPlay": {
     "sceneClassName": "CPTemplateApplicationScene",
-    "sceneConfigurationName": "RNAudioPlayerCarPlayScene",
+    "sceneConfigurationName": "RNTapedeckCarPlayScene",
     "sceneDelegateClassName": "MyAppCarPlaySceneDelegate"
   }
 }
 ```
 
-- `sceneDelegateClassName` defaults to `RNAudioPlayerCarPlaySceneDelegate`,
+- `sceneDelegateClassName` defaults to `RNTapedeckCarPlaySceneDelegate`,
   the class shipped by the bare-RN example app. **Production apps will
   almost always want to provide their own delegate** so they control the
   template tree, search, and Now Playing handling.
@@ -72,7 +72,7 @@ without options is also valid.
 | `autoStartJs` | `boolean` | `false` | Lets CarPlay start the app's JS when it launches the app. Appends `audioPlayerStartJavaScriptForCarPlay` to `AppDelegate.swift` and overrides `scene(_:willConnectTo:options:)` in `SceneDelegate.swift` to show the window React Native was started in. Applies to projects whose `SceneDelegate` subclasses `ExpoAppSceneDelegate` (Expo SDK 58 and later) and does nothing otherwise. See [docs/integration/carplay.md](./integration/carplay.md#starting-js-when-carplay-launches-the-app-opt-in). |
 
 ```json
-["react-native-audio-player", { "carPlay": { "autoStartJs": true } }]
+["react-native-tapedeck", { "carPlay": { "autoStartJs": true } }]
 ```
 
 ### Cast
@@ -86,18 +86,18 @@ without options is also valid.
 ```
 
 If you omit `optionsProviderClassName` the plugin points at the bundled
-`com.anojht.audioplayer.cast.CastOptionsProviderImpl`. Production
+`com.homerstreetlabs.tapedeck.cast.CastOptionsProviderImpl`. Production
 apps usually need a custom provider so they can set the receiver app id
 and supported media types.
 
-The plugin also adds `react_native_audio_player_enable_cast=true` to
+The plugin also adds `react_native_tapedeck_enable_cast=true` to
 `gradle.properties`, which the library's `build.gradle` reads to compile
 in the Cast SDK glue code. Without that flag the Cast calls are no-ops.
 
 ### Android Auto
 
 Most apps don't need to override anything here — the library's own
-`AndroidManifest.xml` already declares `RNAudioPlayerBrowserService` and
+`AndroidManifest.xml` already declares `RNTapedeckBrowserService` and
 `automotive_app_desc`, and manifest-merging brings them into the host
 app. The plugin just makes sure the host app's main `<application>` also
 carries the `com.google.android.gms.car.application` metadata (some
@@ -112,10 +112,10 @@ integration and don't want the library's metadata to "win".
 | Prop                        | Type      | Default                 | What it does |
 | --------------------------- | --------- | ----------------------- | ------------ |
 | `automotiveAppDescResource` | `string`  | `'automotive_app_desc'` | Name of the automotive description XML resource. |
-| `autoStartJs`               | `boolean` | `false`                 | Adds `<meta-data android:name="com.anojht.audioplayer.AUTO_START_JS" android:value="true" />`. When Android Auto starts browsing after the app process was killed, the library binds its playback service and runs the headless task registered with `registerPlaybackService`, so your code can call `setupPlayer()` and `setBrowseTree()`. See [docs/integration/android-auto.md](./integration/android-auto.md#starting-js-on-a-cold-start-opt-in). |
+| `autoStartJs`               | `boolean` | `false`                 | Adds `<meta-data android:name="com.homerstreetlabs.tapedeck.AUTO_START_JS" android:value="true" />`. When Android Auto starts browsing after the app process was killed, the library binds its playback service and runs the headless task registered with `registerPlaybackService`, so your code can call `setupPlayer()` and `setBrowseTree()`. See [docs/integration/android-auto.md](./integration/android-auto.md#starting-js-on-a-cold-start-opt-in). |
 
 ```json
-["react-native-audio-player", { "androidAuto": { "autoStartJs": true } }]
+["react-native-tapedeck", { "androidAuto": { "autoStartJs": true } }]
 ```
 
 ## How the plugin discovers the package

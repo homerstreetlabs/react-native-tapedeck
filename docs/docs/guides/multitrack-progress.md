@@ -6,7 +6,7 @@ sidebar_position: 4
 
 If you're building an app that allows the playback of more than one Track you'll
 probably also want to keep track of and display the users progress for each of
-those tracks. **RNTP does not handle this for you**, but offers everything you
+those tracks. **react-native-tapedeck does not handle this for you**, but offers everything you
 need in order to build it yourself.
 
 ## The Wrong Way
@@ -24,13 +24,13 @@ or when the player is in the background), you won't get any progress updates.
 
 ## The Right Way
 
-You're responsible for storing your progress on each track outside of RNTP, and
+You're responsible for storing your progress on each track outside of react-native-tapedeck, and
 then using that progress when displaying things to your users. At a high-level,
 what you need to do is store a record somewhere that associates a progress with
 a unique track. Let's say we want to store a record that has a `track.id` and a
 `track.progress`. Then what we want to do is _periodically_ update this record
 while a given track is playing. Finally, when you want to display or otherwise
-use your progress you should _read_ from the stored record (not from RNTP). See
+use your progress you should _read_ from the stored record (not from react-native-tapedeck). See
 the example below where we're going to use
 [zustand](https://www.npmjs.com/package/zustand). Zustand will allow us to store
 (and with some additional configuration, persist) our track progress AND it
@@ -38,7 +38,7 @@ gives us a nice way to dynamically update our progress displays in
 realtime/reactively.
 
 Please note, that the below solution assumes that you're adding an `id` property
-to your `Track` object before you add it to RNTP, as RNTP does not add `id`'s
+to your `Track` object before you add it to react-native-tapedeck, as react-native-tapedeck does not add `id`'s
 to your tracks by default, nor does it require them.
 
 #### 1. Setup Zustand

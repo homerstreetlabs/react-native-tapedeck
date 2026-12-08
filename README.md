@@ -1,4 +1,4 @@
-# react-native-audio-player
+# react-native-tapedeck
 
 > **Fork notice.** This is an Apache-2.0 fork of [`react-native-track-player`](https://github.com/doublesymmetry/react-native-track-player) by [Double Symmetry](https://github.com/doublesymmetry), taken at commit [`602d5459`](https://github.com/doublesymmetry/react-native-track-player/commit/602d5459ec65b46c5f386e564432af7288e38678), the last commit under the Apache-2.0 license. It is not affiliated with or endorsed by Double Symmetry. See [Credits](#credits), [`NOTICE`](./NOTICE) and [`LICENSE`](./LICENSE).
 
@@ -11,9 +11,9 @@ A fully-fledged audio module for React Native music, podcast, and live-stream ap
 ## Installation
 
 ```sh
-yarn add react-native-audio-player
+yarn add react-native-tapedeck
 # or
-npm install react-native-audio-player
+npm install react-native-tapedeck
 ```
 
 ### Expo (managed / prebuild)
@@ -25,7 +25,7 @@ Add the bundled config plugin to your `app.json` / `app.config.js`:
   "expo": {
     "plugins": [
       [
-        "react-native-audio-player",
+        "react-native-tapedeck",
         {
           "iosBackgroundAudio": true,
           "carPlay": false,
@@ -51,7 +51,7 @@ import TrackPlayer, {
   Capability,
   useActiveMediaItem,
   useProgress,
-} from 'react-native-audio-player';
+} from 'react-native-tapedeck';
 
 await TrackPlayer.setupPlayer();
 await TrackPlayer.updateOptions({
@@ -111,7 +111,7 @@ The library has been rewritten and modernised on top of the upstream alpha. New 
 | Google Cast (Chromecast) opt-in subspec | API reference (`castGetState` / `castGetDevices` / `castConnect` / `castDisconnect`, `<CastButton/>`) |
 | AirPlay route picker component | API reference (`<AirPlayRoutePicker/>`) |
 | Bridgeless / new-architecture native fabric components | — |
-| Expo config plugin (`react-native-audio-player` in `plugins`) | [`docs/expo-config-plugin.md`](./docs/expo-config-plugin.md) |
+| Expo config plugin (`react-native-tapedeck` in `plugins`) | [`docs/expo-config-plugin.md`](./docs/expo-config-plugin.md) |
 
 ## Features
 

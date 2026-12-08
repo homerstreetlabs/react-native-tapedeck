@@ -1,20 +1,16 @@
-// Root react-native.config.js — tells the RN CLI autolinking how to
-// resolve this scoped npm package to its unscoped podspec.
-//
-// Without this, the CLI auto-discovers @anojht/react-native-audio-player
-// from codegenConfig in package.json and passes the scoped name to
-// CocoaPods, which splits on '/' and fails with "No podspec found
-// for @anojht". This config maps the pod name to the actual podspec.
+// Tells React Native CLI autolinking which podspec and which Android
+// package class belong to this library.
 module.exports = {
   dependency: {
     platforms: {
       ios: {
-        podName: 'react-native-audio-player',
-        podspecPath: __dirname + '/react-native-audio-player.podspec',
+        podName: 'react-native-tapedeck',
+        podspecPath: __dirname + '/react-native-tapedeck.podspec',
       },
       android: {
         sourceDir: 'android',
-        packageImportPath: 'import com.anojht.audioplayer.TrackPlayerPackage;',
+        packageImportPath:
+          'import com.homerstreetlabs.tapedeck.TrackPlayerPackage;',
         packageInstance: 'new TrackPlayerPackage()',
       },
     },

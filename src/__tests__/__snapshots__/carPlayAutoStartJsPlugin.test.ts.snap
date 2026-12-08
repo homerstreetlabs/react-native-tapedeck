@@ -11,9 +11,9 @@ class AppDelegate: ExpoAppDelegate {
   var reactNativeFactory: RCTReactNativeFactory?
 }
 
-// @generated react-native-audio-player carPlay.autoStartJs
+// @generated react-native-tapedeck carPlay.autoStartJs
 extension AppDelegate {
-  /// Called by react-native-audio-player when CarPlay launched the app, so no
+  /// Called by react-native-tapedeck when CarPlay launched the app, so no
   /// window scene has started React Native. Starts it in a window without a
   /// scene, which SceneDelegate shows once the app is opened on the phone.
   @objc func audioPlayerStartJavaScriptForCarPlay() {
@@ -36,7 +36,7 @@ exports[`carPlay.autoStartJs generated Swift overrides scene(_:willConnectTo:opt
 
 @objc(SceneDelegate)
 class SceneDelegate: ExpoAppSceneDelegate {
-  // @generated react-native-audio-player carPlay.autoStartJs
+  // @generated react-native-tapedeck carPlay.autoStartJs
   /// The window React Native was started in when CarPlay launched the app.
   static var windowStartedForCarPlay: UIWindow?
 

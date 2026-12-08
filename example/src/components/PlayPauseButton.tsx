@@ -1,3 +1,4 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 import React from 'react';
 import {
   ActivityIndicator,
@@ -5,7 +6,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
-import TrackPlayer, { useIsPlaying } from '@anojht/react-native-audio-player';
+import TrackPlayer, { useIsPlaying } from 'react-native-tapedeck';
 import Icon from '@react-native-vector-icons/fontawesome6';
 
 export const PlayPauseButton: React.FC = () => {

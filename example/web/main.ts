@@ -1,8 +1,4 @@
-import TrackPlayer, {
-  Event,
-  RepeatMode,
-  State,
-} from '@anojht/react-native-audio-player';
+import TrackPlayer, { Event, RepeatMode, State } from 'react-native-tapedeck';
 
 import {
   fetchScenario,

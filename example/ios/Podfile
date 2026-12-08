@@ -1,3 +1,4 @@
+# Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 ENV['RCT_NEW_ARCH_ENABLED'] = '1'
 
 # Resolve react_native_pods.rb with node to allow for hoisting
@@ -35,7 +36,7 @@ target 'TrackPlayerExample' do
   # enable guest mode, also add `NSBluetoothAlwaysUsageDescription` and
   # `NSBluetoothPeripheralUsageDescription` to Info.plist.
   # ---------------------------------------------------------------------------
-  pod 'react-native-audio-player/Cast', :path => '../..'
+  pod 'react-native-tapedeck/Cast', :path => '../..'
 
   post_install do |installer|
     # https://github.com/facebook/react-native/blob/main/packages/react-native/scripts/react_native_pods.rb#L197-L202

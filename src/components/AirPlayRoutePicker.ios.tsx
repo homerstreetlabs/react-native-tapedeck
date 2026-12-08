@@ -1,9 +1,9 @@
-// Modified 2026-05-09 for react-native-audio-player: switch from
+// Modified 2026-05-09 for react-native-tapedeck: switch from
 // `requireNativeComponent` (Paper) to `codegenNativeComponent` (Fabric)
 // for the iOS `<AirPlayRoutePicker/>` view (A.1.b). The native side
 // registers an `RCTViewComponentView` subclass under new arch and keeps
 // the legacy `RCTViewManager` subclass for old-arch fallback; the two
-// share the component name `RNAudioPlayerAirPlayRoutePicker` so this JS
+// share the component name `RNTapedeckAirPlayRoutePicker` so this JS
 // shim works on both architectures.
 import { type FC } from 'react';
 

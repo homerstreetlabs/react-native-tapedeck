@@ -9,7 +9,7 @@ export type AndroidCastProps = {
   /**
    * Fully-qualified class name of your `CastOptionsProvider`
    * implementation. Defaults to the impl bundled with this library:
-   * `com.anojht.audioplayer.cast.CastOptionsProviderImpl`.
+   * `com.homerstreetlabs.tapedeck.cast.CastOptionsProviderImpl`.
    * Most production apps will want to ship their own provider so they
    * can customise the receiver app id, supported media types, etc.
    */
@@ -18,7 +18,7 @@ export type AndroidCastProps = {
 
 const META =
   'com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME';
-const GRADLE_PROP = 'react_native_audio_player_enable_cast';
+const GRADLE_PROP = 'react_native_tapedeck_enable_cast';
 
 export const withAndroidCast: ConfigPlugin<AndroidCastProps> = (
   config,
@@ -26,7 +26,7 @@ export const withAndroidCast: ConfigPlugin<AndroidCastProps> = (
 ) => {
   const optionsProviderClassName =
     props.optionsProviderClassName ??
-    'com.anojht.audioplayer.cast.CastOptionsProviderImpl';
+    'com.homerstreetlabs.tapedeck.cast.CastOptionsProviderImpl';
 
   config = withAndroidManifest(config, (cfg) => {
     const app = AndroidConfig.Manifest.getMainApplicationOrThrow(

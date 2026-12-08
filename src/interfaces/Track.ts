@@ -1,3 +1,4 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 import type { PitchAlgorithm, TrackType } from '../constants';
 import type { JsonObject } from './Json';
 import type { ResourceObject } from './ResourceObject';

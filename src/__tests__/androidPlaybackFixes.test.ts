@@ -11,10 +11,9 @@ import * as path from 'path';
 const repoFile = (...parts: string[]) =>
   fs.readFileSync(path.join(__dirname, '..', '..', ...parts), 'utf8');
 
-const ANDROID = 'android/src/main/java/com/anojht';
-const moduleKt = () => repoFile(ANDROID, 'audioplayer/module/MusicModule.kt');
-const serviceKt = () =>
-  repoFile(ANDROID, 'audioplayer/service/MusicService.kt');
+const ANDROID = 'android/src/main/java/com/homerstreetlabs';
+const moduleKt = () => repoFile(ANDROID, 'tapedeck/module/MusicModule.kt');
+const serviceKt = () => repoFile(ANDROID, 'tapedeck/service/MusicService.kt');
 
 /** Body of `override fun <name>(` up to the next top-level member. */
 const kotlinFn = (src: string, name: string): string => {
@@ -262,7 +261,7 @@ describe('Android calls made while setupPlayer binds', () => {
 });
 
 describe('Android Windows-1252 repair for stream metadata', () => {
-  const cp1252Kt = () => repoFile(ANDROID, 'audioplayer/utils/Cp1252.kt');
+  const cp1252Kt = () => repoFile(ANDROID, 'tapedeck/utils/Cp1252.kt');
 
   // Windows-1252 for bytes 0x80–0x9F; null = undefined byte, left as is.
   const EXPECTED: (string | null)[] = [
@@ -354,7 +353,7 @@ describe('Android Windows-1252 repair for stream metadata', () => {
   });
 
   it('is applied wherever ICY and stream titles reach JS', () => {
-    const adapter = repoFile(ANDROID, 'audioplayer/model/MetadataAdapter.kt');
+    const adapter = repoFile(ANDROID, 'tapedeck/model/MetadataAdapter.kt');
     expect(adapter).toMatch(/Cp1252\.repair\(entry\.name\)/);
     expect(adapter).toMatch(/Cp1252\.repair\(entry\.title\)/);
     expect(adapter).toMatch(/Cp1252\.repair\(entry\.url\)/);
@@ -365,7 +364,7 @@ describe('Android Windows-1252 repair for stream metadata', () => {
       /metadata\.artist\?\.let \{ putString\("artist", Cp1252\.repair\(/
     );
 
-    const playback = repoFile(ANDROID, 'audioplayer/model/PlaybackMetadata.kt');
+    const playback = repoFile(ANDROID, 'tapedeck/model/PlaybackMetadata.kt');
     const icy = playback.match(
       /is IcyInfo -> \{[\s\S]*?return PlaybackMetadata/
     );
@@ -425,7 +424,7 @@ describe('Android live position never runs backwards', () => {
 
 describe('Android clearCache() without a configured cache', () => {
   const cacheKt = () =>
-    repoFile(ANDROID, 'audioplayer/cache/AudioCacheManager.kt');
+    repoFile(ANDROID, 'tapedeck/cache/AudioCacheManager.kt');
 
   it('deletes the on-disk cache instead of returning early', () => {
     const fn = cacheKt().match(/fun clear\(context: Context\)[\s\S]*?\n {4}\}/);
@@ -450,7 +449,7 @@ describe('Android clearCache() without a configured cache', () => {
 
 describe('Android prefetch()', () => {
   const cacheKt = () =>
-    repoFile(ANDROID, 'audioplayer/cache/AudioCacheManager.kt');
+    repoFile(ANDROID, 'tapedeck/cache/AudioCacheManager.kt');
   const prefetchFn = () => {
     const fn = cacheKt().match(
       /fun prefetch\(url: String, cacheKey: String\)[\s\S]*?\n {4}\}/

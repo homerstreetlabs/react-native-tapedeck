@@ -24,10 +24,9 @@ const result = await Bun.build({
         build.onResolve({ filter: /^react-native$/ }, () => ({
           path: join(web, 'react-native.ts'),
         }));
-        build.onResolve(
-          { filter: /^@anojht\/react-native-audio-player$/ },
-          () => ({ path: join(web, 'library.ts') })
-        );
+        build.onResolve({ filter: /^react-native-tapedeck$/ }, () => ({
+          path: join(web, 'library.ts'),
+        }));
         // Prefer `.web.ts` modules, as a web bundler would.
         build.onResolve({ filter: /^\.\.?\// }, (args) => {
           const base = resolve(dirname(args.importer), args.path);

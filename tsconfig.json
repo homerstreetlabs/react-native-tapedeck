@@ -2,7 +2,7 @@
   "compilerOptions": {
     "rootDir": ".",
     "paths": {
-      "@anojht/react-native-audio-player": ["./src/index"]
+      "react-native-tapedeck": ["./src/index"]
     },
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,

@@ -9,7 +9,7 @@ import { withNetworkPermissions } from './withNetworkPermissions';
 
 const pkg = require('../../package.json') as { name: string; version: string };
 
-export type RNAudioPlayerPluginProps = {
+export type RNTapedeckPluginProps = {
   /**
    * Add `audio` to iOS `UIBackgroundModes` so playback continues when the
    * app is backgrounded or the screen is locked. Defaults to `true` —
@@ -19,7 +19,7 @@ export type RNAudioPlayerPluginProps = {
 
   /**
    * Wire CarPlay scene support on iOS. Pass `true` for sensible defaults
-   * (delegate class `RNAudioPlayerCarPlaySceneDelegate`), or an object to
+   * (delegate class `RNTapedeckCarPlaySceneDelegate`), or an object to
    * override the scene class/configuration/delegate names. Set `false`
    * (default) to leave the Info.plist untouched.
    *
@@ -33,7 +33,7 @@ export type RNAudioPlayerPluginProps = {
    * Add the Google Cast `OPTIONS_PROVIDER_CLASS_NAME` meta-data to
    * `AndroidManifest.xml` and enable the Cast Gradle property. Pass an
    * object to point at a custom `CastOptionsProvider` (advanced); pass
-   * `true` to use the bundled `com.anojht.audioplayer.cast.CastOptionsProviderImpl`.
+   * `true` to use the bundled `com.homerstreetlabs.tapedeck.cast.CastOptionsProviderImpl`.
    * Defaults to `false` so apps don't pay the Cast SDK cost unless they
    * opt in.
    */
@@ -49,11 +49,11 @@ export type RNAudioPlayerPluginProps = {
   androidAuto?: boolean | AndroidAutoProps;
 };
 
-const withRNAudioPlayer: ConfigPlugin<RNAudioPlayerPluginProps | void> = (
+const withRNTapedeck: ConfigPlugin<RNTapedeckPluginProps | void> = (
   config,
   props
 ) => {
-  const opts: RNAudioPlayerPluginProps = props ?? {};
+  const opts: RNTapedeckPluginProps = props ?? {};
 
   if (opts.iosBackgroundAudio !== false) {
     config = withBackgroundAudio(config);
@@ -91,4 +91,4 @@ const withRNAudioPlayer: ConfigPlugin<RNAudioPlayerPluginProps | void> = (
   return config;
 };
 
-export default createRunOncePlugin(withRNAudioPlayer, pkg.name, pkg.version);
+export default createRunOncePlugin(withRNTapedeck, pkg.name, pkg.version);

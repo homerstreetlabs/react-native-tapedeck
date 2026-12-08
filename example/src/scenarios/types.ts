@@ -1,7 +1,4 @@
-import type {
-  Event,
-  EventPayloadByEvent,
-} from '@anojht/react-native-audio-player';
+import type { Event, EventPayloadByEvent } from 'react-native-tapedeck';
 
 export type ScenarioPlatform = 'ios' | 'android' | 'web';
 

@@ -1,7 +1,8 @@
+// Modified by Homer Street Labs Inc. from the react-native-track-player original. See NOTICE.
 import Slider from '@react-native-community/slider';
 import React from 'react';
 import { Dimensions, StyleSheet, Text, View } from 'react-native';
-import TrackPlayer, { useProgress } from '@anojht/react-native-audio-player';
+import TrackPlayer, { useProgress } from 'react-native-tapedeck';
 import { Spacer } from './Spacer';
 
 export const Progress: React.FC<{ live?: boolean }> = ({ live }) => {
