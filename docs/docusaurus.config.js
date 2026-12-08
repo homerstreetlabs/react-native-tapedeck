@@ -14,7 +14,6 @@ const config = {
   baseUrl: '/react-native-tapedeck/',
   onBrokenLinks: 'throw',
   onBrokenMarkdownLinks: 'warn',
-  favicon: 'img/logo.png',
   organizationName: 'homerstreetlabs',
   projectName: 'react-native-tapedeck',
   deploymentBranch: 'main',
@@ -42,10 +41,6 @@ const config = {
     ({
       navbar: {
         title: 'react-native-tapedeck',
-        logo: {
-          alt: 'react-native-tapedeck logo',
-          src: 'img/logo.svg',
-        },
         items: [
           {
             type: 'doc',

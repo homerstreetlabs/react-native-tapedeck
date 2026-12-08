@@ -24,32 +24,35 @@ import TrackPlayer, {
 
 // ─── Sample tracks ───────────────────────────────────────────────
 
+const SAMPLES =
+  'https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example';
+
 const TRACKS = [
   {
-    mediaId: 'soundhelix-1',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
-    title: 'Soundhelix Song 1',
-    artist: 'T. Schurger',
-    artwork: 'https://picsum.photos/seed/audio1/512',
-    duration: 373,
+    mediaId: 'monster-parade',
+    url: `${SAMPLES}/monster-parade.mp3`,
+    title: 'Monster Parade',
+    artist: 'Loyalty Freak Music',
+    artwork: `${SAMPLES}/monster-parade.jpg`,
+    duration: 110,
     extras: { genre: 'Electronic', bpm: 128 },
   },
   {
-    mediaId: 'soundhelix-2',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3',
-    title: 'Soundhelix Song 2',
-    artist: 'T. Schurger',
-    artwork: 'https://picsum.photos/seed/audio2/512',
-    duration: 401,
+    mediaId: 'sweet-sun',
+    url: `${SAMPLES}/sweet-sun.mp3`,
+    title: 'Sweet Sun',
+    artist: 'Loyalty Freak Music',
+    artwork: `${SAMPLES}/sweet-sun.jpg`,
+    duration: 119,
     extras: { genre: 'Electronic', bpm: 120 },
   },
   {
-    mediaId: 'soundhelix-3',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3',
-    title: 'Soundhelix Song 3',
-    artist: 'T. Schurger',
-    artwork: 'https://picsum.photos/seed/audio3/512',
-    duration: 315,
+    mediaId: 'merfolk-music-box',
+    url: `${SAMPLES}/merfolk-music-box.mp3`,
+    title: 'Merfolk Music Box',
+    artist: 'Komiku',
+    artwork: `${SAMPLES}/merfolk-music-box.jpg`,
+    duration: 63,
     extras: { genre: 'Electronic', bpm: 135 },
   },
 ];
@@ -197,8 +200,7 @@ function ProgressBar() {
           style={[
             s.progressFill,
             {
-              width:
-                duration > 0 ? `${(position / duration) * 100}%` : '0%',
+              width: duration > 0 ? `${(position / duration) * 100}%` : '0%',
             },
           ]}
         />
@@ -320,10 +322,7 @@ function QueueView() {
     refresh();
   }, [refresh]);
 
-  useTrackPlayerEvents(
-    [Event.PlaybackActiveTrackChanged],
-    () => refresh()
-  );
+  useTrackPlayerEvents([Event.PlaybackActiveTrackChanged], () => refresh());
 
   return (
     <View>
@@ -422,9 +421,7 @@ function SleepTimerDemo() {
   return (
     <View>
       {remaining !== null && (
-        <Text style={s.meta}>
-          Remaining: {Math.ceil(remaining / 1000)}s
-        </Text>
+        <Text style={s.meta}>Remaining: {Math.ceil(remaining / 1000)}s</Text>
       )}
       <View style={[s.row, { flexWrap: 'wrap' }]}>
         <Button
@@ -451,9 +448,7 @@ function SleepTimerDemo() {
         />
         <Button
           title="End of Track"
-          onPress={() =>
-            TrackPlayer.setSleepTimer({ type: 'endOfTrack' })
-          }
+          onPress={() => TrackPlayer.setSleepTimer({ type: 'endOfTrack' })}
         />
         <Button
           title="Cancel"
@@ -520,8 +515,8 @@ function AirPlayDemo() {
   return (
     <View>
       <Text style={s.meta}>
-        Tap the button below to open the system AirPlay route picker.
-        Requires a real device with an AirPlay receiver on the network.
+        Tap the button below to open the system AirPlay route picker. Requires a
+        real device with an AirPlay receiver on the network.
       </Text>
       <View style={{ marginTop: 8 }}>
         <Button
@@ -593,8 +588,8 @@ function CastDemo() {
       <Text style={s.meta}>
         Note: Cast requires the Cast SDK opt-in via the Expo config plugin
         (androidCast: true) or the Gradle property
-        react_native_tapedeck_enable_cast=true. Without it, state
-        reports 'no-devices' and device list is empty.
+        react_native_tapedeck_enable_cast=true. Without it, state reports
+        'no-devices' and device list is empty.
       </Text>
     </View>
   );
@@ -651,8 +646,8 @@ function PreloadDemo() {
         />
       </View>
       <Text style={s.meta}>
-        Preloading buffers upcoming tracks in the background for
-        gapless-like transitions and instant skip-forward.
+        Preloading buffers upcoming tracks in the background for gapless-like
+        transitions and instant skip-forward.
       </Text>
     </View>
   );
@@ -665,9 +660,7 @@ function MetadataUpdateDemo() {
 
   return (
     <View>
-      <Text style={s.meta}>
-        Current title: {item?.title ?? '—'}
-      </Text>
+      <Text style={s.meta}>Current title: {item?.title ?? '—'}</Text>
       <View style={[s.row, { marginTop: 8 }]}>
         <Button
           title="Set Title → 'Live Now!'"
@@ -693,9 +686,9 @@ function MetadataUpdateDemo() {
         />
       </View>
       <Text style={s.meta}>
-        updateMetadataForTrack mutates the queue item in place and
-        pushes the change to the lock screen / notification / CarPlay /
-        Android Auto. useActiveMediaItem re-renders automatically.
+        updateMetadataForTrack mutates the queue item in place and pushes the
+        change to the lock screen / notification / CarPlay / Android Auto.
+        useActiveMediaItem re-renders automatically.
       </Text>
     </View>
   );
@@ -711,9 +704,9 @@ function ProgressSyncDemo() {
   return (
     <View>
       <Text style={s.meta}>
-        Progress Sync POSTs the current position to an HTTP endpoint on
-        a schedule and persists the last-known position in a native
-        cache that survives hard kills.
+        Progress Sync POSTs the current position to an HTTP endpoint on a
+        schedule and persists the last-known position in a native cache that
+        survives hard kills.
       </Text>
       <View style={[s.row, { marginTop: 8, flexWrap: 'wrap' }]}>
         <Button
@@ -777,8 +770,8 @@ function PlayerOptionsDemo() {
         <View style={{ flex: 1 }}>
           <Text style={s.label}>mergeStreamMetadata</Text>
           <Text style={s.meta}>
-            Auto-merge ICY/ID3 stream metadata into the active item and
-            push to lock screen / CarPlay / Auto.
+            Auto-merge ICY/ID3 stream metadata into the active item and push to
+            lock screen / CarPlay / Auto.
           </Text>
         </View>
         <Pressable

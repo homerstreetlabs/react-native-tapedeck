@@ -38,14 +38,6 @@
   background-color: rgba(0, 0, 0, 0.3);
 }
 
-[data-theme='dark'] .navbar__logo img {
-  filter: invert(100%) brightness(200%);
-}
-
-[data-theme='light'] img.logo {
-  filter: invert(100%) brightness(200%);
-}
-
 .header-github-link:after {
   transition: opacity 0.2s;
   content: '';

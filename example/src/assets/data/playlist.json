@@ -1,44 +1,43 @@
 [
   {
-    "url": "https://rntp.dev/example/Longing.mp3",
-    "title": "Longing",
-    "artist": "David Chavez",
-    "artwork": "https://rntp.dev/example/Longing.jpeg",
-    "duration": 143
+    "url": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/monster-parade.mp3",
+    "title": "Monster Parade",
+    "artist": "Loyalty Freak Music",
+    "artwork": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/monster-parade.jpg",
+    "duration": 110
   },
   {
-    "url": "https://rntp.dev/example/Soul%20Searching.mp3",
-    "title": "Soul Searching (Demo)",
-    "artist": "David Chavez",
-    "artwork": "https://rntp.dev/example/Soul%20Searching.jpeg",
-    "duration": 77
+    "url": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/sweet-sun.mp3",
+    "title": "Sweet Sun",
+    "artist": "Loyalty Freak Music",
+    "artwork": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/sweet-sun.jpg",
+    "duration": 119
   },
   {
-    "url": "https://rntp.dev/example/Lullaby%20(Demo).mp3",
-    "title": "Lullaby (Demo)",
-    "artist": "David Chavez",
-    "artwork": "https://rntp.dev/example/Lullaby%20(Demo).jpeg",
-    "duration": 71
+    "url": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/merfolk-music-box.mp3",
+    "title": "Merfolk Music Box",
+    "artist": "Komiku",
+    "artwork": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/merfolk-music-box.jpg",
+    "duration": 63
   },
   {
-    "url": "https://rntp.dev/example/Rhythm%20City%20(Demo).mp3",
-    "title": "Rhythm City (Demo)",
-    "artist": "David Chavez",
-    "artwork": "https://rntp.dev/example/Rhythm%20City%20(Demo).jpeg",
-    "duration": 106
+    "url": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/electronic-fairies.mp3",
+    "title": "Dance of the Electronic Fairies",
+    "artist": "Monplaisir",
+    "artwork": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/electronic-fairies.jpg",
+    "duration": 141
   },
   {
-    "url": "https://rntp.dev/example/hls/whip/playlist.m3u8",
-    "title": "Whip",
-    "artist": "prazkhanal",
-    "artwork": "https://rntp.dev/example/hls/whip/whip.jpeg",
+    "url": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/hls/ghost-waltz/playlist.m3u8",
+    "title": "A Ghost Waltz",
+    "artist": "Loyalty Freak Music",
+    "artwork": "https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/hls/ghost-waltz/ghost-waltz.jpg",
     "type": "hls"
   },
   {
     "url": "https://ais-sa5.cdnstream1.com/b75154_128mp3",
     "title": "Smooth Jazz 24/7",
     "artist": "New York, NY",
-    "artwork": "https://rntp.dev/example/smooth-jazz-24-7.jpeg",
     "isLiveStream": true
   },
   {

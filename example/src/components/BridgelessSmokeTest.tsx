@@ -20,10 +20,10 @@ type LogLine = { at: number; ok: boolean; msg: string };
 
 const SMOKE_TRACK = {
   id: 'a1c-smoke',
-  url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
+  url: 'https://cdn.jsdelivr.net/gh/homerstreetlabs/react-native-tapedeck@main/docs/static/example/monster-parade.mp3',
   title: 'Bridgeless smoke test',
   artist: 'A.1.c',
-  duration: 372,
+  duration: 110,
 };
 
 export const BridgelessSmokeTest: React.FC = () => {
