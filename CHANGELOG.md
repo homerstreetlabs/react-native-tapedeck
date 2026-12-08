@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 8.2.0 (2026-12-07)
 
 A remote command now works without a listener for it, which changes what an app that registered none sees: its lock-screen, notification, headset and car buttons used to do nothing, and now control playback. An app that listens for a command is not affected.
 
