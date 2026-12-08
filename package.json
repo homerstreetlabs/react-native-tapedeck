@@ -1,6 +1,6 @@
 {
   "name": "react-native-tapedeck",
-  "version": "8.2.0",
+  "version": "9.0.0",
   "description": "Apache-2.0 audio player for React Native and Expo apps. Fork of react-native-track-player at v5.0.0-alpha0 (last Apache-2.0 commit).",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",

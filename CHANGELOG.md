@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 9.0.0 (2026-12-07)
 
 The library is renamed to `react-native-tapedeck` and now lives at https://github.com/homerstreetlabs/react-native-tapedeck. This is a breaking change for an app that used an earlier package name.
 
@@ -10,6 +10,7 @@ The library is renamed to `react-native-tapedeck` and now lives at https://githu
 - Native classes with the `RNAudioPlayer` prefix now have the `RNTapedeck` prefix, for example `RNTapedeckCarPlaySceneDelegate`. Run a prebuild, or update `Info.plist` and the app delegate by hand.
 - Cached audio is kept: the cache folders keep their earlier names. The Android Auto browse snapshot and the saved cache settings are stored under new names, so the app must publish its browse tree and cache configuration once after the upgrade, as it does on a first launch.
 - The example app no longer shows a sponsor card.
+- The example apps play new sample tracks that their artists released under CC0. `docs/static/example/SOURCES.md` lists each one. The earlier sample music and the logo of the original project are removed from the repository.
 
 ## 8.2.0 (2026-12-07)
 
