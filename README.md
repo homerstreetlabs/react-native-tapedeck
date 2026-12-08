@@ -1,6 +1,6 @@
 # react-native-audio-player
 
-> **Fork notice.** Private Apache-2.0 fork of [`react-native-track-player`](https://github.com/doublesymmetry/react-native-track-player) at commit [`602d5459`](https://github.com/doublesymmetry/react-native-track-player/commit/602d5459ec65b46c5f386e564432af7288e38678) — the last Apache-2.0 commit before upstream went commercial. See [`NOTICE`](./NOTICE) for attribution and [`LICENSE`](./LICENSE) for the full license text. The `upstream` git remote points at the original repo for reference but **do not `git pull` from it** — anything past the fork point is under a different license.
+> **Fork notice.** This is an Apache-2.0 fork of [`react-native-track-player`](https://github.com/doublesymmetry/react-native-track-player) by [Double Symmetry](https://github.com/doublesymmetry), taken at commit [`602d5459`](https://github.com/doublesymmetry/react-native-track-player/commit/602d5459ec65b46c5f386e564432af7288e38678), the last commit under the Apache-2.0 license. It is not affiliated with or endorsed by Double Symmetry. See [Credits](#credits), [`NOTICE`](./NOTICE) and [`LICENSE`](./LICENSE).
 
 A fully-fledged audio module for React Native music, podcast, and live-stream apps. Background playback, lock-screen / Control Center / notification / CarPlay / Android Auto controls, Google Cast, audio caching, gapless preloading, AirPlay routing, sleep timer, browse trees, and more.
 
@@ -155,7 +155,9 @@ Pre-push gate: `bash scripts/pre-push-checks.sh` runs the typecheck / lint / tes
 
 ## Contributing
 
-This is a private fork; outside contributions are reviewed case-by-case. Bug reports and design discussions are welcome via GitHub issues.
+Bug reports, design discussions and pull requests are welcome through GitHub issues and pull requests. See [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+
+Do not port code from versions of `react-native-track-player` later than the fork point. They are under a different license.
 
 ## Release
 
@@ -164,3 +166,26 @@ yarn release [major | minor | patch | --increment=<version>]
 ```
 
 Drives [release-it](https://github.com/release-it/release-it). On release: changelog regenerated from conventional commits, version bumped, tag pushed, plugin + library rebuilt, package published.
+
+## Credits
+
+This library exists because of the people who built `react-native-track-player`.
+
+- **[Guilherme Chaguri](https://github.com/Guichaguri)** created `react-native-track-player` in 2017 and wrote its first versions.
+- **[Double Symmetry](https://github.com/doublesymmetry)** and **[David Chavez](https://github.com/dcvz)** maintained and developed it for years, and also wrote [SwiftAudioEx](https://github.com/doublesymmetry/SwiftAudioEx) and KotlinAudio, the native players this fork builds on.
+- **Every contributor** to the original project. Their commits are kept in this repository's history with their original authorship.
+
+The original work is copyright David Chavez and contributors, licensed under Apache-2.0. SwiftAudioEx is copyright Double Symmetry, licensed under MIT. [`NOTICE`](./NOTICE) has the full attribution and the fork point.
+
+If you want the original project with commercial support, use [`react-native-track-player`](https://github.com/doublesymmetry/react-native-track-player).
+
+## Built with AI
+
+The work in this fork after the fork point was written largely by AI coding agents, directed and reviewed by the maintainer. That covers the new features, the bug fixes, the tests and most of the documentation.
+
+What that means in practice:
+
+- Every change went through pull requests with type checks, lint, unit tests and native builds for iOS and Android.
+- Changes to playback, CarPlay and Android Auto were also run on simulators, emulators and real devices before release.
+- No code was copied from versions of the original project later than the fork point. Fixes for problems that also exist there were written from this fork's own code.
+- Mistakes are still possible. Review the code for your own use, and report anything wrong in an issue.
