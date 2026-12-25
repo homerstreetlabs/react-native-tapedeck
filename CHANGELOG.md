@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 9.0.3 (2026-12-25)
 
 - On iOS with `minBuffer` set, a track that runs out of audio on a slow connection waits in the `buffering` state and plays on when more has arrived. It used to pause for good, with `playWhenReady` set to false. A pause during the wait, from the app or from outside it, still pauses.
 
