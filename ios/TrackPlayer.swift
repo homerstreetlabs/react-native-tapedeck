@@ -584,8 +584,9 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         }
 
         // Sort the indexes in descending order so we can safely remove them one by one
-        // without having the next index possibly newly pointing to another item than intended:
-        for index in indexes.sorted().reversed() {
+        // without having the next index possibly newly pointing to another item than intended.
+        // A repeated index counts once, or it would remove the item that moved into its place:
+        for index in Set(indexes).sorted().reversed() {
             try? player.removeItem(at: index)
         }
 

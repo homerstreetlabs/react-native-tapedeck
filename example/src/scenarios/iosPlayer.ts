@@ -378,16 +378,23 @@ export const scenarios: Record<string, Scenario> = {
     );
   },
 
-  // The second removal finds no track and throws inside the queue. Calls after
-  // it must still get an answer.
-  'ios-remove-repeated-index-keeps-player-usable': async (t) => {
+  'ios-remove-repeated-index': async (t) => {
     await setup(t);
-    await t.step('setQueue one item', () => TrackPlayer.setQueue([track('A')]));
+    await t.step('setQueue A B C', () =>
+      TrackPlayer.setQueue([track('A'), track('B'), track('C')])
+    );
     await t.step('remove([0, 0])', () => TrackPlayer.remove([0, 0]));
+    const titles = TrackPlayer.getQueue().map((item) => item.title);
+    t.check('only A is removed', titles.join('') === 'BC', titles);
+
+    // Calls after it must still get an answer when the queue is now empty.
+    await t.step('setQueue one item', () => TrackPlayer.setQueue([track('D')]));
+    await t.step('remove([0, 0]) again', () => TrackPlayer.remove([0, 0]));
+    t.check('queue is empty', TrackPlayer.getQueue().length === 0);
     await t.wait(1_000);
-    await t.step('setQueue again', () => TrackPlayer.setQueue([track('B')]));
+    await t.step('setQueue again', () => TrackPlayer.setQueue([track('E')]));
     await actThenState(t, 'play', () => TrackPlayer.play(), State.Playing);
-    t.check('B is active', TrackPlayer.getActiveTrackIndex() === 0);
+    t.check('E is active', TrackPlayer.getActiveTrackIndex() === 0);
   },
 
   'ios-sf1-control-advances-at-end': swapAdvancesAtEnd(async () => {}),
