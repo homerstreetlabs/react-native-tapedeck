@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 9.0.2 (2026-12-25)
 
 - On iOS, the playing track stays the active one after `move()`. Moving another track across it made a different track count as active, so `getActiveTrackIndex()`, `getActiveTrack()` and the next skip or track change were wrong. Moving the playing track with a `toIndex` past the end left no active track.
 - On iOS, `move()` in a queue of one track no longer restarts the track.
