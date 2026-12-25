@@ -63,6 +63,8 @@ jobs:
             ios:
               - *native
               - 'ios/**'
+              - 'scripts/test-swift.sh'
+              - 'scripts/swift-tests/**'
               - '*.podspec'
               - 'example/Gemfile'
               - 'example/Gemfile.lock'
@@ -122,6 +124,8 @@ jobs:
           working-directory: example
       - name: Install Dependencies
         run: yarn install --frozen-lockfile
+      - name: Swift Tests
+        run: yarn test:swift
       - name: Install Cocoapods
         working-directory: example/ios
         run: bundle exec pod install

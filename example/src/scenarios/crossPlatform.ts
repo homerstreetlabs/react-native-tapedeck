@@ -448,6 +448,147 @@ const playEmptyQueueLatches: Scenario = async (t) => {
   );
 };
 
+const titled = (t: ScenarioContext, titles: string[], path = '/vod.m4a') =>
+  titles.map((title) => ({ url: mediaUrl(t, `${path}?${title}`), title }));
+
+// Runs one move while a track plays, and checks that the track stays the
+// active one and plays on.
+async function moveWhilePlaying(
+  t: ScenarioContext,
+  [from, to]: [from: number, to: number],
+  expected: { queue: string; index: number; active: string }
+) {
+  const label = `move(${from}, ${to})`;
+  const before = position();
+  const mark = t.events().length;
+  await t.step(label, () => TrackPlayer.move(from, to));
+  const queue = TrackPlayer.getQueue()
+    .map((item) => item.title)
+    .join('');
+  const index = TrackPlayer.getActiveTrackIndex();
+  t.check(
+    `${label} gives ${expected.queue} with index ${expected.index}`,
+    queue === expected.queue && index === expected.index,
+    { queue, index }
+  );
+  await t.wait(1_000);
+  const active = (await TrackPlayer.getActiveTrack())?.title;
+  t.check(
+    `${label} keeps ${expected.active} active`,
+    active === expected.active,
+    { active }
+  );
+  const after = position();
+  t.check(
+    `${label} plays on`,
+    TrackPlayer.isPlaying() && after > before && after < before + 10,
+    { before, after }
+  );
+  const interruptions = t
+    .events()
+    .slice(mark)
+    .filter(
+      ({ event }) =>
+        event === Event.PlaybackActiveTrackChanged ||
+        event === Event.PlaybackState
+    );
+  t.check(
+    `${label} sends no track or state change`,
+    interruptions.length === 0,
+    interruptions
+  );
+}
+
+const moveKeepsActiveTrack: Scenario = async (t) => {
+  await t.step('setupPlayer', () => TrackPlayer.setupPlayer());
+  await t.step('setQueue A B C D', () =>
+    TrackPlayer.setQueue(titled(t, ['A', 'B', 'C', 'D']))
+  );
+  await t.step('skip to B', () => TrackPlayer.skip(1));
+  await playAndWait(t, 'play');
+  await t.wait(2_000);
+  const active = 'B';
+  await moveWhilePlaying(t, [3, 0], { queue: 'DABC', index: 2, active });
+  await moveWhilePlaying(t, [0, 3], { queue: 'ABCD', index: 1, active });
+  await moveWhilePlaying(t, [2, 3], { queue: 'ABDC', index: 1, active });
+  await moveWhilePlaying(t, [1, 2], { queue: 'ADBC', index: 2, active });
+  await moveWhilePlaying(t, [2, 99], { queue: 'ADCB', index: 3, active });
+  await moveWhilePlaying(t, [3, 0], { queue: 'BADC', index: 0, active });
+  await moveWhilePlaying(t, [3, 0], { queue: 'CBAD', index: 1, active });
+  await moveWhilePlaying(t, [3, 0], { queue: 'DCBA', index: 2, active });
+
+  const changed = t.waitForEvent(
+    Event.PlaybackActiveTrackChanged,
+    undefined,
+    10_000
+  );
+  await t.step('skipToNext', () => TrackPlayer.skipToNext());
+  const payload = await changed;
+  t.check(
+    'the next change goes from B at 2 to A at 3',
+    payload?.lastTrack?.title === 'B' &&
+      payload.lastIndex === 2 &&
+      payload.track?.title === 'A' &&
+      payload.index === 3,
+    payload
+  );
+};
+
+// Adding or removing a track before the active one shifts its index without a
+// track change.
+const editBeforeActiveTrack: Scenario = async (t) => {
+  await t.step('setupPlayer', () => TrackPlayer.setupPlayer());
+  await t.step('setQueue A B', () =>
+    TrackPlayer.setQueue(titled(t, ['A', 'B']))
+  );
+  await t.step('skip to B', () => TrackPlayer.skip(1));
+  await playAndWait(t, 'play');
+  await t.step('add X at 0', () => TrackPlayer.add(titled(t, ['X']), 0));
+  const added = TrackPlayer.getActiveTrackIndex();
+  t.check('add before the active track gives index 2', added === 2, { added });
+  await t.step('remove(0)', () => TrackPlayer.remove(0));
+  const removed = TrackPlayer.getActiveTrackIndex();
+  t.check('remove before the active track gives index 1', removed === 1, {
+    removed,
+  });
+};
+
+const moveInOneTrackQueue: Scenario = async (t) => {
+  await t.step('setupPlayer', () => TrackPlayer.setupPlayer());
+  await t.step('setQueue A', () => TrackPlayer.setQueue(titled(t, ['A'])));
+  await playAndWait(t, 'play');
+  await t.wait(3_000);
+  const expected = { queue: 'A', index: 0, active: 'A' };
+  await moveWhilePlaying(t, [0, 0], expected);
+  await moveWhilePlaying(t, [0, 5], expected);
+};
+
+// The preloaded track is 5 s long and the one moved in front of it 60 s, so
+// the duration tells which of them is loaded.
+const moveAfterPreload: Scenario = async (t) => {
+  await t.step('setupPlayer', () => TrackPlayer.setupPlayer());
+  await t.step('setQueue A B C', () =>
+    TrackPlayer.setQueue([
+      ...titled(t, ['A']),
+      ...titled(t, ['B'], '/short.m4a'),
+      ...titled(t, ['C'], '/long.mp3'),
+    ])
+  );
+  await playAndWait(t, 'play');
+  await t.step('preload B', () => TrackPlayer.preloadNext(1));
+  await t.wait(2_000);
+  await moveWhilePlaying(t, [2, 1], { queue: 'ACB', index: 0, active: 'A' });
+  await t.step('skipToNext', () => TrackPlayer.skipToNext());
+  await t.wait(3_000);
+  const active = (await TrackPlayer.getActiveTrack())?.title;
+  const { duration } = TrackPlayer.getProgress();
+  t.check(
+    'C plays, not the preloaded B',
+    active === 'C' && Math.abs(duration - 60) < 2 && TrackPlayer.isPlaying(),
+    { active, duration }
+  );
+};
+
 export const scenarios: Record<string, Scenario> = {
   'cross-setup-player-repeat': setupPlayerRepeat,
   'cross-live-edge-set-play-when-ready': liveEdgeSetPlayWhenReady,
@@ -457,4 +598,8 @@ export const scenarios: Record<string, Scenario> = {
   'cross-play-from-ended': playFromEnded,
   'cross-long-episode-ends': longEpisodeEnds,
   'cross-play-empty-queue-latches': playEmptyQueueLatches,
+  'cross-move-keeps-active-track': moveKeepsActiveTrack,
+  'cross-edit-before-active-track': editBeforeActiveTrack,
+  'cross-move-in-one-track-queue': moveInOneTrackQueue,
+  'cross-move-after-preload': moveAfterPreload,
 };
