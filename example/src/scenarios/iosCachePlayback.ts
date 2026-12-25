@@ -248,6 +248,55 @@ const fastDownload: Scenario = async (t) => {
   await t.step('reset', () => TrackPlayer.reset());
 };
 
+// The server holds back everything after 80,000 bytes, which are 5 s of audio,
+// until 12 s after the first request. With `minBuffer` set the player starts
+// right away and runs dry in between.
+const stall =
+  (whileWaiting?: 'pause'): Scenario =>
+  async (t) => {
+    await t.step('setupPlayer', () =>
+      TrackPlayer.setupPlayer({ minBuffer: 15 })
+    );
+    await t.step('add', () =>
+      TrackPlayer.add({
+        url: mediaUrl(t, '/long.mp3?gap=80000&gapms=12000'),
+        title: 'Runs dry',
+      })
+    );
+    await playAndWait(t);
+    const mark = t.events().length;
+    const buffering = await t.waitForEvent(
+      Event.PlaybackState,
+      (payload) => payload.state === State.Buffering,
+      10_000
+    );
+    const stalledAt = TrackPlayer.getProgress().position;
+    t.check('buffers when the audio runs out', buffering !== undefined, {
+      stalledAt,
+      states: statesSince(t, mark),
+    });
+    t.check('still means to play', TrackPlayer.getPlayWhenReady());
+    if (whileWaiting) {
+      await t.step('pause', () => TrackPlayer.pause());
+      await t.wait(12_000);
+      const { position } = TrackPlayer.getProgress();
+      t.check('stays paused', position - stalledAt < 0.5, position);
+      const { state } = await TrackPlayer.getPlaybackState();
+      t.check('reports no playing state', state !== State.Playing, state);
+      await playAndWait(t, 'play again');
+    }
+    const progress = await waitForPosition(t, stalledAt + 3, 20_000);
+    t.check('plays on by itself', progress.position >= stalledAt + 3, {
+      progress,
+      states: statesSince(t, mark),
+    });
+    t.check(
+      'reports no error',
+      !t.events().some(({ event }) => event === Event.PlaybackError)
+    );
+    await t.step('reset', () => TrackPlayer.reset());
+  };
+
 const progressBeforeState: Scenario = async (t) => {
   await t.step('setupPlayer', () => TrackPlayer.setupPlayer());
   await t.step('updateOptions', () =>
@@ -314,4 +363,6 @@ export const scenarios: Record<string, Scenario> = {
   'ios-cache-without-length': withoutLength,
   'ios-cache-fast-download': fastDownload,
   'ios-progress-before-state': progressBeforeState,
+  'ios-stall-resumes': stall(),
+  'ios-stall-pause-while-waiting': stall('pause'),
 };

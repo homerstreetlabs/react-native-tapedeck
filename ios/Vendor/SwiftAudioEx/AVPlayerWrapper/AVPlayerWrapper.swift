@@ -35,6 +35,10 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     /// [react-native-tapedeck] True until the asset of a swapped-in item
     /// has loaded. AVPlayer drops a seek made before that.
     fileprivate var isLoadingSwappedItem = false
+    /// [react-native-tapedeck] True from a stall until playback resumes.
+    /// See `waitOutStall()`.
+    private var isWaitingOutStall = false
+    private var isStartingStallWait = false
     /// [react-native-tapedeck] Held while an item is loaded, swapped or
     /// torn down. Queue calls do that on the module queue, and loads finish
     /// and swaps happen on main.
@@ -194,7 +198,10 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
 
     var automaticallyWaitsToMinimizeStalling: Bool {
         get { avPlayer.automaticallyWaitsToMinimizeStalling }
-        set { avPlayer.automaticallyWaitsToMinimizeStalling = newValue }
+        set {
+            isWaitingOutStall = false
+            avPlayer.automaticallyWaitsToMinimizeStalling = newValue
+        }
     }
     
     func play() {
@@ -621,6 +628,27 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     private func applyAVPlayerRate() {
         avPlayer.rate = playWhenReady ? _rate : 0
     }
+
+    /// [react-native-tapedeck] Without
+    /// `automaticallyWaitsToMinimizeStalling`, AVPlayer sets its rate to 0
+    /// when it runs out of audio and never resumes. Let it wait until it
+    /// can play on. A pause from outside still pauses it during the wait.
+    private func waitOutStall() {
+        guard playWhenReady, !avPlayer.automaticallyWaitsToMinimizeStalling else { return }
+        isWaitingOutStall = true
+        // Turning the wait on reports the paused status of the stall.
+        isStartingStallWait = true
+        avPlayer.automaticallyWaitsToMinimizeStalling = true
+        applyAVPlayerRate()
+        isStartingStallWait = false
+    }
+
+    private func endStallWait() {
+        guard isWaitingOutStall else { return }
+        // Cleared first, because the change reports the status again.
+        isWaitingOutStall = false
+        avPlayer.automaticallyWaitsToMinimizeStalling = false
+    }
 }
 
 extension AVPlayerWrapper: AVPlayerObserverDelegate {
@@ -630,6 +658,9 @@ extension AVPlayerWrapper: AVPlayerObserverDelegate {
     func player(didChangeTimeControlStatus status: AVPlayer.TimeControlStatus) {
         switch status {
         case .paused:
+            // [react-native-tapedeck] The paused status of a stall can
+            // arrive after the player was told to play on.
+            if isStartingStallWait || (isWaitingOutStall && avPlayer.rate != 0) { return }
             let state = self.state
             if self.asset == nil && state != .stopped {
                 self.state = .idle
@@ -657,6 +688,7 @@ extension AVPlayerWrapper: AVPlayerObserverDelegate {
             if self.asset != nil {
                 self.state = .playing
             }
+            endStallWait()
         @unknown default:
             break
         }
@@ -693,6 +725,7 @@ extension AVPlayerWrapper: AVPlayerItemNotificationObserverDelegate {
     }
     
     func itemPlaybackStalled() {
+        waitOutStall()
         delegate?.AVWrapperItemPlaybackStalled()
     }
     

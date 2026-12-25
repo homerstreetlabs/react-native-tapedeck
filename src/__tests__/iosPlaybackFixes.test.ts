@@ -389,6 +389,27 @@ describe('the ended state holds until something leaves it', () => {
   });
 });
 
+describe('running out of audio', () => {
+  const wrapper = repoFile(
+    'ios/Vendor/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift'
+  );
+
+  // With `minBuffer` set, AVPlayer stops at a stall and never resumes. The
+  // stop used to count as an outside pause. `ios-stall-*` runs it for real.
+  it('waits out a stall and does not take it for an outside pause', () => {
+    expect(wrapper).toMatch(
+      /func itemPlaybackStalled\(\) \{\s*waitOutStall\(\)/
+    );
+    expect(wrapper).toMatch(
+      /if isStartingStallWait \|\| \(isWaitingOutStall && avPlayer\.rate != 0\) \{ return \}/
+    );
+  });
+
+  it('goes back to starting without the wait once it plays', () => {
+    expect(wrapper).toMatch(/self\.state = \.playing\s*\}\s*endStallWait\(\)/);
+  });
+});
+
 describe('playback failures', () => {
   const wrapper = repoFile(
     'ios/Vendor/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift'

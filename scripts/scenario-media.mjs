@@ -10,6 +10,8 @@
 //   hang=<n>     stops after n bytes and keeps the connection open, for a
 //                request without a Range header
 //   drop=<n>     the same, but closes the connection
+//   gap=<n>      holds everything after the first n bytes back until gapms=<ms>
+//                after the first request for the URL
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
@@ -194,6 +196,28 @@ function sendIcy(req, res) {
   res.on('close', () => clearInterval(timer));
 }
 
+// Sends `body` from the requested byte on, but nothing past `gap` before
+// `gapEnd`, on any connection.
+const gapEnds = new Map();
+function sendWithGap(req, res, body, type, gap, gapMs) {
+  if (!gapEnds.has(req.url)) gapEnds.set(req.url, Date.now() + gapMs);
+  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+  const start = range ? Number(range[1]) : 0;
+  const last = body.length - 1;
+  const end = range?.[2] ? Math.min(Number(range[2]), last) : last;
+  const headers = {
+    'Content-Type': type,
+    'Accept-Ranges': 'bytes',
+    'Content-Length': end - start + 1,
+  };
+  if (range) headers['Content-Range'] = `bytes ${start}-${end}/${body.length}`;
+  res.writeHead(range ? 206 : 200, headers);
+  const split = Math.min(Math.max(start, gap), end + 1);
+  if (split > start) res.write(body.subarray(start, split));
+  const wait = split > end ? 0 : gapEnds.get(req.url) - Date.now();
+  setTimeout(() => res.end(body.subarray(split, end + 1)), Math.max(0, wait));
+}
+
 const requests = [];
 let stallUntil = 0;
 
@@ -237,6 +261,10 @@ const server = http.createServer((req, res) => {
         const part = number('hang') || number('drop');
         if (part && !req.headers.range) {
           return sendPart(res, file(name), type, part, number('drop') > 0);
+        }
+        if (number('gap')) {
+          const gapMs = number('gapms');
+          return sendWithGap(req, res, file(name), type, number('gap'), gapMs);
         }
         if (number('nolength')) {
           res.writeHead(200, { 'Content-Type': type });
