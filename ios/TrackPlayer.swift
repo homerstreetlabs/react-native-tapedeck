@@ -37,6 +37,12 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     private let player = QueuedAudioPlayer()
     private let audioSessionController = AudioSessionController.shared
     private var shouldEmitProgressEvent: Bool = false
+    /// The position last reported by `PlaybackProgressUpdated`, and whether
+    /// that was the final report before a paused or ended state. State and
+    /// time events arrive on different queues, so both need the lock.
+    private var lastProgressPosition: Double?
+    private var reportedFinalProgress = false
+    private let progressLock = NSLock()
     private var shouldResumePlaybackAfterInterruptionEnds: Bool = false
     // Default on — apps opt out via `updateOptions({ mergeStreamMetadata: false })`.
     // When false the raw `MetadataCommonReceived` event still fires;
@@ -1155,6 +1161,7 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
     // MARK: - QueuedAudioPlayer Event Handlers
 
     func handleAudioPlayerStateChange(state: AVPlayerWrapperState) {
+        reportFinalProgress(before: state)
         emit(event: EventType.PlaybackState, body: getPlaybackStateBodyKeyValues(state: state))
         if (state == .ended) {
             emit(event: EventType.PlaybackQueueEnded, body: [
@@ -1342,10 +1349,36 @@ public class NativeTrackPlayerImpl: NSObject, AudioSessionControllerDelegate {
         // _after_ a manipulation to the queu causing no currentItem to exist (see reset)
         // in which case we shouldn't emit anything or we'll get an exception.
         if !shouldEmitProgressEvent || player.currentItem == nil { return }
+        progressLock.lock()
+        defer { progressLock.unlock() }
+        let position = player.currentTime
+        if reportedFinalProgress && position == lastProgressPosition { return }
+        emitProgress(position: position)
+    }
+
+    /// AVPlayer reports the time once more when it pauses or ends, in no
+    /// fixed order with the state. Report it first, so an app that saves the
+    /// position on `paused` or `ended` has the final one.
+    private func reportFinalProgress(before state: AVPlayerWrapperState) {
+        progressLock.lock()
+        defer { progressLock.unlock() }
+        // The queue may have moved on to another track since the state changed.
+        let isFinal = (state == .paused || state == .ended) && player.playerState == state
+        reportedFinalProgress = isFinal
+        if !isFinal || !shouldEmitProgressEvent || player.currentItem == nil { return }
+        let position = player.currentTime
+        if position != lastProgressPosition {
+            emitProgress(position: position)
+        }
+    }
+
+    /// Call with `progressLock` held.
+    private func emitProgress(position: Double) {
+        lastProgressPosition = position
         emit(
             event: EventType.PlaybackProgressUpdated,
             body: [
-                "position": player.currentTime,
+                "position": position,
                 "duration": player.duration,
                 "buffered": player.bufferedPosition,
                 "track": player.currentIndex,
