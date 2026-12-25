@@ -5,6 +5,7 @@ import { scenarios as androidService } from './androidService';
 import { scenarios as crossPlatform } from './crossPlatform';
 import { scenarios as harness } from './harness';
 import { scenarios as iosCacheAndBrowse } from './iosCacheAndBrowse';
+import { scenarios as iosCachePlayback } from './iosCachePlayback';
 import { scenarios as iosLockScreen } from './iosLockScreen';
 import { scenarios as iosPlayer } from './iosPlayer';
 import { scenarios as iosRemoteCommands } from './iosRemoteCommands';
@@ -20,6 +21,7 @@ for (const registry of [
   iosLockScreen,
   iosRemoteCommands,
   iosCacheAndBrowse,
+  iosCachePlayback,
   androidPlayer,
   androidService,
   androidRemote,

@@ -3,7 +3,13 @@
 // audio with ffmpeg on first run. On Android, forward the port with
 // `adb reverse tcp:8093 tcp:8093`. `POST /stall?ms=<n>` holds every HLS
 // segment response for the next n ms, so a live stream runs dry and
-// buffers.
+// buffers. A file takes these query parameters:
+//   rate=<n>     sends n bytes per second
+//   delay=<ms>   waits before it answers
+//   nolength=1   sends no Content-Length and ignores ranges
+//   hang=<n>     stops after n bytes and keeps the connection open, for a
+//                request without a Range header
+//   drop=<n>     the same, but closes the connection
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
@@ -64,6 +70,8 @@ function prepare() {
   // A podcast-length episode without a Xing header. AVPlayer estimates its
   // duration slightly past the point where the item stops playing.
   sine(4680, 349, 'episode.mp3', [...mp3, '-write_xing', '0']);
+  // 2.3 Mbit/s, so the player cannot buffer the whole file at once.
+  sine(300, 494, 'large.wav', ['-ar', '48000', '-c:a', 'pcm_s24le']);
   if (!existsSync(join(dir, 'seg', `${SEGMENTS - 1}.ts`))) {
     ffmpeg([
       '-f',
@@ -94,6 +102,7 @@ const CONTENT_TYPES = {
   '.m4a': 'audio/mp4',
   '.mp3': 'audio/mpeg',
   '.ts': 'video/mp2t',
+  '.wav': 'audio/wav',
 };
 
 const liveStarts = new Map();
@@ -112,6 +121,14 @@ function livePlaylist(run) {
     lines.push(`#EXTINF:${SEGMENT_S}.0,`, `/seg/${i}.ts`);
   }
   return `${lines.join('\n')}\n`;
+}
+
+// Answers a request for the whole file with its first `count` bytes only.
+function sendPart(res, body, type, count, close) {
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length });
+  res.write(body.subarray(0, count), () => {
+    if (close) setTimeout(() => res.destroy(), 100);
+  });
 }
 
 // Sends `body`, honouring a single byte range. `rate` throttles to that many
@@ -212,9 +229,22 @@ const server = http.createServer((req, res) => {
   const name = url.pathname.slice(1);
   const ext = name.slice(name.lastIndexOf('.'));
   if (CONTENT_TYPES[ext] && existsSync(join(dir, name))) {
-    const wait = ext === '.ts' ? stallUntil - Date.now() : 0;
+    const type = CONTENT_TYPES[ext];
+    const number = (key) => Number(url.searchParams.get(key)) || 0;
+    const wait = ext === '.ts' ? stallUntil - Date.now() : number('delay');
     setTimeout(
-      () => sendFile(req, res, file(name), CONTENT_TYPES[ext], rate),
+      () => {
+        const part = number('hang') || number('drop');
+        if (part && !req.headers.range) {
+          return sendPart(res, file(name), type, part, number('drop') > 0);
+        }
+        if (number('nolength')) {
+          res.writeHead(200, { 'Content-Type': type });
+          res.write(file(name));
+          return res.end();
+        }
+        sendFile(req, res, file(name), type, rate);
+      },
       Math.max(0, wait)
     );
     return;
