@@ -13,6 +13,8 @@ import MediaPlayer
  */
 public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
     let queue: QueueManager = QueueManager<AudioItem>()
+    /// The index of `lastItem`, which the next change event reports. A queue
+    /// edit that shifts the current item without changing it updates this too.
     fileprivate var lastIndex: Int = -1
     fileprivate var lastItem: AudioItem? = nil
 
@@ -116,6 +118,7 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
 
     public func add(items: [AudioItem], at index: Int) throws {
         try queue.add(items, at: index)
+        lastIndex = currentIndex
     }
 
     /**
@@ -149,7 +152,8 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
      - throws: `AudioPlayerError.QueueError`
      */
     public func removeItem(at index: Int) throws {
-        try queue.removeItem(at: index)
+        _ = try queue.removeItem(at: index)
+        lastIndex = currentIndex
     }
 
 
@@ -180,7 +184,6 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
      */
     public func moveItem(fromIndex: Int, toIndex: Int) throws {
         try queue.moveItem(fromIndex: fromIndex, toIndex: toIndex)
-        // The next change event reports where the item is now.
         lastIndex = currentIndex
     }
 
@@ -196,6 +199,7 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
      */
     public func removePreviousItems() {
         queue.removePreviousItems()
+        lastIndex = currentIndex
     }
 
     func replay() {

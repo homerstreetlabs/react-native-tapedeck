@@ -4,7 +4,7 @@
 
 - On iOS, the playing track stays the active one after `move()`. Moving another track across it made a different track count as active, so `getActiveTrackIndex()`, `getActiveTrack()` and the next skip or track change were wrong. Moving the playing track with a `toIndex` past the end left no active track.
 - On iOS, `move()` in a queue of one track no longer restarts the track.
-- On iOS, the first `PlaybackActiveTrackChanged` after a `move()` reports the moved position of the previous track as `lastIndex`, as on Android.
+- On iOS, the first `PlaybackActiveTrackChanged` after a `move()`, or after an `add()` or `remove()` before the active track, reports the current position of the previous track as `lastIndex`, as on Android.
 - On Android, `getActiveTrackIndex()` is right immediately after a `move()`, and after an `add()` or `remove()` before the active track. It used to keep the old index until the next track change.
 
 ## 9.0.1 (2026-12-08)
