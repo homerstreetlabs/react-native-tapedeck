@@ -180,6 +180,8 @@ public class QueuedAudioPlayer: AudioPlayer, QueueManagerDelegate {
      */
     public func moveItem(fromIndex: Int, toIndex: Int) throws {
         try queue.moveItem(fromIndex: fromIndex, toIndex: toIndex)
+        // The next change event reports where the item is now.
+        lastIndex = currentIndex
     }
 
     /**

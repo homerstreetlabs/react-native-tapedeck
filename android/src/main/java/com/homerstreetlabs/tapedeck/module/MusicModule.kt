@@ -291,8 +291,6 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             // Seed and start the sync-getter mirrors (A.1.a). We're on the
             // main thread here (MainScope), so the @MainThread reads are safe.
             mirroredPlayWhenReady = musicService.playWhenReady
-            mirroredQueueSize = musicService.tracks.size
-            mirroredActiveTrackIndex = if (mirroredQueueSize == 0) -1 else musicService.getCurrentTrackIndex()
             refreshQueueMirror()
             refreshProgressMirror()
             mirroredPlayerStateName = musicService.state.asPublicState()
@@ -429,16 +427,9 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             try {
                 musicService.event.audioItemTransition.collect { _ ->
                     // We're on the main thread inside this collector, so reading
-                    // the player is safe. Refresh both mirrors in lock-step so
-                    // an empty queue presents as `-1` rather than a stale index.
-                    mirroredQueueSize = musicService.tracks.size
-                    mirroredActiveTrackIndex = if (mirroredQueueSize == 0) {
-                        -1
-                    } else {
-                        musicService.getCurrentTrackIndex()
-                    }
-                    // The active item changed → its progress/duration just
-                    // shifted, and the queue may have advanced. Refresh both
+                    // the player is safe.
+                    // The active item changed → its index and its
+                    // progress/duration just shifted. Refresh both
                     // snapshots before any sync getter has a chance to read
                     // stale values.
                     refreshProgressMirror()
@@ -495,11 +486,13 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
     }
 
     /**
-     * Snapshot the current queue into [mirroredQueueBundles]. Called
-     * after every queue-mutating write path and from the
-     * `audioItemTransition` collector. The bundles we store are the
-     * `originalItem` payloads — the same shape JS sent us — so the
-     * round-trip through [getQueue] is lossless.
+     * Snapshot the current queue into [mirroredQueueBundles], with its
+     * size and the active index. Called after every queue-mutating write
+     * path and from the `audioItemTransition` collector. A move, or an add
+     * or remove before the active track, shifts the active index without a
+     * transition. The bundles we store are the `originalItem` payloads —
+     * the same shape JS sent us — so the round-trip through [getQueue] is
+     * lossless.
      */
     private fun refreshQueueMirror() {
         if (!::musicService.isInitialized) {
@@ -507,6 +500,9 @@ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec
             return
         }
         mirroredQueueBundles = musicService.tracks.map { it.originalItem }
+        mirroredQueueSize = mirroredQueueBundles.size
+        mirroredActiveTrackIndex =
+            if (mirroredQueueSize == 0) -1 else musicService.getCurrentTrackIndex()
     }
 
     /**

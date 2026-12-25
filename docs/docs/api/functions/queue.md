@@ -68,12 +68,12 @@ Skips to the previous track in the queue.
 
 ## `move(fromIndex, toIndex)`
 
-Moves a track from the specified index to another.
+Moves a track from the specified index to another. The active track stays active and keeps playing, also when its index changes.
 
 | Param  | Type     | Description     |
 | ------ | -------- | --------------- |
 | fromIndex | `number` | The index of the track you'd like to move. |
-| toIndex   | `number` | The position you'd like to move the track to. |
+| toIndex   | `number` | The position you'd like to move the track to. If it is past the end of the queue, the track moves to the end. |
 
 
 ## `reset()`
