@@ -29,6 +29,16 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     private let playerItemNotificationObserver = AVPlayerItemNotificationObserver()
     private let playerItemObserver = AVPlayerItemObserver()
     fileprivate var timeToSeekToAfterLoading: TimeInterval?
+    /// [react-native-tapedeck] The target of a seek the current item has
+    /// not finished. An item swapped in for the same track takes it over.
+    fileprivate var unfinishedSeek: TimeInterval?
+    /// [react-native-tapedeck] True until the asset of a swapped-in item
+    /// has loaded. AVPlayer drops a seek made before that.
+    fileprivate var isLoadingSwappedItem = false
+    /// [react-native-tapedeck] Held while an item is loaded, swapped or
+    /// torn down. Queue calls do that on the module queue, and loads finish
+    /// and swaps happen on main.
+    private let itemLock = NSRecursiveLock()
     private var asset: AVAsset? = nil
     /// [react-native-tapedeck] Asset whose metadata probe has been
     /// deferred until the item reports a finite duration. Cleared once
@@ -127,8 +137,13 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     }
     
     var duration: TimeInterval {
-        if let seconds = currentItem?.asset.duration.seconds, !seconds.isNaN {
-            return seconds
+        // [react-native-tapedeck] Reading an asset's duration before it has
+        // loaded blocks the calling thread until the server answers, and
+        // `getProgress()` calls this from the JS thread.
+        if let asset = currentItem?.asset,
+           asset.statusOfValue(forKey: "duration", error: nil) == .loaded,
+           !asset.duration.seconds.isNaN {
+            return asset.duration.seconds
         }
         else if let seconds = currentItem?.duration.seconds, !seconds.isNaN {
             return seconds
@@ -216,11 +231,17 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     
     func seek(to seconds: TimeInterval) {
        // if the player is loading then we need to defer seeking until it's ready.
-        if (avPlayer.currentItem == nil) {
-         timeToSeekToAfterLoading = seconds
-       } else {
+        itemLock.lock()
+        let deferred = avPlayer.currentItem == nil || isLoadingSwappedItem
+        if (deferred) {
+            timeToSeekToAfterLoading = seconds
+        }
+        itemLock.unlock()
+        if (!deferred) {
            let time = CMTimeMakeWithSeconds(seconds, preferredTimescale: 1000)
+           unfinishedSeek = seconds
            avPlayer.seek(to: time, toleranceBefore: CMTime.zero, toleranceAfter: CMTime.zero) { (finished) in
+             self.seekEnded(at: seconds, finished: finished)
              self.delegate?.AVWrapper(seekTo: Double(seconds), didFinish: finished)
          }
            leaveEndedState()
@@ -228,11 +249,13 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
      }
 
     func seek(by seconds: TimeInterval) {
-        if let currentItem = avPlayer.currentItem {
+        if let currentItem = avPlayer.currentItem, !isLoadingSwappedItem {
             let time = currentItem.currentTime().seconds + seconds
+            unfinishedSeek = time
             avPlayer.seek(
                 to: CMTimeMakeWithSeconds(time, preferredTimescale: 1000)
             ) { (finished) in
+                  self.seekEnded(at: time, finished: finished)
                   self.delegate?.AVWrapper(seekTo: Double(time), didFinish: finished)
             }
             leaveEndedState()
@@ -245,6 +268,12 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         }
     }
     
+    private func seekEnded(at seconds: TimeInterval, finished: Bool) {
+        if finished, unfinishedSeek == seconds {
+            unfinishedSeek = nil
+        }
+    }
+
     /// [react-native-tapedeck] A seek moves an ended item off its
     /// end. Playback resumes from there when `playWhenReady` is set, as
     /// on Android, and otherwise the player waits paused.
@@ -275,6 +304,8 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     }
     
     func load() {
+        itemLock.lock()
+        defer { itemLock.unlock() }
         if (state == .failed) {
             recreateAVPlayer()
         } else {
@@ -319,6 +350,8 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
                 guard let self = self else { return }
                 
                 DispatchQueue.main.async {
+                    self.itemLock.lock()
+                    defer { self.itemLock.unlock() }
                     if (pendingAsset != self.asset) { return; }
                     
                     for key in playableKeys {
@@ -361,6 +394,11 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     }
     
     func load(from url: URL, playWhenReady: Bool, options: [String: Any]? = nil) {
+        itemLock.lock()
+        defer { itemLock.unlock() }
+        // [react-native-tapedeck] A seek still waiting was meant for the
+        // track this one replaces.
+        timeToSeekToAfterLoading = nil
         self.playWhenReady = playWhenReady
         self.url = url
         self.urlOptions = options
@@ -401,8 +439,10 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     }
 
     func unload() {
+        itemLock.lock()
         clearCurrentItem()
         url = nil
+        itemLock.unlock()
         state = .idle
         waitForStateCallbacks()
     }
@@ -435,7 +475,20 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
     /// [react-native-tapedeck] Plays `item` in place of the item being
     /// loaded or played, the way the cold-load completion installs its own
     /// item. The cache and preload controllers swap items in out of band.
-    func replaceCurrentItem(with item: AVPlayerItem) {
+    /// A seek the track is still waiting for carries over to `item`, which
+    /// otherwise starts at `position`.
+    ///
+    /// Returns false, and changes nothing, when the track at `url` is no
+    /// longer loaded: a skip can come between the event a controller
+    /// reacts to and this call.
+    @discardableResult
+    func replaceCurrentItem(with item: AVPlayerItem, for url: URL, at position: TimeInterval? = nil) -> Bool {
+        itemLock.lock()
+        defer { itemLock.unlock() }
+        guard asset != nil, self.url?.absoluteString == url.absoluteString else { return false }
+        timeToSeekToAfterLoading = timeToSeekToAfterLoading ?? unfinishedSeek ?? position
+        unfinishedSeek = nil
+        isLoadingSwappedItem = true
         stopObservingAVPlayerItem()
         asset?.cancelLoading()
         // A cold-load completion already queued compares against `asset`
@@ -454,23 +507,36 @@ class AVPlayerWrapper: AVPlayerWrapperProtocol {
         let swappedAsset = item.asset
         swappedAsset.loadValuesAsynchronously(forKeys: ["playable"]) { [weak self] in
             DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.itemLock.lock()
+                defer { self.itemLock.unlock() }
+                guard self.asset === swappedAsset else { return }
+                self.isLoadingSwappedItem = false
                 // The item's own status may have reported this failure first.
-                guard let self = self, self.asset === swappedAsset, self.state != .failed else { return }
+                guard self.state != .failed else { return }
                 var error: NSError?
                 if swappedAsset.statusOfValue(forKey: "playable", error: &error) == .failed {
                     self.playbackFailed(error: AudioPlayerError.PlaybackError.failedToLoadKeyValue)
+                } else if let startTime = self.timeToSeekToAfterLoading {
+                    self.timeToSeekToAfterLoading = nil
+                    self.seek(to: startTime)
                 }
             }
         }
+        return true
     }
 
     // MARK: - Util
 
     private func clearCurrentItem() {
+        itemLock.lock()
+        defer { itemLock.unlock() }
         // [react-native-tapedeck] Drop any deferred probe so a
         // torn-down load can't leave a stale asset retained, or fire a
         // probe for an item that is no longer current.
         pendingMetadataAsset = nil
+        unfinishedSeek = nil
+        isLoadingSwappedItem = false
         guard let asset = asset else { return }
         stopObservingAVPlayerItem()
 

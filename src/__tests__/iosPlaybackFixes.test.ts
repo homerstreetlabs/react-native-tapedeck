@@ -68,9 +68,8 @@ describe('caching resource loader', () => {
 
   it('commits only a download that matched its Content-Length', () => {
     expect(loader).toMatch(
-      /guard contentLength > 0, bytesStaged == contentLength else \{/
+      /guard error == nil, contentLength > 0, bytesStaged == contentLength else \{\s*download = \.stopped\s*return/
     );
-    expect(loader).toMatch(/incompleteDownloadErrorCode/);
   });
 
   it('finishes each request once its own range is delivered', () => {
@@ -131,7 +130,7 @@ describe('cache failures and clearing', () => {
       'ios/Vendor/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift'
     );
     const fn = wrapper.match(
-      /func replaceCurrentItem\(with item: AVPlayerItem\) \{[\s\S]*?\n {4}\}\n/
+      /func replaceCurrentItem\(with item: AVPlayerItem, for url: URL, at position: TimeInterval\? = nil\) -> Bool \{[\s\S]*?\n {4}\}\n/
     );
     expect(fn).not.toBeNull();
     expect(fn![0]).toMatch(

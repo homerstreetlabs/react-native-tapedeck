@@ -54,6 +54,10 @@ public final class CachePlaybackController {
     // the same item.
     private var lastSwappedKey: String?
 
+    /// Runs while the player waits for audio. See `replaceStoppedDownload()`.
+    private var stallTimer: Timer?
+    private static let stallTimeout: TimeInterval = 10
+
     /// The underlying `AVPlayer`, read to tell whether its current item is
     /// already cache-fronted.
     private var avPlayer: AVPlayer? {
@@ -75,6 +79,45 @@ public final class CachePlaybackController {
                 self?.handleCurrentItemChanged(item: data.item)
             }
         }
+        player.event.stateChange.addListener(self) { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.updateStallTimer()
+            }
+        }
+    }
+
+    deinit {
+        stallTimer?.invalidate()
+    }
+
+    private func updateStallTimer() {
+        let state = player?.playerState
+        guard state == .loading || state == .buffering else {
+            stallTimer?.invalidate()
+            stallTimer = nil
+            return
+        }
+        guard stallTimer == nil else { return }
+        stallTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.replaceStoppedDownload()
+        }
+    }
+
+    /// The player has run out of audio. If that is because the cache
+    /// download stopped part-way, continue at the same position without
+    /// the cache. AVPlayer then does its own requests, which can start
+    /// anywhere in the file. The next play of the track tries the cache
+    /// again.
+    private func replaceStoppedDownload() {
+        guard let track = player?.currentItem,
+              let url = resolveURL(for: track),
+              let asset = avPlayer?.currentItem?.asset as? AVURLAsset,
+              let delegate = asset.resourceLoader.delegate as? CachingResourceLoaderDelegate,
+              delegate.upstreamURL == url,
+              delegate.hasStoppedDelivering(for: Self.stallTimeout) else { return }
+        let options = (track as? AssetOptionsProviding)?.getAssetOptions() ?? [:]
+        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+        (player?.wrapper as? AVPlayerWrapper)?.replaceCurrentItem(with: item, for: url, at: player?.currentTime)
     }
 
     /// Try to swap the underlying `AVPlayer.currentItem` with a
@@ -85,6 +128,8 @@ public final class CachePlaybackController {
             return
         }
         guard let cache = cache else { return }
+        // A skip can come before this runs. That track has its own event.
+        guard (player?.currentItem as AnyObject?) === (item as AnyObject) else { return }
 
         guard let url = resolveURL(for: item) else { return }
         // Local file: nothing to cache.
@@ -155,8 +200,9 @@ public final class CachePlaybackController {
         delegate.attach(to: asset, queue: DispatchQueue(label: "com.rnap.audiocache.loader.\(AudioCache.hash(key))"))
 
         let newItem = AVPlayerItem(asset: asset)
-        (player?.wrapper as? AVPlayerWrapper)?.replaceCurrentItem(with: newItem)
-        lastSwappedKey = key
+        if (player?.wrapper as? AVPlayerWrapper)?.replaceCurrentItem(with: newItem, for: url) == true {
+            lastSwappedKey = key
+        }
     }
 
     /// Replaces a cache-fronted item whose upstream turned out to be
@@ -168,7 +214,7 @@ public final class CachePlaybackController {
               let current = avPlayer.currentItem,
               (current.asset as? AVURLAsset)?.url == cachingURL else { return }
         let item = AVPlayerItem(asset: AVURLAsset(url: upstreamURL, options: options))
-        (player?.wrapper as? AVPlayerWrapper)?.replaceCurrentItem(with: item)
+        (player?.wrapper as? AVPlayerWrapper)?.replaceCurrentItem(with: item, for: upstreamURL)
     }
 
     private func resolveURL(for item: AudioItem) -> URL? {
