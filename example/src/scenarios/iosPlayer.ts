@@ -358,6 +358,38 @@ export const scenarios: Record<string, Scenario> = {
     );
   },
 
+  // The event keeps the index the active track had when it was removed.
+  'ios-remove-active-track-after-insert': async (t) => {
+    await setup(t);
+    await t.step('setQueue A', () => TrackPlayer.setQueue([track('A')]));
+    await t.step('insert X Y before it', () =>
+      TrackPlayer.add([track('X'), track('Y')], 0)
+    );
+    const changed = t.waitForEvent(
+      Event.PlaybackActiveTrackChanged,
+      (payload) => payload.lastTrack?.title === 'A'
+    );
+    await t.step('remove(2)', () => TrackPlayer.remove(2));
+    const payload = await changed;
+    t.check(
+      'remove(2) reports A at 2 as the last track',
+      payload?.lastIndex === 2,
+      payload
+    );
+  },
+
+  // The second removal finds no track and throws inside the queue. Calls after
+  // it must still get an answer.
+  'ios-remove-repeated-index-keeps-player-usable': async (t) => {
+    await setup(t);
+    await t.step('setQueue one item', () => TrackPlayer.setQueue([track('A')]));
+    await t.step('remove([0, 0])', () => TrackPlayer.remove([0, 0]));
+    await t.wait(1_000);
+    await t.step('setQueue again', () => TrackPlayer.setQueue([track('B')]));
+    await actThenState(t, 'play', () => TrackPlayer.play(), State.Playing);
+    t.check('B is active', TrackPlayer.getActiveTrackIndex() === 0);
+  },
+
   'ios-sf1-control-advances-at-end': swapAdvancesAtEnd(async () => {}),
 
   'ios-sf1-cache-swap-advances-at-end': swapAdvancesAtEnd(async (t) => {
