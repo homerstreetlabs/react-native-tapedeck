@@ -253,10 +253,21 @@ class QueueManager<T> {
             try throwIfIndexInvalid(index: fromIndex, name: "fromIndex")
             try throwIfIndexInvalid(index: toIndex, name: "toIndex", max: Int.max)
             
-            let item = items.remove(at: fromIndex)
-            self.items.insert(item, at: min(items.count, toIndex));
+            let destination = min(items.count - 1, toIndex)
+            // Assigned once: emptying `items` in between, as a queue of one
+            // item would, reports a first item and restarts it.
+            var reordered = items
+            let item = reordered.remove(at: fromIndex)
+            reordered.insert(item, at: destination)
+            items = reordered
+
+            // The current item stays current, wherever the move puts it:
             if (fromIndex == currentIndex) {
-                currentIndex = toIndex;
+                currentIndex = destination
+            } else if (fromIndex < currentIndex && destination >= currentIndex) {
+                currentIndex -= 1
+            } else if (fromIndex > currentIndex && destination <= currentIndex) {
+                currentIndex += 1
             }
         }
     }

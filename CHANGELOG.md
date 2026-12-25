@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- On iOS, the playing track stays the active one after `move()`. Moving another track across it made a different track count as active, so `getActiveTrackIndex()`, `getActiveTrack()` and the next skip or track change were wrong. Moving the playing track with a `toIndex` past the end left no active track.
+- On iOS, `move()` in a queue of one track no longer restarts the track.
+- On iOS, the first `PlaybackActiveTrackChanged` after a `move()` reports the moved position of the previous track as `lastIndex`, as on Android.
+
 ## 9.0.1 (2026-12-08)
 
 - Fixed an Android crash ("Session ID must be unique") when the playback service stopped before `setupPlayer` ran and then started again in the same process. This happened when Android Auto disconnected and reconnected before the app was opened, and after the app was swiped away. A car that reconnects now controls the new session and not the stopped one.
