@@ -10,20 +10,19 @@
 //   - Typed re-export of `EventPayloadByEvent` alongside the codegen
 //     Spec interface so JS callers get fully-typed event payloads
 //     without going through NativeEventEmitter.
-import { type TurboModule, TurboModuleRegistry } from 'react-native';
-// `UnsafeObject` lives at this codegen-specific path in RN 0.81; the top-level
-// react-native module doesn't re-export it. Linting allows deep imports
-// in codegen spec files.
-// eslint-disable-next-line @react-native/no-deep-imports
-import { type UnsafeObject } from 'react-native/Libraries/Types/CodegenTypes';
+import {
+  type CodegenTypes,
+  type TurboModule,
+  TurboModuleRegistry,
+} from 'react-native';
 
 export interface Spec extends TurboModule {
   // init and config
-  setupPlayer(options: UnsafeObject): Promise<void>;
-  updateOptions(options: UnsafeObject): Promise<void>;
+  setupPlayer(options: CodegenTypes.UnsafeObject): Promise<void>;
+  updateOptions(options: CodegenTypes.UnsafeObject): Promise<void>;
 
   // player api
-  load(track: UnsafeObject): Promise<number | void>;
+  load(track: CodegenTypes.UnsafeObject): Promise<number | void>;
   reset(): Promise<void>;
   play(): Promise<void>;
   pause(): Promise<void>;
@@ -54,8 +53,8 @@ export interface Spec extends TurboModule {
    * `player.duration` / `player.bufferedPosition`. Throws via the host
    * exception machinery if the player has not been initialised.
    */
-  getProgress(): UnsafeObject;
-  getPlaybackState(): Promise<UnsafeObject>;
+  getProgress(): CodegenTypes.UnsafeObject;
+  getPlaybackState(): Promise<CodegenTypes.UnsafeObject>;
   /**
    * Synchronous TurboModule getter. Returns `true` iff the playback
    * state is currently `Playing`. Equivalent to checking the state
@@ -66,7 +65,7 @@ export interface Spec extends TurboModule {
 
   // playlist management
   add(
-    tracks: UnsafeObject[],
+    tracks: CodegenTypes.UnsafeObject[],
     insertBeforeIndex?: number
   ): Promise<number | void>;
   move(fromIndex: number, toIndex: number): Promise<void>;
@@ -77,10 +76,10 @@ export interface Spec extends TurboModule {
   skipToPrevious(initialPosition?: number): Promise<void>;
   updateMetadataForTrack(
     trackIndex: number,
-    metadata: UnsafeObject
+    metadata: CodegenTypes.UnsafeObject
   ): Promise<void>;
-  updateNowPlayingMetadata(metadata: UnsafeObject): Promise<void>;
-  setQueue(tracks: UnsafeObject[]): Promise<void>;
+  updateNowPlayingMetadata(metadata: CodegenTypes.UnsafeObject): Promise<void>;
+  setQueue(tracks: CodegenTypes.UnsafeObject[]): Promise<void>;
   /**
    * Synchronous TurboModule getter. Returns a snapshot of the current
    * queue (serialised Track dictionaries). On Android the snapshot is
@@ -89,17 +88,17 @@ export interface Spec extends TurboModule {
    * `player.items` on the TrackPlayer method queue, after every call JS
    * already made. Throws if the player has not been initialised.
    */
-  getQueue(): UnsafeObject[];
+  getQueue(): CodegenTypes.UnsafeObject[];
   setRepeatMode(mode: number): Promise<number>;
   getRepeatMode(): Promise<number>;
-  getTrack(index: number): Promise<UnsafeObject | undefined>;
+  getTrack(index: number): Promise<CodegenTypes.UnsafeObject | undefined>;
   // Synchronous TurboModule getter (A.1.a). On iOS the value is read from
   // `player.currentIndex` (a Swift property). On Android it is read from a
   // volatile mirror on `MusicModule` updated by the existing
   // `playback-active-track-changed` broadcast — see MusicModule.kt. Returns
   // `null` when there is no active track.
   getActiveTrackIndex(): number | null;
-  getActiveTrack(): Promise<UnsafeObject | undefined>;
+  getActiveTrack(): Promise<CodegenTypes.UnsafeObject | undefined>;
 
   // event listeners
   addListener(eventName: string): void;
@@ -158,8 +157,8 @@ export interface Spec extends TurboModule {
   };
 
   // sleep timer
-  setSleepTimer(mode: UnsafeObject | null): Promise<void>;
-  getSleepTimer(): Promise<UnsafeObject>;
+  setSleepTimer(mode: CodegenTypes.UnsafeObject | null): Promise<void>;
+  getSleepTimer(): Promise<CodegenTypes.UnsafeObject>;
 
   // preload api
   preloadNext(count: number): Promise<void>;
@@ -176,11 +175,11 @@ export interface Spec extends TurboModule {
   // `trackPlayer.ts` before any of these calls. Only the transformed
   // (string) key is ever sent to native. `prefetch` takes both: native
   // downloads from `url` and stores the bytes under `cacheKey`.
-  configureAudioCache(config: UnsafeObject | null): Promise<void>;
+  configureAudioCache(config: CodegenTypes.UnsafeObject | null): Promise<void>;
   prefetch(url: string, cacheKey: string): Promise<void>;
   evictFromCache(url: string): Promise<void>;
   clearCache(): Promise<void>;
-  getCacheStats(): Promise<UnsafeObject>;
+  getCacheStats(): Promise<CodegenTypes.UnsafeObject>;
 
   // progress sync — kill-safe per-track position cache.
   //
@@ -196,7 +195,9 @@ export interface Spec extends TurboModule {
     positionSec: number,
     durationSec: number
   ): Promise<void>;
-  progressSyncGetPersisted(trackId: string): Promise<UnsafeObject | null>;
+  progressSyncGetPersisted(
+    trackId: string
+  ): Promise<CodegenTypes.UnsafeObject | null>;
   progressSyncClearPersisted(trackId: string | null): Promise<void>;
 
   // ios methods
@@ -208,14 +209,14 @@ export interface Spec extends TurboModule {
   // variant re-queries the system (Android sometimes needs this on
   // older API levels) and additionally returns input ports for VoIP
   // and recording use cases.
-  getAudioRoute(): UnsafeObject[];
-  getAudioRouteAsync(): Promise<UnsafeObject>;
+  getAudioRoute(): CodegenTypes.UnsafeObject[];
+  getAudioRouteAsync(): Promise<CodegenTypes.UnsafeObject>;
 
   // cast (Chromecast / Google Cast) — cross-platform shape, Android-only impl
   // until C3 lands. iOS and web report `'no-devices'` and reject connect /
   // disconnect with a clear message.
   castGetState(): Promise<string>;
-  castGetDevices(): Promise<UnsafeObject[]>;
+  castGetDevices(): Promise<CodegenTypes.UnsafeObject[]>;
   castConnect(deviceId: string): Promise<void>;
   castDisconnect(): Promise<void>;
 
@@ -233,13 +234,16 @@ export interface Spec extends TurboModule {
   // `{ browsable?: 'list' | 'grid'; playable?: 'list' | 'grid' }` for the
   // root's children, or `{}` for the car's default. Called before
   // `setBrowseTree`, which persists it with the root id. Android Auto only.
-  setBrowseRootChildrenStyle(style: UnsafeObject): void;
+  setBrowseRootChildrenStyle(style: CodegenTypes.UnsafeObject): void;
   setBrowseTree(rootId: string): Promise<void>;
   clearBrowseTree(): Promise<void>;
-  provideBrowseChildren(requestId: number, children: UnsafeObject[]): void;
+  provideBrowseChildren(
+    requestId: number,
+    children: CodegenTypes.UnsafeObject[]
+  ): void;
   // `{ hasPersistedTree: boolean; rootId?: string; publishCount?: number }`
   // from native storage.
-  getBrowseTreeInfo(): Promise<UnsafeObject>;
+  getBrowseTreeInfo(): Promise<CodegenTypes.UnsafeObject>;
 
   // CarPlay tab bar (D2a — iOS only).
   //
@@ -252,7 +256,7 @@ export interface Spec extends TurboModule {
   // Android rejects with `'Not supported'`. The library code path on
   // non-iOS platforms is a stored no-op so apps can call it
   // unconditionally without platform branching.
-  setCarPlayTabs(tabs: UnsafeObject[]): Promise<void>;
+  setCarPlayTabs(tabs: CodegenTypes.UnsafeObject[]): Promise<void>;
 }
 
 const module = TurboModuleRegistry.getEnforcing<Spec>('TrackPlayer');
