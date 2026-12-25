@@ -66,6 +66,8 @@ public final class PreloadSwapInController {
             return
         }
         guard let preloader = preloader else { return }
+        // A skip can come before this runs. That track has its own event.
+        guard (player?.currentItem as AnyObject?) === (item as AnyObject) else { return }
 
         guard let url = resolveURL(for: item) else {
             lastSwappedURL = nil
@@ -80,7 +82,7 @@ public final class PreloadSwapInController {
         }
         guard let wrapper = player?.wrapper as? AVPlayerWrapper else { return }
 
-        wrapper.replaceCurrentItem(with: warmItem)
+        guard wrapper.replaceCurrentItem(with: warmItem, for: url) else { return }
         lastSwappedURL = url
         preloader.evictWarmItem(forURL: url)
     }

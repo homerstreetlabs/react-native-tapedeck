@@ -75,6 +75,28 @@ expectMove(abcd, current: 1, from: 2, to: 99, gives: ["A", "B", "D", "C"], curre
 expectMove(["A"], current: 0, from: 0, to: 0, gives: ["A"], current: 0)
 expectMove(["A"], current: 0, from: 0, to: 5, gives: ["A"], current: 0)
 
+// An operation that throws must release the lock, or the next call from another
+// thread waits forever.
+func expectUsableAfterThrow(_ label: String, _ operation: (QueueManager<String>) throws -> Void) {
+    let queue = QueueManager<String>()
+    queue.add(["A"])
+    var threw = false
+    do { try operation(queue) } catch { threw = true }
+    expectEqual(threw, true, "\(label) throws")
+
+    let answered = DispatchSemaphore(value: 0)
+    Thread.detachNewThread {
+        _ = queue.currentIndex
+        answered.signal()
+    }
+    expectEqual(answered.wait(timeout: .now() + 2), .success, "\(label) releases the lock")
+}
+
+expectUsableAfterThrow("add at 5") { try $0.add(["B"], at: 5) }
+expectUsableAfterThrow("jump to 5") { try $0.jump(to: 5) }
+expectUsableAfterThrow("move from 5") { try $0.moveItem(fromIndex: 5, toIndex: 0) }
+expectUsableAfterThrow("remove at 5") { _ = try $0.removeItem(at: 5) }
+
 if failures.isEmpty {
     print("QueueManager: \(checks) checks passed")
 } else {

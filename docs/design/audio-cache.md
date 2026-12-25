@@ -208,10 +208,14 @@ also rejects. Android does not check the MIME type.
 Bytes are staged in a `<uuid>.part` file next to the cache entries and
 served to AVPlayer from there, so memory use doesn't grow with the asset.
 The staged file is moved into the cache only when the body delivered
-exactly the response's `Content-Length`. A transport error or an early
-end fails the pending requests and deletes the partial file; the next
-request starts the download again. Each loading request is finished as
-soon as its own byte range has been delivered.
+exactly the response's `Content-Length`. Each loading request is finished
+as soon as its own byte range has been delivered.
+
+A download can stop part-way: the connection closes early, or stays open
+and delivers nothing for 10 seconds. The player then plays what it has. When
+it runs out, the item is replaced with a plain, uncached one at the same
+position, and the partial file is deleted. The next play of the track tries
+the cache again. An error before the response arrives still fails the item.
 
 ## 5. Eviction policy
 
@@ -249,7 +253,7 @@ it's there for tests and debugging.
 | Failure | Behaviour |
 |---|---|
 | Disk full mid-write | iOS: the bytes staged so far move to memory and the partial file is deleted. Playback continues; the entry is not cached. |
-| Download ends early or errors | iOS: pending requests fail, the partial file is deleted, nothing is committed. The next request restarts the download. |
+| Download ends early, errors or hangs | iOS: playback continues without the cache from the same position once the downloaded audio runs out. The partial file is deleted and nothing is committed. |
 | App killed mid-write | The partial file is left on disk. On a later `configureAudioCache`, the reconciler deletes `.part` files older than an hour. (iOS only — Android's `SimpleCache` handles this internally via its own ledger.) |
 | OS purge of `Library/Caches` | iOS-only. The manifest reconciler sees missing files on next launch and rebuilds an empty manifest. No crash. |
 | Manifest corrupt on launch | iOS-only. Treat as cold cache; rename the corrupt manifest to `manifest.json.bak` and start fresh. |

@@ -534,6 +534,22 @@ const moveKeepsActiveTrack: Scenario = async (t) => {
   );
 };
 
+async function skipReportsLast(
+  t: ScenarioContext,
+  index: number,
+  last: { index: number; title: string }
+) {
+  const changed = t.waitForEvent(Event.PlaybackActiveTrackChanged);
+  await t.step(`skip(${index})`, () => TrackPlayer.skip(index));
+  const payload = await changed;
+  t.check(
+    `skip(${index}) reports ${last.title} at ${last.index} as the last track`,
+    payload?.lastIndex === last.index &&
+      payload.lastTrack?.title === last.title,
+    payload
+  );
+}
+
 // Adding or removing a track before the active one shifts its index without a
 // track change.
 const editBeforeActiveTrack: Scenario = async (t) => {
@@ -546,11 +562,14 @@ const editBeforeActiveTrack: Scenario = async (t) => {
   await t.step('add X at 0', () => TrackPlayer.add(titled(t, ['X']), 0));
   const added = TrackPlayer.getActiveTrackIndex();
   t.check('add before the active track gives index 2', added === 2, { added });
+  await skipReportsLast(t, 0, { index: 2, title: 'B' });
+  await skipReportsLast(t, 2, { index: 0, title: 'X' });
   await t.step('remove(0)', () => TrackPlayer.remove(0));
   const removed = TrackPlayer.getActiveTrackIndex();
   t.check('remove before the active track gives index 1', removed === 1, {
     removed,
   });
+  await skipReportsLast(t, 0, { index: 1, title: 'B' });
 };
 
 const moveInOneTrackQueue: Scenario = async (t) => {

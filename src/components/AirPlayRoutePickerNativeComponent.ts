@@ -7,14 +7,16 @@
 //
 // Public TS API is unchanged — see `AirPlayRoutePicker.tsx` /
 // `AirPlayRoutePicker.ios.tsx` for the consumer-facing component.
-import type { ColorValue, HostComponent, ViewProps } from 'react-native';
-// `codegenNativeComponent` is the Fabric replacement for
-// `requireNativeComponent`. Codegen requires the deep import path.
-// eslint-disable-next-line @react-native/no-deep-imports
-import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
+//
 // `WithDefault` is a codegen marker type (defaults render into the native
-// Props struct). It lives in the codegen-only path.
-import type { WithDefault } from 'react-native/Libraries/Types/CodegenTypes';
+// Props struct).
+import {
+  codegenNativeComponent,
+  type CodegenTypes,
+  type ColorValue,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
 
 export interface NativeProps extends ViewProps {
   /**
@@ -32,7 +34,7 @@ export interface NativeProps extends ViewProps {
    * Forwarded to `AVRoutePickerView.prioritizesVideoDevices`. Defaults to
    * `false`.
    */
-  prioritizesVideoDevices?: WithDefault<boolean, false>;
+  prioritizesVideoDevices?: CodegenTypes.WithDefault<boolean, false>;
 }
 
 // AirPlay is iOS-only. The cross-platform JS shim

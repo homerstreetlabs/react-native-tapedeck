@@ -4,8 +4,16 @@
 
 - On iOS, the playing track stays the active one after `move()`. Moving another track across it made a different track count as active, so `getActiveTrackIndex()`, `getActiveTrack()` and the next skip or track change were wrong. Moving the playing track with a `toIndex` past the end left no active track.
 - On iOS, `move()` in a queue of one track no longer restarts the track.
-- On iOS, the first `PlaybackActiveTrackChanged` after a `move()` reports the moved position of the previous track as `lastIndex`, as on Android.
+- On iOS, the first `PlaybackActiveTrackChanged` after a `move()`, or after an `add()` or `remove()` before the active track, reports the current position of the previous track as `lastIndex`, as on Android.
+- On iOS, `remove()` with a repeated index removes each track once, as on Android. It used to remove the wrong tracks, or freeze the app when the repeat found no track, as with `remove([0, 0])` in a queue of one track.
 - On Android, `getActiveTrackIndex()` is right immediately after a `move()`, and after an `add()` or `remove()` before the active track. It used to keep the old index until the next track change.
+- On iOS with the audio cache on, a skip that comes right after another queue change plays the right track. It could play the audio of another track, or crash the app when skips came quickly.
+- On iOS with the audio cache on, or after `preloadNext()`, `skip()` with a start position starts there. It used to start at 0.
+- On iOS with the audio cache on, a track keeps playing when its download breaks off or hangs part-way. It used to end early as if it had finished, or fail. The player now plays what it has and then continues from the same position without the cache.
+- On iOS, `getProgress()` no longer blocks the JS thread while a slow server has not answered yet. The duration is 0 until it is known.
+- On iOS, a seek made while a track loads no longer applies to the next track when the app skips before the load finishes.
+- On iOS, the last `PlaybackProgressUpdated` comes before the `paused` or `ended` `PlaybackState`, so an app that saves the position on that state has the final one.
+- The types resolve with React Native 0.88 and later, which no longer exports the internal paths the library imported them from.
 
 ## 9.0.1 (2026-12-08)
 

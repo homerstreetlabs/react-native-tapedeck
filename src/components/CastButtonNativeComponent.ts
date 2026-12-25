@@ -15,24 +15,23 @@
 // component entirely (Android) or compiles out the `RCTViewComponentView`
 // subclass (iOS). The JS-side wrappers detect the missing component and
 // fall back to a hidden `<View/>` so consumer apps never crash.
-import type { ColorValue, HostComponent, ViewProps } from 'react-native';
-// `codegenNativeComponent` is the Fabric replacement for
-// `requireNativeComponent`. Codegen requires the deep import path.
-// eslint-disable-next-line @react-native/no-deep-imports
-import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
+//
 // `Int32` and `WithDefault` are codegen marker types — they tell the
 // generator that `size` should be emitted as a native `int32_t` /
 // `int` with a default of 24 dp/pt to match the legacy view manager.
-import type {
-  Int32,
-  WithDefault,
-} from 'react-native/Libraries/Types/CodegenTypes';
+import {
+  codegenNativeComponent,
+  type CodegenTypes,
+  type ColorValue,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
 
 export interface NativeProps extends ViewProps {
   /** Tint applied to the cast icon. Forwarded to the underlying view. */
   tintColor?: ColorValue;
   /** Size of the cast icon in points/dp. Defaults to 24. */
-  size?: WithDefault<Int32, 24>;
+  size?: CodegenTypes.WithDefault<CodegenTypes.Int32, 24>;
 }
 
 export default codegenNativeComponent<NativeProps>(

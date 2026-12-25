@@ -27,8 +27,13 @@
 //    length-less responses go to `onUnsupportedResponse` when it is set,
 //    so the owner can play the item uncached; otherwise they fail with a
 //    descriptive error.
+//  - A download that stops part-way does not fail its requests, because
+//    AVPlayer then ends the track early or drops audio it has buffered.
+//    The staged bytes stay available, requests for later ones stay
+//    pending, and `hasStoppedDelivering(for:)` tells the owner to play
+//    the item uncached.
 //  - All state is confined to `processingQueue`, which is also the
-//    URLSession's delegate queue.
+//    URLSession's delegate queue. `download` has its own lock.
 
 import Foundation
 import AVFoundation
@@ -37,7 +42,7 @@ import UniformTypeIdentifiers
 final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDelegate {
 
     private let cacheKey: String
-    private let upstreamURL: URL
+    let upstreamURL: URL
     private let httpHeaders: [String: String]
     private let userAgent: String?
     private weak var cache: AudioCache?
@@ -75,6 +80,39 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
     private var readHandle: FileHandle?
     private var memoryBuffer: Data?
     private var bytesStaged: Int64 = 0
+
+    private enum Download {
+        case none
+        case receiving(lastBytesAt: Date)
+        /// Stopped after the response arrived but before the last byte.
+        case stopped
+    }
+
+    private var _download = Download.none
+    private let downloadLock = NSLock()
+    private var download: Download {
+        get {
+            downloadLock.lock()
+            defer { downloadLock.unlock() }
+            return _download
+        }
+        set {
+            downloadLock.lock()
+            defer { downloadLock.unlock() }
+            _download = newValue
+        }
+    }
+
+    /// Whether the download broke off part-way, or has been silent for
+    /// `seconds` since its last bytes. False while the server has not
+    /// answered yet. Safe to call from any thread.
+    func hasStoppedDelivering(for seconds: TimeInterval) -> Bool {
+        switch download {
+        case .none: return false
+        case .receiving(let lastBytesAt): return Date().timeIntervalSince(lastBytesAt) >= seconds
+        case .stopped: return true
+        }
+    }
 
     private static let readChunkSize = 256 * 1024
 
@@ -189,14 +227,17 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
             }
             return
         }
-        // Step 2 — start (or join) the upstream fetch. A failed or
-        // finished fetch leaves `dataTask` nil, so this restarts it.
+        // Step 2 — start (or join) the upstream fetch. A finished fetch,
+        // or one that failed before a response, leaves `dataTask` nil, so
+        // this restarts it.
         if !lookupRecorded {
             lookupRecorded = true
             cache?.recordMiss()
         }
         pendingRequests.append(request)
-        if dataTask == nil {
+        if case .stopped = download {
+            processPendingRequests()
+        } else if dataTask == nil {
             startUpstream()
         } else {
             processPendingRequests()
@@ -456,6 +497,7 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
         responseInfoLoaded = false
         contentLength = -1
         contentTypeUTI = nil
+        download = .none
     }
 
     // MARK: - URLSessionDataDelegate (runs on processingQueue)
@@ -481,6 +523,7 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
         contentTypeUTI = Self.uti(forMIMEType: response.mimeType)
             ?? Self.uti(forPathExtension: upstreamURL.pathExtension)
         responseInfoLoaded = true
+        download = .receiving(lastBytesAt: Date())
         completionHandler(.allow)
         processPendingRequests()
     }
@@ -490,6 +533,7 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
                            didReceive data: Data) {
         guard dataTask === self.dataTask else { return }
         stage(data)
+        download = .receiving(lastBytesAt: Date())
         processPendingRequests()
     }
 
@@ -505,16 +549,13 @@ final class CachingResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelega
         try? writeHandle?.close()
         writeHandle = nil
 
-        if let error = error {
+        if let error = error, !responseInfoLoaded {
             failAll(with: error)
             return
         }
         processPendingRequests()
-        guard contentLength > 0, bytesStaged == contentLength else {
-            failAll(with: AudioCache.error(
-                code: AudioCache.incompleteDownloadErrorCode,
-                message: "The download of \(upstreamURL.absoluteString) ended after \(bytesStaged) of \(contentLength) bytes"
-            ))
+        guard error == nil, contentLength > 0, bytesStaged == contentLength else {
+            download = .stopped
             return
         }
         // Everything is delivered; anything still pending asked for bytes
