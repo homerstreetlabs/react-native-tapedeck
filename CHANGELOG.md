@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On iOS with `minBuffer` set, a track that runs out of audio on a slow connection waits in the `buffering` state and plays on when more has arrived. It used to pause for good, with `playWhenReady` set to false. A pause during the wait, from the app or from outside it, still pauses.
+
 ## 9.0.2 (2026-12-25)
 
 - On iOS, the playing track stays the active one after `move()`. Moving another track across it made a different track count as active, so `getActiveTrackIndex()`, `getActiveTrack()` and the next skip or track change were wrong. Moving the playing track with a `toIndex` past the end left no active track.
